@@ -26,8 +26,9 @@ if options.edition == "standard"
     DISPLAY_NAME = DISPLAY_NAME + "（通常版）";
     MAIN_FILE = "runAlignmentEstimationAppStandard.m";
 end
-APP_VERSION = "1.0.0";
 root = fileparts(fileparts(mfilename('fullpath')));
+addpath(root);
+APP_VERSION = alignest.appVersion();   % 画面の「バージョン情報…」と同じ値
 if ~license('test', 'Compiler') || isempty(which('compiler.build.standaloneApplication'))
     error('alignest:noCompiler', ['MATLAB Compiler が使えません（ライセンスまたはインストールがありません）。' ...
         'MATLAB Compiler の入った PC で実行してください。MATLAB の中で使うだけなら runAlignmentEstimationApp で起動できます。']);

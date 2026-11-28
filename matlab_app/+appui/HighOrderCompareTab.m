@@ -122,9 +122,7 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
                 c.highOrderWafer.Value = num2cell(reshape(waferChoice, 1, []));
             end
             readHighOrderControls(app);
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             wafers = highOrderWafers(app);
             [comparison, results] = alignest.compareHighOrderConditions(wafers, app.Settings, app.HighOrderConditions);
             app.HighOrderComparison = struct("table", comparison, "conditions", app.HighOrderConditions, ...

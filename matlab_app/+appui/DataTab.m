@@ -72,22 +72,35 @@ classdef (Abstract) DataTab < appui.Core
         end
 
         function loadFile(app, filePath, sheetName)
-            %LOADFILE ファイルを読み、列の対応を推定して表に出す（まだ解析用には変換しない）。
+            %LOADFILE ファイルを読み、列の対応を推定して表に出す（まだ解析用には変換しない）。入力は「Excel・CSV ファイル」にする
             if nargin < 3
                 sheetName = "";
             end
             [raw, sheets, sheetName] = alignest.readMeasurementFile(filePath, sheetName);
+            % 長いパスは切れて読めないので、ファイル名だけを出し、フォルダはマウスを重ねたときに出す
+            [~, name, extension] = fileparts(string(filePath));
+            setDataSourceControl(app, "file");
+            acceptRawTable(app, raw, string(filePath), name + extension, sheets, sheetName, "file");
+        end
+
+        function acceptRawTable(app, raw, filePath, shownName, sheets, sheetName, source)
+            %ACCEPTRAWTABLE 読んだ表（ファイル・ほかのタブで読み込んだ表・DB のクエリの結果）を「1. データ読込」の入力にし、
+            %   列の対応を推定して表に出す（まだ解析用には変換しない）。filePath は記録・書き出しに書くもと（ファイルのパス
+            %   など）、shownName は画面に出す名前、sheets・sheetName は Excel のシート（ほかは ""）、source は入力の種類
+            %   （"file"・"highOrder"・"markLayout"・"rotation"・"db"。app.DataSource に覚える）
+            if width(raw) == 0 || height(raw) == 0
+                error('alignest:noFile', '読み込む表に行がありません（%s）。', shownName);
+            end
             app.RawTable = raw;
+            app.DataSource = string(source);
             app.FilePath = string(filePath);
-            app.SheetName = sheetName;
+            app.SheetName = string(sheetName);
             app.Data = [];
             clearResults(app);
             clearDataMaps(app);
             highOrderInputChanged(app, "data");
             c = app.Controls;
-            % 長いパスは切れて読めないので、ファイル名だけを出し、フォルダはマウスを重ねたときに出す
-            [~, name, extension] = fileparts(app.FilePath);
-            c.filePath.Text = name + extension;
+            c.filePath.Text = char(shownName);
             c.filePath.Tooltip = char(app.FilePath);
             if all(sheets == "")
                 c.sheet.Items = {'（CSV にはシートがありません）'};
@@ -108,6 +121,10 @@ classdef (Abstract) DataTab < appui.Core
             c.applyMapping.Enable = 'on';
             c.summary.Value = {''};
             c.dataTabs.SelectedTab = c.mappingTab;
+            updateDataPanelSummary(app);
+            if app.TabGroup.SelectedTab == app.Tabs.home
+                app.TabGroup.SelectedTab = app.Tabs.data;   % Home から読み込んだときは、列の対応が見えるタブに移る
+            end
             refreshRunSummary(app);
         end
 
@@ -488,17 +505,44 @@ classdef (Abstract) DataTab < appui.Core
         % ================= 1. データ読込 =================
         function buildDataTab(app)
             % 上：① ファイルと読み込みの条件、中：② 列の対応などのタブ、下：③ この対応で読み込む（どのタブでも押せる）
-            grid = uigridlayout(app.Tabs.data, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 12, 'RowSpacing', 8);
-            filePanel = uipanel(grid, 'Title', '① 計測データのファイルと読み込みの条件');
-            % 欄の幅は中身に合わせて決め、余りは右の空き（5列目）にする（画面が広くてもプルダウンを伸ばさない）
-            fileGrid = uigridlayout(filePanel, [5, 5], 'ColumnWidth', {'fit', 260, 240, 170, '1x'}, ...
-                'RowHeight', repmat({'fit'}, 1, 5), 'Padding', 10);
-            c.chooseFile = uibutton(fileGrid, 'Text', 'ファイルを選ぶ…', 'ButtonPushedFcn', @(~, ~) app.onChooseFile());
+            % 上：① の見出し（右に畳むボタン。畳むと読み込んだ表の名前だけを出し、下のタブが広くなる）と ① の欄
+            grid = uigridlayout(app.Tabs.data, [4, 1], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, 'Padding', 12, ...
+                'RowSpacing', 6);
+            header = uigridlayout(grid, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'Padding', 0);
+            place(header, 1, 1);
+            place(uilabel(header, 'Text', '① 計測データの入力と読み込みの条件', 'FontWeight', 'bold'), 1, 1);
+            c.dataPanelSummary = uilabel(header, 'Text', '', 'Visible', 'off', 'FontColor', app.Palette.muted, ...
+                'UserData', "muted");
+            place(c.dataPanelSummary, 1, 2);
+            c.dataPanelToggle = uibutton(header, 'Text', '▲ 畳む', 'Tooltip', '①の欄を畳んで、下の欄を広くします', ...
+                'ButtonPushedFcn', @(~, ~) app.setPanelCollapsed("data"));
+            place(c.dataPanelToggle, 1, 3);
+            filePanel = uipanel(grid);
+            place(filePanel, 2, 1);
+            % 欄の幅は中身に合わせて決め、余りは右の空き（5列目）にする（画面が広くてもプルダウンを伸ばさない）。
+            % 6 行目は DB の SQL（入力が「DB（SQL）」のときだけ出す）
+            fileGrid = uigridlayout(filePanel, [6, 5], 'ColumnWidth', {'fit', 260, 240, 170, '1x'}, ...
+                'RowHeight', [repmat({'fit'}, 1, 5), {0}], 'Padding', 10);
+            c.dataFileGrid = fileGrid;
+            label(fileGrid, '入力', 1, 1);
+            [sourceItems, sourceData] = deal({'Excel・CSV ファイル', '6. Shot高次補正で読み込んだ表', ...
+                '7. Mark配置最適化で読み込んだ表', '8. 計測Mapローテで読み込んだ表', 'DB（SQL）'}, ...
+                {'file', 'highOrder', 'markLayout', 'rotation', 'db'});
+            if ~isPro(app)
+                [sourceItems, sourceData] = deal(sourceItems(1:4), sourceData(1:4));   % DB は Pro 版だけ
+            end
+            c.dataSource = uidropdown(fileGrid, 'Items', sourceItems, 'ItemsData', sourceData, 'Value', 'file', ...
+                'ValueChangedFcn', @(~, ~) app.onDataSourceChanged(), 'Tooltip', ['ほかのタブで読み込んだ Excel・CSV の表も、' ...
+                'ここで計測データとして使えます（列の対応は ② で選び直します）。DB は「設定」→「DB の接続…」で接続を決めます。']);
+            place(c.dataSource, 1, 2);
+            chooseGrid = uigridlayout(fileGrid, [1, 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', 0);
+            place(chooseGrid, 1, [3, 4]);
+            c.chooseFile = uibutton(chooseGrid, 'Text', 'ファイルを選ぶ…', 'ButtonPushedFcn', @(~, ~) app.onDataInputButton());
             place(c.chooseFile, 1, 1);
-            c.filePath = uilabel(fileGrid, 'Text', 'まだ選んでいません', 'Tooltip', '');
+            c.filePath = uilabel(chooseGrid, 'Text', 'まだ選んでいません', 'Tooltip', '');
             place(c.filePath, 1, 2);
-            sheetGrid = uigridlayout(fileGrid, [1, 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', 0);
-            place(sheetGrid, 1, 3);
+            sheetGrid = uigridlayout(fileGrid, [1, 2], 'ColumnWidth', {'fit', 260}, 'Padding', 0);
+            place(sheetGrid, 1, 5);
             c.sheetLabel = label(sheetGrid, 'シート', 1, 1);
             c.sheet = uidropdown(sheetGrid, 'Items', {'—'}, 'Enable', 'off', 'ValueChangedFcn', @(~, ~) app.onSheetChanged());
             place(c.sheet, 1, 2);
@@ -565,10 +609,23 @@ classdef (Abstract) DataTab < appui.Core
                 'ValueChangedFcn', onDataOption, 'Tooltip', '異常値とみなすばらつきの倍数（例：3 なら中心 ± 3 × ばらつき の外）。');
             place(c.dataOutlierSigma, 1, 4);
 
+            % DB の SQL（入力が「DB（SQL）」のとき。Pro 版だけ）
+            sqlGrid = uigridlayout(fileGrid, [2, 2], 'ColumnWidth', {'1x', 'fit'}, 'RowHeight', {app.DB_SQL_HEIGHT, 'fit'}, ...
+                'Padding', 0, 'RowSpacing', 4);
+            place(sqlGrid, 6, [1, 5]);
+            c.dbQuery = uitextarea(sqlGrid, 'Value', {char(app.Settings.database.query)}, 'Tooltip', ['結果の列が計測データの' ...
+                '列になります（列の対応は ② で選びます）。DB は読むだけで、書き換えません。']);
+            place(c.dbQuery, 1, 1);
+            c.dbRun = uibutton(sqlGrid, 'Text', 'SQL を実行', 'ButtonPushedFcn', @(~, ~) app.onRunDataQuery());
+            place(c.dbRun, 1, 2);
+            c.dbInfo = uilabel(sqlGrid, 'Text', '', 'WordWrap', 'on', 'FontColor', app.Palette.muted, 'UserData', "muted");
+            place(c.dbInfo, 2, [1, 2]);
+
             c.dataTabs = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.redrawShownResizedCharts());
+            place(c.dataTabs, 3, 1);
             c.mappingTab = uitab(c.dataTabs, 'Title', '② 列の対応・座標の単位');
             applyGrid = uigridlayout(grid, [1, 2], 'ColumnWidth', {'1x', app.APPLY_BUTTON_WIDTH}, 'Padding', 0);
-            place(applyGrid, 3, 1);
+            place(applyGrid, 4, 1);
             c.applyMapping = primaryButton(app, applyGrid, '③ この対応で読み込む', @(~, ~) app.onApplyMapping());
             c.applyMapping.Enable = 'off';
             c.applyMapping.Tooltip = '「② 列の対応・座標の単位」と、上の「①」の条件で読み込みます。';
@@ -799,6 +856,11 @@ classdef (Abstract) DataTab < appui.Core
             c.varianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', ...
                 'データを読み込むと、計測値のばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて描きます。');
             app.Controls = mergeStruct(app.Controls, c);
+            % ① の欄は畳める（setPanelCollapsed("data")）
+            app.CollapsiblePanels.data = struct("kind", "top", "outer", grid, "index", 2, "host", [], ...
+                "button", c.dataPanelToggle, "content", filePanel, "summary", c.dataPanelSummary, "baseWidth", [], ...
+                "collapsed", false);
+            onDataSourceChanged(app);
         end
 
         function drawInteractionPlot(app)

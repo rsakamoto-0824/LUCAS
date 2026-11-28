@@ -75,6 +75,15 @@ classdef (Abstract) Core < handle
         TARGET_MESSAGE_HEIGHT = 76      % 同じく、メッセージの欄の高さ [px]（長いときは欄の中でスクロール）
         TARGET_COLUMNS = {'名前', 'Xmm', 'Ymm', 'markXmm', 'markYmm', 'markNo', 'shotNo', 'Direction'}  % 推定する点の表の列
         TARGET_COLUMN_WIDTHS = {76, 62, 62, 86, 86, 70, 66, 84}   % その表の列の幅 [px]（見出しが切れない幅）
+        LEFT_PANEL_WIDTH = 628          % 「6. Shot高次補正」「7. Mark配置最適化」「8. 計測Mapローテ」の左の欄の幅 [px]（畳むボタンの列を含む）
+        TARGET_LEFT_PANEL_WIDTH = 638   % 「5. 未知の座標の推定」の左の欄の幅 [px]（点を作るボタンが横に並ぶので少し広い）
+        COLLAPSE_STRIP_WIDTH = 26       % 左の欄を畳むボタンの列の幅 [px]（畳んだときは、この列だけが残る）
+        COLLAPSE_BUTTON_HEIGHT = 30     % その畳むボタンの高さ [px]
+        DB_SQL_HEIGHT = 74              % 「1. データ読込」の DB の SQL の欄の高さ [px]（3行ほど見える）
+    end
+
+    properties (Access = {?appui.Core}, Hidden)
+        DatabasePassword = ""   % DB のパスワード（この窓を閉じるまでメモリにだけ持つ。設定ファイル・getpref・記録には書かない）
     end
 
     properties (SetAccess = {?appui.Core})
@@ -163,6 +172,8 @@ classdef (Abstract) Core < handle
         MarkLayoutShapes = []   % 「乱数で Shot を生成する」で作った形（shapes：alignest.randomShotShapes、key：作ったときの条件）
         HelpWindow = []         % ヘルプの窓（メニュー「ヘルプ」で開く。閉じていれば []）
         MarkLayoutValuesAuto = false       % 座標だけの入力のため「評価に使う値」を自動で乱数にした（値のある入力で実測値に戻す）
+        CollapsiblePanels = struct()       % 畳める欄（名前ごとに kind・outer・index・host・button・collapsed など。setPanelCollapsed）
+        DataSource = "file"                % 「1. データ読込」で読み込んだ表のもと（"file"・"highOrder"・"markLayout"・"rotation"・"db"）
     end
 
     properties (Dependent)
@@ -197,8 +208,33 @@ classdef (Abstract) Core < handle
             end
         end
 
+        function setPanelCollapsed(app, name, collapsed)
+            %SETPANELCOLLAPSED 畳める欄を畳む（collapsed = true）・開く（false）。name："data"（「1. データ読込」の①の欄。
+            %   下のタブが広くなる）・"target"・"highOrder"・"markLayout"・"rotation"（そのタブの左の欄。右の欄が広くなる）。
+            %   省略すると切り替える。窓を閉じるまで覚える
+            name = string(name);
+            if any(name == app.LAZY_TABS)
+                ensureTab(app, name);
+            end
+            if ~isfield(app.CollapsiblePanels, name)
+                error('alignest:panel', '畳める欄「%s」はありません。', name);
+            end
+            panel = app.CollapsiblePanels.(name);
+            if nargin < 3
+                collapsed = ~panel.collapsed;
+            end
+            panel.collapsed = logical(collapsed);
+            app.CollapsiblePanels.(name) = panel;
+            if panel.kind == "left" && ~panel.collapsed
+                widths = panel.outer.ColumnWidth;
+                widths{panel.index} = scaledPixels(app, panel.baseWidth);   % 開いたときの幅（窓の幅に合わせる欄は下で直す）
+                panel.outer.ColumnWidth = widths;
+            end
+            applyResponsiveLayout(app);
+        end
+
         function openTab(app, name)
-            %OPENTAB タブ name（app.Tabs の名前："data"・"settings"・"results"・"map"・"target"・"highOrder"・"markLayout"・
+            %OPENTAB タブ name（app.Tabs の名前："home"・"data"・"settings"・"results"・"map"・"target"・"highOrder"・"markLayout"・
             %   "rotation"）を開く（タブをクリックしたときと同じ。まだ作っていないタブは作る）。
             tab = app.Tabs.(name);
             app.TabGroup.SelectedTab = tab;
@@ -239,6 +275,7 @@ classdef (Abstract) Core < handle
             root = uigridlayout(app.Figure, [1, 1], 'Padding', 8, 'Scrollable', 'on');
             app.RootGrid = root;
             app.TabGroup = uitabgroup(root);
+            app.Tabs.home = uitab(app.TabGroup, 'Title', 'Home');   % アプリの機能の概要（起動したときに開く）
             app.Tabs.data = uitab(app.TabGroup, 'Title', '1. データ読込');
             app.Tabs.settings = uitab(app.TabGroup, 'Title', '2. 面内推定の設定');
             app.Tabs.run = app.Tabs.settings;   % 評価の実行と計測マップも同じタブ（以前の「2. 面内推定の設定」）
@@ -253,6 +290,7 @@ classdef (Abstract) Core < handle
             set([app.Tabs.settings, app.Tabs.results, app.Tabs.map, app.Tabs.target], 'ForegroundColor', ...
                 app.ESTIMATION_TAB_COLOR);
             set([app.Tabs.highOrder, app.Tabs.markLayout], 'ForegroundColor', app.CORRECTION_TAB_COLOR);
+            buildHomeTab(app);
             buildDataTab(app);
             buildSettingsTab(app);
             buildRunTab(app);   % 「3. 結果一覧」から後のタブは ensureTab で作る（下の lazyTabs）
@@ -308,6 +346,11 @@ classdef (Abstract) Core < handle
             % 乱数の種（計測点の選び方と Mark 配置の最適化で共通。設定 sampling.seed。結果が変わる設定）
             app.Controls.randomSeedItem = uimenu(viewMenu, 'Text', '乱数の種…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.onPickRandomSeed());
+            % DB の接続（Pro 版だけ。「1. データ読込」の入力「DB（SQL）」で使う。パスワードは保存しない）
+            app.Controls.databaseItem = uimenu(viewMenu, 'Text', 'DB の接続…', 'Separator', 'on', ...
+                'MenuSelectedFcn', @(~, ~) app.openDatabaseDialog(), 'Visible', onOff(isPro(app)));
+            app.Controls.versionItem = uimenu(viewMenu, 'Text', 'バージョン情報…', 'Separator', 'on', ...
+                'MenuSelectedFcn', @(~, ~) app.showVersionInfo());
             % ヘルプは「設定」の右隣のメニューから別の窓で開く（機能編・技術編）
             app.Controls.helpMenu = uimenu(app.Figure, 'Text', 'ヘルプ', 'MenuSelectedFcn', @(~, ~) app.openHelp());
             prepareFonts(app, app.Figure);
@@ -589,7 +632,9 @@ classdef (Abstract) Core < handle
             % 結果一覧の中のタブ tab を開く（まとまりのタブ・中のタブの両方を選ぶ）
             group = tab.Parent;
             group.SelectedTab = tab;
-            app.Controls.resultTabs.SelectedTab = ancestor(group, 'uitab');
+            if group ~= app.Controls.resultTabs   % 中のタブ（まとまりの中）なら、まとまりのタブも選ぶ
+                app.Controls.resultTabs.SelectedTab = ancestor(group, 'uitab');
+            end
         end
 
         function onResultCategoryChanged(app)
@@ -671,6 +716,62 @@ classdef (Abstract) Core < handle
                 if ~isequal(widths{item.column}, width)
                     widths{item.column} = width;
                     item.grid.ColumnWidth = widths;
+                end
+            end
+            applyCollapsedPanels(app);   % 畳んだ欄は、幅を合わせ直しても畳んだまま
+        end
+
+        function host = collapsibleLeft(app, body, name)
+            %COLLAPSIBLELEFT body（1行2列）の左の列に、畳める左の欄の入れ物を作る（右に細い列と「◀」ボタン）。
+            %   左の欄の中身は host の1列目に作り、Layout で (1, 1) に置く。name はタブの名前（setPanelCollapsed で使う）
+            host = uigridlayout(body, [1, 2], 'ColumnWidth', {'1x', app.COLLAPSE_STRIP_WIDTH}, 'Padding', 0, ...
+                'ColumnSpacing', 2);
+            host.Layout.Row = 1;
+            host.Layout.Column = 1;
+            strip = uigridlayout(host, [2, 1], 'RowHeight', {app.COLLAPSE_BUTTON_HEIGHT, '1x'}, 'Padding', 0);
+            strip.Layout.Row = 1;
+            strip.Layout.Column = 2;
+            button = uibutton(strip, 'Text', '◀', 'Tooltip', '左の欄を畳んで、右の欄を広くします', ...
+                'ButtonPushedFcn', @(~, ~) app.setPanelCollapsed(name, ~app.CollapsiblePanels.(name).collapsed));
+            place(button, 1, 1);
+            app.CollapsiblePanels.(name) = struct("kind", "left", "outer", body, "index", 1, "host", host, ...
+                "button", button, "content", [], "summary", [], "baseWidth", body.ColumnWidth{1}, "collapsed", false);
+        end
+
+        function applyCollapsedPanels(app)
+            % 畳める欄の幅・高さとボタンの文字を、今の状態（collapsed）に合わせる
+            for name = string(fieldnames(app.CollapsiblePanels)).'
+                panel = app.CollapsiblePanels.(name);
+                if ~isvalid(panel.outer)
+                    continue
+                end
+                if panel.kind == "left"
+                    widths = panel.outer.ColumnWidth;
+                    inner = panel.host.ColumnWidth;
+                    if panel.collapsed
+                        widths{panel.index} = scaledPixels(app, app.COLLAPSE_STRIP_WIDTH);
+                        inner{1} = 0;
+                    else
+                        inner{1} = '1x';
+                    end
+                    if ~isequal(panel.outer.ColumnWidth, widths)
+                        panel.outer.ColumnWidth = widths;
+                    end
+                    if ~isequal(panel.host.ColumnWidth, inner)
+                        panel.host.ColumnWidth = inner;
+                    end
+                    set(panel.button, 'Text', ternary(panel.collapsed, '▶', '◀'), 'Tooltip', ...
+                        ternary(panel.collapsed, '左の欄を開きます', '左の欄を畳んで、右の欄を広くします'));
+                else
+                    heights = panel.outer.RowHeight;
+                    heights{panel.index} = ternary(panel.collapsed, 0, 'fit');
+                    if ~isequal(panel.outer.RowHeight, heights)
+                        panel.outer.RowHeight = heights;
+                    end
+                    panel.content.Visible = onOff(~panel.collapsed);
+                    panel.summary.Visible = onOff(panel.collapsed);
+                    set(panel.button, 'Text', ternary(panel.collapsed, '▼ 開く', '▲ 畳む'), 'Tooltip', ...
+                        ternary(panel.collapsed, '①の欄を開きます', '①の欄を畳んで、下の欄を広くします'));
                 end
             end
         end
@@ -1172,22 +1273,41 @@ classdef (Abstract) Core < handle
         function ok = runWithAlert(app, action, titleText, nextStep)
             % 失敗したら「何が起きたか・なぜか・次にどうするか」を出す
             ok = false;
-            app.Figure.Pointer = 'watch';
-            drawnow;
+            restore = busyPointer(app);
             try
                 action();
                 ok = true;
-                app.Figure.Pointer = 'arrow';
             catch err
-                app.Figure.Pointer = 'arrow';
+                restore = []; %#ok<NASGU> 知らせの窓を出す前にマウスの形を戻す
                 message = sprintf('%s。\n\n理由：%s\n\n次にすること：%s', titleText, err.message, nextStep);
                 uialert(app.Figure, message, titleText, 'Icon', 'error');
             end
+        end
+
+        function restore = busyPointer(app)
+            %BUSYPOINTER 時間のかかる処理の間、マウスの形を砂時計にする（restore を消すと元に戻る）。画面を出していないとき
+            %   （自動テスト）は何もしない：見えない窓を drawnow で描き直すと、重いときに MATLAB の描く側との待ち合わせが
+            %   切れて（グラフィックスのタイムアウト）、窓が消えることがあるため
+            restore = onCleanup(@() []);
+            if isempty(app.Figure) || ~isvalid(app.Figure) || app.Figure.Visible ~= "on"
+                return
+            end
+            figureHandle = app.Figure;
+            figureHandle.Pointer = 'watch';
+            drawnow;
+            restore = onCleanup(@() resetPointer(figureHandle));
         end
     end
 end
 
 % ================= このファイルだけで使う小さな関数 =================
+function resetPointer(figureHandle)
+% マウスの形を矢印に戻す（窓が閉じていれば何もしない）
+if isvalid(figureHandle)
+    figureHandle.Pointer = 'arrow';
+end
+end
+
 function flashButtonText(button, text, seconds)
 % ボタンの文字を seconds 秒だけ text にして、元に戻す（知らせの窓を出さずに、終わったことを伝える）
 original = button.Text;

@@ -96,9 +96,7 @@ classdef (Abstract) TargetTab < appui.Core
             if isempty(units) || isempty(trainings)
                 error('alignest:targetChoice', 'Wafer と学習データを1つ以上選んでください。');
             end
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             nCombinations = numel(units) * numel(trainings);
             parts = cell(nCombinations, 1);
             results = cell(1, nCombinations);
@@ -147,9 +145,7 @@ classdef (Abstract) TargetTab < appui.Core
             if alignest.valueSpec(app.Settings.data).scalar
                 error('alignest:overlayScalar', '重ね合わせ補正は X・Y の2成分が要ります（1変数の推定では計算できません）。');
             end
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             choice = alignest.targetCorrectionChoice(app.Settings);
             overlay = cell(1, numel(run.results));
             for k = 1:numel(run.results)
@@ -344,9 +340,7 @@ classdef (Abstract) TargetTab < appui.Core
             position = min(max(c.targetCombination.Value, 1), numel(run.results));
             unitIndex = run.unitIndex(position);
             unit = app.Data.units(unitIndex);
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             targetsPlan = run.results{position}.table;
             if run.training(position) == app.TARGET_ALL_TRAINING
                 plan = [];
@@ -399,10 +393,12 @@ classdef (Abstract) TargetTab < appui.Core
         function buildTargetTab(app)
             % 左：推定する点（未知の座標）の表と、その作り方。右：推定の条件・メッセージ・図・推定値の表
             grid = uigridlayout(app.Tabs.target, [1, 1], 'Padding', 12);
-            % 左の幅は狭めない（点を作るボタン・欄が横に並んでいて、狭めると右の方が隠れるため）
-            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {610, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
-            left = uigridlayout(body, [6, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit', 'fit'}, ...
-                'Padding', 0, 'RowSpacing', 6);
+            % 左の幅は狭めない（点を作るボタン・欄が横に並んでいて、狭めると右の方が隠れるため）。左の欄は畳める
+            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.TARGET_LEFT_PANEL_WIDTH, '1x'}, 'Padding', 0, ...
+                'ColumnSpacing', 14);
+            left = uigridlayout(collapsibleLeft(app, body, "target"), [6, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', ...
+                'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 6);
+            place(left, 1, 1);
             place(uilabel(left, 'Text', '① 推定する点', 'FontWeight', 'bold'), 1, 1);
             buttons = uigridlayout(left, [1, 4], 'ColumnWidth', {'fit', 'fit', 'fit', 'fit'}, 'Padding', 0);
             c.targetLoad = uibutton(buttons, 'Text', 'Excel・CSV から読み込む…', 'ButtonPushedFcn', @(~, ~) app.onLoadTargets(), ...
@@ -455,6 +451,7 @@ classdef (Abstract) TargetTab < appui.Core
             % 切り替える。Wafer × 学習データの組み合わせごとに推定し、図と補正は「組み合わせ」で選んだものを出す）
             right = uigridlayout(body, [5, 1], 'RowHeight', {'fit', 'fit', app.TARGET_MESSAGE_HEIGHT, 'fit', '1x'}, ...
                 'Padding', 0, 'RowSpacing', 6);
+            place(right, 1, 2);
             place(uilabel(right, 'Text', '② 推定の条件と結果', 'FontWeight', 'bold'), 1, 1);
             controls = uigridlayout(right, [3, 3], 'ColumnWidth', {'1x', '1.2x', '1.6x'}, ...
                 'RowHeight', {'fit', app.TARGET_LIST_HEIGHT, 'fit'}, 'Padding', 0);
@@ -676,7 +673,9 @@ classdef (Abstract) TargetTab < appui.Core
             % 「2. 面内推定の設定」を開いたら、計測マップの選択肢をそろえる（描くのは「計測マップを作る」を押したとき）
             % 「3. 結果一覧」から後のタブは、初めて開いたときに中身を作る（ensureTab）
             ensureTab(app, tabName(app, event.NewValue));
-            if event.NewValue == app.Tabs.settings
+            if event.NewValue == app.Tabs.data
+                onDataSourceChanged(app);   % ほかのタブで表を読み込んでいれば「この表を使う」を押せるようにする
+            elseif event.NewValue == app.Tabs.settings
                 prepareMeasurementChoices(app);
             elseif event.NewValue == app.Tabs.target
                 refreshTargetChoices(app);

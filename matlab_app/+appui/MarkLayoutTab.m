@@ -687,10 +687,11 @@ classdef (Abstract) MarkLayoutTab < appui.Core
         function buildMarkLayoutTab(app)
             RANDOM_ORDERS = 8;       % 乱数の形の項の次数の数（0〜7次）
             grid = uigridlayout(app.Tabs.markLayout, [1, 1], 'Padding', 12);
-            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {600, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
+            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.LEFT_PANEL_WIDTH, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
             registerResponsiveColumn(app, body, 1);
-            left = uigridlayout(body, [10, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit', 'fit', 'fit', 'fit', ...
-                'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 6);
+            left = uigridlayout(collapsibleLeft(app, body, "markLayout"), [10, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', ...
+                'fit', 'fit', 'fit', 'fit', 'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 6);
+            place(left, 1, 1);
             place(uilabel(left, 'Text', '① 入力', 'FontWeight', 'bold'), 1, 1);
             inputGrid = uigridlayout(left, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'Padding', 0);
             place(inputGrid, 2, 1);
@@ -787,6 +788,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
 
             % 右：メッセージと、Excel・CSV の列・候補の Mark・使う項と VIF・乱数の Shot の形・結果（中のタブで切り替える）
             right = uigridlayout(body, [2, 1], 'RowHeight', {app.TARGET_MESSAGE_HEIGHT, '1x'}, 'Padding', 0, 'RowSpacing', 6);
+            place(right, 1, 2);
             c.markOptMessage = uitextarea(right, 'Editable', 'off', 'Value', {''});
             place(c.markOptMessage, 1, 1);
             outputs = uitabgroup(right);
@@ -1697,13 +1699,11 @@ classdef (Abstract) MarkLayoutTab < appui.Core
         function onOptimizeMarkLayout(app)
             c = app.Controls;
             c.markOptError.Text = '';
+            restore = busyPointer(app);
             try
-                app.Figure.Pointer = 'watch';
-                drawnow;
                 optimizeMarkLayout(app);
-                app.Figure.Pointer = 'arrow';
             catch err
-                app.Figure.Pointer = 'arrow';
+                restore = []; %#ok<NASGU> 知らせの窓を出す前にマウスの形を戻す
                 c.markOptError.Text = char(err.message);
                 if app.Figure.Visible == "on"
                     uialert(app.Figure, sprintf(['配置を最適化できませんでした。\n\n理由：%s\n\n次にすること：入力・' ...

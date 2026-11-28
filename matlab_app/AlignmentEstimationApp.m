@@ -1,4 +1,5 @@
-classdef AlignmentEstimationApp < appui.DataTab & appui.SettingsTab & appui.RunTab & appui.ResultsTab & ...
+classdef AlignmentEstimationApp < appui.HomeTab & appui.DataTab & appui.DataSourceTab & appui.SettingsTab & ...
+        appui.RunTab & appui.ResultsTab & ...
         appui.MapTab & appui.TargetTab & appui.HighOrderTab & appui.HighOrderCompareTab & appui.HighOrderAnalysisTab & ...
         appui.HighOrderSweepTab & appui.HighOrderHistoryTab & appui.MarkLayoutTab & appui.RotationTab & appui.Display
     %ALIGNMENTESTIMATIONAPP アライメント計測値の面内推定を、実データ（Excel）で比べる画面。
@@ -27,8 +28,10 @@ classdef AlignmentEstimationApp < appui.DataTab & appui.SettingsTab & appui.RunT
     %   計算は +alignest パッケージ（MATLAB 本体だけで動く）。画面はその呼び出しと表示だけを受け持つ。
     %
     %   ファイルの分け方（タブごとのファイル。どれも +appui フォルダ）：
-    %     Core.m         共通：プロパティ・定数、起動の手順（startApp）、図の画像の保存・コピーなど
+    %     Core.m         共通：プロパティ・定数、起動の手順（startApp）、図の画像の保存・コピー、畳める欄など
+    %     HomeTab.m      Home（機能の概要）とバージョン情報
     %     DataTab.m      1. データ読込
+    %     DataSourceTab.m 1. データ読込の入力の種類（ほかのタブの表・DB の SQL。DB は Pro 版）
     %     SettingsTab.m  2. 評価の設定
     %     RunTab.m       3. 実行（計測マップを含む）
     %     ResultsTab.m   4. 結果一覧

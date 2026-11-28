@@ -917,9 +917,7 @@ classdef (Abstract) MapTab < appui.Core
                 out = app.MapCache(key);
                 return
             end
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             plan = app.Results.plans(planIndex);
             out = alignest.estimateWafer(app.Data.units(u), plan, app.Results.methods(m), app.Results.settings);
             app.MapCache(key) = out;

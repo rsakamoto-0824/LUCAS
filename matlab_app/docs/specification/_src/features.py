@@ -7,13 +7,13 @@
 - out：結果・出力（画面・ファイル）
 - impl：主な実装（+alignest・+appui の関数）
 - ed：版（"共通" = 通常版・Pro 版の両方、"Pro" = Pro 版だけ、"一部" = 通常版は選択肢を絞る）
-内容は matlab_app/README.md とコード（2026-11-27、main 19acdf9）に合わせる。
+内容は matlab_app/README.md とコード（2026-11-28）に合わせる。
 """
 from __future__ import annotations
 
 APP_NAME = "面内推定評価ツール"
 APP_FORMAL = "Lithography Utilities for Correction Analysis and Sampling Optimization（LUCAS）"
-VERSION_NOTE = "2026年11月27日時点"
+VERSION_NOTE = "2026年11月28日時点（バージョン 1.1.0）"
 
 EDITION_LABELS = {"共通": "通常版・Pro 版", "Pro": "Pro 版だけ", "一部": "通常版は一部"}
 
@@ -27,12 +27,21 @@ def F(name, desc, ops, out, impl, ed="共通", std_desc=None, std_ops=None):
 SECTIONS = [
     {
         "key": "1", "title": "1. データ読込", "file": "DataTab.m",
-        "summary": "Excel・CSV の計測データを読み込み、列の対応・座標の単位・除外の条件を決めて前処理する。読み込んだデータを "
-                   "Wafer マップ・Shot レイアウト・ばらつき分解などで確かめる。",
+        "summary": "Excel・CSV の計測データ（ほかのタブで読み込んだ表・DB の SQL の結果も）を読み込み、列の対応・座標の単位・"
+                   "除外の条件を決めて前処理する。読み込んだデータを Wafer マップ・Shot レイアウト・ばらつき分解などで確かめる。",
         "groups": [
-            ("① ファイルと読み込みの条件", [
+            ("① 入力と読み込みの条件", [
+                F("入力の種類", "Excel・CSV ファイル、6.・7.・8. で読み込んだ表（ファイルを読み直さない）、DB の SQL の結果から選ぶ。"
+                  "どれも ② で列を対応づけて読み込む。", "入力、「ファイルを選ぶ…」・「この表を使う」", "② 列の対応の表",
+                  "setDataSource, useTabTable, acceptRawTable", "一部",
+                  std_desc="Excel・CSV ファイルか、6.・7.・8. で読み込んだ表（ファイルを読み直さない）から選ぶ。どれも ② で列を対応づけて読み込む。"),
                 F("ファイルを選ぶ", "Excel（.xlsx）・CSV（UTF-8）の計測データを読む。Excel はシートを選べる。",
                   "「ファイルを選ぶ…」、シート", "② 列の対応の表", "readMeasurementFile, readSheetTable"),
+                F("DB（SQL）", "JDBC で DB につなぎ、SQL の結果を計測データの表にする。DB は読むだけ（読み取り専用）、行の上限で打ち切る。"
+                  "接続は「設定」→「DB の接続…」。", "SQL の欄、「SQL を実行」", "② 列の対応の表、行・列の数",
+                  "runDataQuery, databaseQuery, databaseDriver", "Pro"),
+                F("①の欄を畳む", "①の欄を畳んで下のタブを広くする（畳んでいる間は読み込んだ表の名前を出す）。", "「▲ 畳む」「▼ 開く」",
+                  "①の欄", "setPanelCollapsed(\"data\")"),
                 F("座標の定義", "Shot 中心＋Shot 内の位置（初期値）か、Wafer 上の絶対座標だけ。絶対座標では shotNo・"
                   "markXmm から Shot 中心を決め、無ければ点を1つずつ Shot とする。",
                   "座標の定義（shotMark・absolute）", "解析座標 x = Xmm + markXmm", "prepareData"),
@@ -251,8 +260,6 @@ SECTIONS = [
                   "散布図と相関の表", "residualFactors, plot.residualVsVariable"),
                 F("分布の比較", "Wafer 全面・学習・予測対象・推定値のヒストグラム、代表統計値、JS ダイバージェンス。", "手法、学習パターン",
                   "分布の図と表", "distributionComparison, stats.jsDivergence"),
-                F("処理時間の内訳", "学習パターンの作成・異常値の判定・学習・推論などの割合を測る（1〜10 回）。", "回数、「測る」",
-                  "積み上げ横棒", "timingBreakdown, plot.timingBars"),
             ]),
             ("補正の比較", [
                 F("実測値と推定値の補正", "実測値と推定値で求めた Shot 高次補正を計測値に当てて比べる（図・表）。", "手法、学習パターン、Wafer",
@@ -260,6 +267,10 @@ SECTIONS = [
                 F("補正残差のばらつき分解", "補正前の値と補正した残差のばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて比べる。"
                   "図・表は保存・コピーできる。", "「計算する」、縦軸", "段ごとの 3σ か分散の図・表",
                   "correctionVarianceDecomposition"),
+            ]),
+            ("処理時間の内訳（まとまりと同じ段のタブ）", [
+                F("処理時間の内訳", "学習パターンの作成・異常値の判定・学習・推論などの割合を測る（1〜10 回）。", "回数、「測る」",
+                  "積み上げ横棒", "timingBreakdown, plot.timingBars"),
             ]),
         ],
     },
@@ -475,9 +486,19 @@ SECTIONS = [
                   "図の印と色", "setScanStyle, resetScanStyle"),
                 F("画面の大きさに合わせる", "今の画面の中央に、画面に収まる大きさで合わせ直す（別の画面に移ったときは自動）。", "設定 → 画面の大きさに合わせる",
                   "窓の大きさ", "fitToScreen"),
-                F("乱数の種", "計測点の選び方・Mark 配置最適化で共通の乱数の種。同じ種なら同じ結果。", "設定 → 乱数の種…", "—", "setRandomSeed"),
+                F("乱数の種", "計測点の選び方・Mark 配置最適化で共通の乱数の種（初期値 42）。同じ種なら同じ結果。", "設定 → 乱数の種…", "—",
+                  "setRandomSeed"),
+                F("DB の接続", "JDBC ドライバー・接続 URL・ユーザー名・パスワード・行の上限・待ち時間を入れ、つながるかを試す。"
+                  "パスワードは ● で隠し、保存しない（アプリを閉じるまでメモリだけ）。", "設定 → DB の接続…", "接続の設定",
+                  "openDatabaseDialog, setDatabaseConnection", "Pro"),
+                F("バージョン情報", "アプリのバージョン・版・MATLAB の版・動かし方を出す。", "設定 → バージョン情報…", "知らせの窓",
+                  "showVersionInfo, appVersion"),
             ]),
-            ("図・ヘルプ・起動", [
+            ("Home・図・ヘルプ・起動", [
+                F("Home", "起動したときに開くタブ。目的・タブごとの説明とそのタブを開くボタン・使い方の流れ・版とバージョン。",
+                  "タブを開くボタン、「ヘルプ（機能編・技術編）を開く」", "Home のタブ", "buildHomeTab"),
+                F("左の欄を畳む", "5.〜8. の左の欄を畳んで右の欄（図・表）を広くする。文字の大きさ・窓の幅を変えても畳んだまま。",
+                  "左の欄の右端の「◀」「▶」", "右の欄の幅", "collapsibleLeft, setPanelCollapsed"),
                 F("図を画像で保存・コピー", "凡例・色の目盛りも入れた PNG を保存、または同じ画像をクリップボードにコピーする（図が複数なら横に並べて1枚）。",
                   "「図を画像で保存…」「図をコピー」", "PNG（150 dpi）、クリップボード", "saveFigureImage, copyFigureImage"),
                 F("ヘルプ", "別の窓でヘルプを開く。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を切り替える。", "メニュー「ヘルプ」",

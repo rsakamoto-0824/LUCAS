@@ -63,7 +63,7 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
             c = app.Controls;
-            testCase.verifyEqual(string({app.TabGroup.Children.Title}), ["1. データ読込", "2. 面内推定の設定", ...
+            testCase.verifyEqual(string({app.TabGroup.Children.Title}), ["Home", "1. データ読込", "2. 面内推定の設定", ...
                 "3. 結果一覧", "4. Waferごとのマップ", "5. 未知の座標の推定", "6. Shot高次補正", "7. Mark配置最適化", ...
                 "8. 計測Mapローテ"]);
             testCase.verifyEqual(app.Tabs.run, app.Tabs.settings);
@@ -83,10 +83,11 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(string(c.randomRepeats.Visible), "on");
             % データ読込：③ この対応で読み込む は ② のタブの下（どのタブでも押せる）
             testCase.verifyEqual(c.applyMapping.Parent.Parent, c.dataTabs.Parent);
-            testCase.verifyEqual(c.applyMapping.Parent.Layout.Row, 3);
+            testCase.verifyEqual(c.applyMapping.Parent.Layout.Row, 4, "① の見出し・① の欄・② のタブの下");
             testCase.verifyEqual(string(c.sheet.Visible), "off", "CSV・読む前はシートの欄を出さない");
             % 結果一覧と Shot 高次補正の中のタブのまとまり
-            testCase.verifyEqual(string({c.resultTabs.Children.Title}), ["表・グラフ", "計測配置", "誤差の分析", "補正の比較"]);
+            testCase.verifyEqual(string({c.resultTabs.Children.Title}), ["表・グラフ", "計測配置", "誤差の分析", "補正の比較", ...
+                "処理時間の内訳"], "処理時間の内訳は、まとまりと同じ段");
             testCase.verifyEqual(string(c.chartTab.Parent.Parent.Parent.Title), "表・グラフ");
             testCase.verifyEqual(c.saveChart.Parent, c.chartXAxis.Parent, "グラフの保存はグラフのタブの右上");
             testCase.verifyEqual(string({c.highOrderOutputs.Children.Title}), ["入力と項", "結果", "比べる"]);

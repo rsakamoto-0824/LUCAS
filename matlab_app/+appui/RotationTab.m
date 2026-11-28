@@ -331,9 +331,7 @@ classdef (Abstract) RotationTab < appui.Core
             simulationOptions = {'order', string(c.rotationOrder.Value), 'splitKind', string(c.rotationSplitKind.Value), ...
                 'splitValue', c.rotationSplitValue.Value, 'rotationLots', c.rotationLots.Value, ...
                 'model', string(c.rotationModel.Value), 'transferMethod', string(c.rotationTransferMethod.Value)};
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             if c.rotationCompareFull.Value
                 full = alignest.feedbackSimulation(app.RotationWafers, [], app.Settings, simulationOptions{:}, ...
                     'fullMeasurement', true);
@@ -391,10 +389,13 @@ classdef (Abstract) RotationTab < appui.Core
         function buildRotationTab(app)
             % 左：入力・ばらつき・優先度と計測マップ・FB の検証の欄、右：結果（ばらつき・計測マップ・FB の検証・条件の比較）
             tab = app.Tabs.rotation;
-            body = uigridlayout(tab, [1, 2], 'ColumnWidth', {390, '1x'}, 'Padding', 8, 'ColumnSpacing', 10);
+            % 左の欄の幅・余白は「6. Shot高次補正」と同じ。左の欄は畳める
+            grid = uigridlayout(tab, [1, 1], 'Padding', 12);
+            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.LEFT_PANEL_WIDTH, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
             registerResponsiveColumn(app, body, 1);
-            left = uigridlayout(body, [16, 1], 'RowHeight', repmat({'fit'}, 1, 16), 'Padding', [0, 0, 6, 0], ...
-                'RowSpacing', 5, 'Scrollable', 'on');
+            left = uigridlayout(collapsibleLeft(app, body, "rotation"), [16, 1], 'RowHeight', repmat({'fit'}, 1, 16), ...
+                'Padding', [0, 0, 6, 0], 'RowSpacing', 5, 'Scrollable', 'on');
+            place(left, 1, 1);
             sectionTitle = @(text, row) set(label(left, text, row, 1), 'FontWeight', 'bold');   % 左の欄の見出し（1列なので private の heading は使わない）
             % ②〜④ の見出しは、右にその段のボタンを置く（スクロールしなくても押せるように）
             sectionHeader = @(text, row) headerGrid(left, text, row);
@@ -558,6 +559,7 @@ classdef (Abstract) RotationTab < appui.Core
 
             % 右：結果のタブ
             outputs = uitabgroup(body);
+            place(outputs, 1, 2);
             c.rotationOutputs = outputs;
             c.rotationVariabilityTab = uitab(outputs, 'Title', 'ばらつき');
             spread = uigridlayout(c.rotationVariabilityTab, [3, 1], 'RowHeight', {'fit', '1.4x', '1x'}, 'Padding', 6, ...

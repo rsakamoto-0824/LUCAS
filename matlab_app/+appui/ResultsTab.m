@@ -42,9 +42,7 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             selection = struct("methodIndex", [c.estimatedCorrectionMethods.Value{:}], "groups", ...
                 string(c.estimatedCorrectionGroup.Value), "unitIndex", unitIndex);
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             comparison = alignest.estimatedCorrectionComparison(app.Data, app.Results, selection, app.Settings, ...
                 cache=app.MapCache);
             app.EstimatedCorrection = comparison;
@@ -881,7 +879,8 @@ classdef (Abstract) ResultsTab < appui.Core
 
             % 表・グラフ・比較・誤差の分布は、それぞれ画面の幅いっぱいに出す（手法の名前が切れないように）
             % 中のタブは4つのまとまり（表・グラフ／計測配置／誤差の分析／補正の比較）に分け、その中にタブを並べる
-            % （15 個を1列に並べると、矢印を押さないと見えないタブが出るため）。開くタブは showResultTab で選ぶ
+            % （15 個を1列に並べると、矢印を押さないと見えないタブが出るため）。処理時間の内訳は、まとまりと同じ段の
+            % 5つ目のタブ。開くタブは showResultTab で選ぶ
             c.resultTabs = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.onResultCategoryChanged());
             onInner = @(~, event) app.onResultTabChanged(event);
             categoryTabs = [uitab(c.resultTabs, 'Title', '表・グラフ'), uitab(c.resultTabs, 'Title', '計測配置'), ...
@@ -1287,7 +1286,8 @@ classdef (Abstract) ResultsTab < appui.Core
                 '見ること'}, 'ColumnWidth', {35, 270, 120, 'auto'});
             c.distributionInfo = uilabel(distributionGrid, 'WordWrap', 'on', 'Text', '');
             % 処理時間の内訳：1つの条件の処理を段階（学習パターンの作成・異常値の判定・学習・推論など）に分けて測る
-            c.timingTab = uitab(groups(3), 'Title', '処理時間の内訳');
+            % （まとまりの中ではなく、まとまりのタブと同じ段の5つ目のタブ）
+            c.timingTab = uitab(c.resultTabs, 'Title', '処理時間の内訳');
             timingGrid = uigridlayout(c.timingTab, [4, 1], 'RowHeight', {'fit', '1x', 120, 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 8);
             timingControls = uigridlayout(timingGrid, [2, 5], 'ColumnWidth', {220, 220, '1x', 110, 'fit'}, ...

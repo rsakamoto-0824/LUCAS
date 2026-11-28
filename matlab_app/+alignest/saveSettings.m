@@ -1,5 +1,8 @@
 function saveSettings(settings, filePath)
-%SAVESETTINGS 設定を JSON ファイル（UTF-8）に保存する。
+%SAVESETTINGS 設定を JSON ファイル（UTF-8）に保存する。DB のパスワードは書かない（設定に紛れていても除く）。
+if isfield(settings, "database") && isstruct(settings.database) && isfield(settings.database, "password")
+    settings.database = rmfield(settings.database, "password");
+end
 text = jsonencode(settings, 'PrettyPrint', true);
 fileId = fopen(filePath, 'w', 'n', 'UTF-8');
 if fileId < 0

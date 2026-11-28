@@ -411,9 +411,7 @@ classdef (Abstract) HighOrderTab < appui.Core
             end
             readHighOrderControls(app);
             alignest.highOrderOptions(app.Settings);   % 設定の誤りを先に知らせる
-            app.Figure.Pointer = 'watch';
-            drawnow;
-            restore = onCleanup(@() set(app.Figure, 'Pointer', 'arrow'));
+            restore = busyPointer(app);   % 画面を出していないときは描き直さない
             [wafers, notes] = highOrderWafers(app);
             started = tic;
             result = alignest.shotHighOrder(wafers, app.Settings);
@@ -801,10 +799,12 @@ classdef (Abstract) HighOrderTab < appui.Core
             % 左：入力のデータ・補正の式・回帰の設定。右：メッセージと、使う項と VIF（k パラメータを選ぶ表）・補正の評価・
             % 補正値・マップ（中のタブで切り替える）
             grid = uigridlayout(app.Tabs.highOrder, [1, 1], 'Padding', 12);
-            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {600, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
+            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.LEFT_PANEL_WIDTH, '1x'}, 'Padding', 0, 'ColumnSpacing', 14);
             registerResponsiveColumn(app, body, 1);
-            left = uigridlayout(body, [10, 1], 'RowHeight', {'fit', 'fit', 'fit', app.HIGH_ORDER_WAFER_LIST_HEIGHT, 'fit', ...
-                'fit', 'fit', 'fit', 'fit', '1x'}, 'Padding', 0, 'RowSpacing', 6, 'Scrollable', 'on');
+            left = uigridlayout(collapsibleLeft(app, body, "highOrder"), [10, 1], 'RowHeight', {'fit', 'fit', 'fit', ...
+                app.HIGH_ORDER_WAFER_LIST_HEIGHT, 'fit', 'fit', 'fit', 'fit', 'fit', '1x'}, 'Padding', 0, 'RowSpacing', 6, ...
+                'Scrollable', 'on');
+            place(left, 1, 1);
             place(uilabel(left, 'Text', '① 入力のデータ', 'FontWeight', 'bold'), 1, 1);
             inputGrid = uigridlayout(left, [3, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'RowHeight', {'fit', 'fit', 'fit'}, ...
                 'Padding', 0);
@@ -992,6 +992,7 @@ classdef (Abstract) HighOrderTab < appui.Core
 
             % 右：メッセージと結果（補正の評価・補正値・マップを中のタブで切り替える）
             right = uigridlayout(body, [2, 1], 'RowHeight', {app.TARGET_MESSAGE_HEIGHT, '1x'}, 'Padding', 0, 'RowSpacing', 6);
+            place(right, 1, 2);
             c.highOrderMessage = uitextarea(right, 'Editable', 'off', 'Value', {['入力のデータと Wafer を選び、補正の式・' ...
                 '回帰を決めてから「補正を計算する」を押してください。']});
             place(c.highOrderMessage, 1, 1);

@@ -667,6 +667,7 @@ classdef (Abstract) SettingsTab < appui.Core
             app.Settings.sampling = alignest.normalizeSamplingUnit(app.Settings.sampling);
             app.Settings = alignest.editionSettings(app.Settings, app.Edition);   % 通常版で使えない設定は使える設定に直す
             s = app.Settings;
+            refreshDatabaseControls(app);   % 「1. データ読込」の DB の SQL と接続（Pro 版）
             c.validRadius.Value = s.data.validRadiusMm;
             c.excludeZeroMeasurements.Value = s.data.excludeZeroMeasurements;
             c.excludeUnmeasuredRecords.Value = s.data.excludeUnmeasuredRecords;

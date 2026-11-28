@@ -22,7 +22,9 @@ app.setTheme("light");
 app.setFontSize(16);
 shoot = @(name) snap(app.Figure, fullfile(outDir, name), SETTLE_SECONDS);
 
-% ---- 想定利用 1：手法比較の評価 ----
+% ---- 起動したとき（Home）と、想定利用 1：手法比較の評価 ----
+shoot('s00_home.png');
+app.openTab("data");
 shoot('s01_start.png');
 app.loadFile(fullfile(root, 'sample_data', 'sample_alignment.xlsx'));
 shoot('s02_data_mapping.png');

@@ -18,8 +18,9 @@ HERE = Path(__file__).resolve().parent
 APP_ROOT = HERE.parent.parent.parent   # matlab_app
 DEFAULT_OUTPUT = HERE.parent / f"{APP_NAME}_詳細設計書.pptx"
 DECK_NAME = f"{APP_NAME} 詳細設計書"
-TAB_FILES = [("Core.m", "共通：プロパティ・定数、起動（startApp）、タブを作る（ensureTab）、図の保存・コピー"),
-             ("DataTab.m", "1. データ読込"), ("SettingsTab.m", "2. 面内推定の設定（計測点・手法・評価・Overlay の欄）"),
+TAB_FILES = [("Core.m", "共通：プロパティ・定数、起動（startApp）、タブを作る（ensureTab）、図の保存・コピー、畳める欄"),
+             ("HomeTab.m", "Home（機能の概要）とバージョン情報"), ("DataTab.m", "1. データ読込"),
+             ("DataSourceTab.m", "1. の入力の種類（ほかのタブの表・DB の SQL）と DB の接続"), ("SettingsTab.m", "2. 面内推定の設定（計測点・手法・評価・Overlay の欄）"),
              ("RunTab.m", "2. の上の帯（評価の実行・中断・再開・条件の追加）と計測マップ"),
              ("ResultsTab.m", "3. 結果一覧"), ("MapTab.m", "4. Waferごとのマップ"), ("TargetTab.m", "5. 未知の座標の推定"),
              ("HighOrderTab.m", "6. 入力・式・計算・評価・マップ・補正値"),
@@ -82,7 +83,7 @@ def build(output: Path, reference: Path):
             arrow(slide, 4.9, y + 0.98, 4.9, y + 1.15, color=INK)
     side = [("help/help.html", "メニュー「ヘルプ」の中身（機能編・技術編）。exe にも入れる"),
             ("build/buildStandaloneApp.m", "MATLAB Compiler で exe を作る（版を選べる）"),
-            ("tests/", f"自動テスト（{numbers['test_files']} ファイル・340 件）と Python 版の基準値"),
+            ("tests/", f"自動テスト（{numbers['test_files']} ファイル・344 件）と Python 版の基準値"),
             ("sample_data/", "模擬データ・未知の座標の例・1 変数の見本")]
     y = 1.6
     for heading, body in side:
@@ -129,9 +130,9 @@ def build(output: Path, reference: Path):
     slide = deck.body("02　画面の制御", "起動の手順（startApp）")
     steps = [("版の確認", "edition が \"pro\"・\"standard\" か確かめる（違えば alignest:edition）"),
              ("初期設定", "siteDefaults（既定の設定ファイルを重ねる）→ editionSettings（通常版で使えない設定を直す）"),
-             ("窓とタブ", "uifigure・RootGrid（スクロール）・TabGroup と 8 つのタブ（中身はまだ作らない）"),
-             ("1・2 のタブ", "buildDataTab・buildSettingsTab・buildRunTab で中身を作る"),
-             ("メニュー", "「設定」（色・文字・凡例・Scan・画面・乱数の種）と「ヘルプ」"),
+             ("窓とタブ", "uifigure・RootGrid（スクロール）・TabGroup と Home・8 つのタブ（中身はまだ作らない）"),
+             ("Home・1・2", "buildHomeTab・buildDataTab・buildSettingsTab・buildRunTab で中身を作る"),
+             ("メニュー", "「設定」（色・文字・凡例・Scan・画面・乱数の種・DB の接続・バージョン情報）と「ヘルプ」"),
              ("文字と設定", "prepareFonts → settingsToControls（設定を欄に）→ 計算する組み合わせの表示"),
              ("表示の設定", "画面を出すとき：前回の色・文字の大きさ・凡例・保存した項の組み合わせ（getpref）"),
              ("残りのタブ", "lazyTabs = false なら LAZY_TABS を ensureTab ですべて作る"),
@@ -377,8 +378,9 @@ def build(output: Path, reference: Path):
             ["targetCorrection", "5. の補正のモデル（基準とは別）", "waferOrder・shotCommon・perShot・excludedTerms"],
             ["highOrder", "6. の式・くくり・Wafer 補正・Shot 共通・項・回帰・外れ値の n", "maker・unit・lambda・statOutlierN"],
             ["markLayout", "7. の式・回帰・Mark の数・乱数の形・座標", "minMarks・shapes・orderSigmaNm"],
-            ["display", "Scan 方向の向きと色（推定の結果は変わらない）", "scan1Up・色"]]
-    table(slide, CONTENT_LEFT, 1.5, [1.9, 5.75, 4.48], rows, size=10.5, header_size=11.5, row_h=0.39, bold_first=True)
+            ["display", "Scan 方向の向きと色（推定の結果は変わらない）", "scan1Up・色"],
+            ["database", "DB の接続（Pro 版。パスワードは入れない）", "driverPath・driverClass・url・user・query・maxRows"]]
+    table(slide, CONTENT_LEFT, 1.45, [1.9, 5.75, 4.48], rows, size=10.5, header_size=11.5, row_h=0.37, bold_first=True)
     flow = ["defaultSettings", "siteDefaults", "loadSettings・upgrade〇〇", "editionSettings", "settingsToControls"]
     for index, label in enumerate(flow):
         x = CONTENT_LEFT + index * 2.47
@@ -391,7 +393,8 @@ def build(output: Path, reference: Path):
     # 20 ファイル入出力
     slide = deck.body("05　データ・品質", "ファイルの読み書き")
     rows = [["ファイル", "読む", "書く"],
-            ["計測データ（Excel・CSV）", "readMeasurementFile・readSheetTable", "—（入力は書き換えない）"],
+            ["計測データ（Excel・CSV）", "readMeasurementFile・readSheetTable（6〜8 の表は useTabTable）", "—（入力は書き換えない）"],
+            ["DB（SQL・Pro 版）", "databaseQuery・databaseDriver（JDBC、読み取り専用）", "—（DB は書き換えない）"],
             ["設定（JSON）", "loadSettings・siteDefaults", "saveSettings"],
             ["評価結果・推定値（Excel）", "importResults・importEstimates", "exportResults・exportEstimates"],
             ["計測マップ（Excel）", "readLayoutPlans（Excel 取込）", "exportMeasurementMap（RunTab）"],
@@ -401,8 +404,8 @@ def build(output: Path, reference: Path):
             ["ローテ（Excel・CSV）", "rotationColumns・loadRotationFile", "exportRotationMaps"],
             ["ばらつき分解の表", "—", "exportVarianceTable（Excel・CSV）・copyVarianceTable（tableText）"],
             ["図（PNG）", "—", "saveFigureImage・copyFigureImage（150 dpi、複数の図は横に並べる）"]]
-    table(slide, CONTENT_LEFT, 1.5, [3.0, 4.2, 4.93], rows, size=10.5, header_size=11.5, row_h=0.43, bold_first=True)
-    text(slide, CONTENT_LEFT, 6.35, CONTENT_WIDTH, 0.5, "Excel の列名と見出しの対応は estimateColumnNames・resultColumnNames に 1 か所でまとめ、書き出しと読み込みで共通に使う。",
+    table(slide, CONTENT_LEFT, 1.45, [3.0, 4.2, 4.93], rows, size=10.5, header_size=11.5, row_h=0.4, bold_first=True)
+    text(slide, CONTENT_LEFT, 6.4, CONTENT_WIDTH, 0.5, "DB のパスワードは設定・記録・Excel に書かない（メモリだけ）。Excel の列名と見出しの対応は estimateColumnNames・resultColumnNames に 1 か所でまとめ、書き出しと読み込みで共通に使う。",
          size=10.5, color=MUTED)
 
     # 21 エラー処理
@@ -465,7 +468,7 @@ def build(output: Path, reference: Path):
             ["未知の座標・補正の比較", "TestTargetPrediction・TestTargetBatchOverlay・TestCorrectionModelsAndInputs", "推定・補正のモデルの項・①〜④ の比較・6. と 8. の入力"],
             ["画面の流れ", "TestAppWorkflow・TestScreenFitAndOverlays・TestEdition ほか", "画面の操作から Excel まで、遅延のタブ、版"]]
     table(slide, CONTENT_LEFT, 1.45, [2.4, 5.2, 4.53], rows, size=10.5, header_size=11.5, row_h=0.46, bold_first=True)
-    text(slide, CONTENT_LEFT, 6.15, CONTENT_WIDTH, 0.7, f"cd tests; runAllTests で全 340 件（{numbers['test_files']} ファイル）。"
+    text(slide, CONTENT_LEFT, 6.15, CONTENT_WIDTH, 0.7, f"cd tests; runAllTests で全 344 件（{numbers['test_files']} ファイル）。"
          "画面のテストは AlignmentEstimationApp(false)（画面を出さない）。ヘルプ・表示の設定の保存先（getpref）に書かない作り。", size=10.5,
          color=MUTED)
 

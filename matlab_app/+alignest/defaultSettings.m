@@ -50,7 +50,7 @@ settings.sampling.rateStart = 30;       % 計測率 [%] の開始・終了・刻
 settings.sampling.rateEnd = 80;
 settings.sampling.rateStep = 10;
 settings.sampling.randomRepeats = 10;
-settings.sampling.seed = 20261017;   % 乱数の種（メニュー「設定」→「乱数の種…」。計測点の選び方と Mark 配置の最適化で共通）
+settings.sampling.seed = 42;   % 乱数の種（メニュー「設定」→「乱数の種…」。計測点の選び方と Mark 配置の最適化で共通）
 settings.sampling.layoutPlans = strings(0, 1);   % Excel 取込した学習パターン（1行1パターン。alignest.readLayoutPlans・
                                                 % parseLayoutPlans の "種類|名前|shotNo（shotNo-markNo）…"）
 settings.sampling.layoutFile = "";               % 読み込んだ Excel ファイルの名前（表示・記録用）
@@ -185,4 +185,14 @@ settings.markLayout.requiredXmm = zeros(0, 1);    % 必ず計測する Mark の 
 settings.markLayout.requiredYmm = zeros(0, 1);
 settings.markLayout.excludedXmm = zeros(0, 1);  % 計測しない Mark の Shot 内の座標 [mm]（残差の評価には使う）
 settings.markLayout.excludedYmm = zeros(0, 1);
+
+% DB（Pro 版。「1. データ読込」の入力「DB（SQL）」。JDBC で接続し、SQL の結果を計測データの表にする。alignest.databaseQuery）。
+% パスワードは設定に入れない（画面で入れ、窓を閉じるまでメモリにだけ持つ）。DB は読むだけ（接続を読み取り専用にする）
+settings.database.driverPath = "";          % JDBC ドライバーの jar ファイルのパス（DB の会社・社内の管理者が配るもの）
+settings.database.driverClass = "";         % ドライバーのクラス名（例：com.microsoft.sqlserver.jdbc.SQLServerDriver）
+settings.database.url = "";                 % 接続 URL（例：jdbc:sqlserver://サーバー名:1433;databaseName=DB名）
+settings.database.user = "";                % ユーザー名（読むだけの権限のユーザーを使う）
+settings.database.query = "";               % 最後に実行した SQL
+settings.database.maxRows = 200000;         % 読み込む行の上限（多すぎる結果で止まらないように）
+settings.database.timeoutSeconds = 60;      % SQL の待ち時間の上限 [秒]
 end
