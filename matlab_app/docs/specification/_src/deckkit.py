@@ -15,6 +15,8 @@ from pptx import Presentation
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.util import Inches
 
+from features import APP_NAME
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "kernel_guide" / "_src"))
 from pptkit import (BODY, CORAL, CORAL_TINT, GOLD, GOLD_TINT, INK, JP, LIGHT, LIGHT2, LINE, MUTED, NAVY,  # noqa: E402,F401
@@ -41,7 +43,7 @@ class Deck:
         self.name = name
         self.prs = Presentation(str(reference))
         self.prs.core_properties.title = title
-        self.prs.core_properties.subject = "面内推定評価ツール（MATLAB アプリ）"
+        self.prs.core_properties.subject = f"{APP_NAME}（MATLAB アプリ）"
         self.prs.core_properties.author = ""
         self.prs.core_properties.last_modified_by = ""
         use_theme_font(self.prs, JP)

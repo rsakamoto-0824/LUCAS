@@ -19,7 +19,7 @@ arguments
     options.edition (1, 1) string {mustBeMember(options.edition, ["pro", "standard"])} = "pro"
 end
 APP_NAME = "AlignmentEstimationApp";
-DISPLAY_NAME = "面内推定評価ツール";
+DISPLAY_NAME = "LUCAS";
 MAIN_FILE = "runAlignmentEstimationApp.m";
 if options.edition == "standard"
     APP_NAME = APP_NAME + "Standard";

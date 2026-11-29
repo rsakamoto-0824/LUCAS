@@ -1,4 +1,4 @@
-"""面内推定評価ツールの詳細設計書（PowerPoint）を作る。
+"""LUCAS の詳細設計書（PowerPoint）を作る。
 
 使い方：python3 build_detailed_design.py [出力 .pptx] [参照デッキ .pptx]
 ファイルの行数・関数の数は、作るときに matlab_app のコードから数える（コードを直しても数が古くならないように）。
@@ -12,11 +12,11 @@ from deckkit import (ACCENTS, BODY, CONTENT_LEFT, CONTENT_WIDTH, CORAL, CORAL_TI
                      GOLD_TINT, INK, JP, LINE, MUTED, NAVY, NAVY_PANEL, PANEL, PURPLE, PURPLE_TINT, TEAL, TEAL_TINT, WHITE,
                      Deck, agenda, arrow, box, card, circle, closing, cover, elbow, heading_blocks, node, panel,
                      point_bar, table, tag, text)
-from features import APP_NAME, VERSION_NOTE
+from features import APP_NAME, SPEC_FILE_PREFIX, VERSION_NOTE
 
 HERE = Path(__file__).resolve().parent
 APP_ROOT = HERE.parent.parent.parent   # matlab_app
-DEFAULT_OUTPUT = HERE.parent / f"{APP_NAME}_詳細設計書.pptx"
+DEFAULT_OUTPUT = HERE.parent / f"{SPEC_FILE_PREFIX}_詳細設計書.pptx"
 DECK_NAME = f"{APP_NAME} 詳細設計書"
 TAB_FILES = [("Core.m", "共通：プロパティ・定数、起動（startApp）、タブを作る（ensureTab）、図の保存・コピー、畳める欄"),
              ("HomeTab.m", "Home（機能の概要）とバージョン情報"), ("DataTab.m", "1. データ読込"),

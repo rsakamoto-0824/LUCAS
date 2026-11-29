@@ -20,6 +20,40 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function homeNavigationUsesBlackTextAndIcons(testCase)
+            app = AlignmentEstimationApp(false, true);
+            cleanup = onCleanup(@() delete(app));
+            testCase.verifyEqual(string(app.Figure.Name), "LUCAS");
+            versionLines = splitlines(app.showVersionInfo().text);
+            testCase.verifyEqual(versionLines(1), "LUCAS");
+            labels = string(get(findall(app.Tabs.home, 'Type', 'uilabel'), {'Text'}));
+            englishName = "Lithography Utilities for Correction Analysis and Sampling Optimization";
+            testCase.verifyTrue(any(labels == "LUCAS"));
+            testCase.verifyTrue(any(labels == englishName));
+            testCase.verifyFalse(any(contains(versionLines, englishName)));
+            testCase.verifyFalse(any(contains(labels, "アライメント計測を減らしても")));
+            logo = findall(app.Tabs.home, 'Type', 'uiimage');
+            testCase.assertNumElements(logo, 1);
+            testCase.verifyTrue(isfile(logo.ImageSource));
+
+            buttons = app.Controls.homeButtons;
+            icons = string(get(buttons, {'Icon'}));
+            testCase.verifyNumElements(unique(icons), 8);
+            testCase.verifyTrue(all(isfile(icons)));
+            background = get(buttons, {'BackgroundColor'});
+            black = [0, 0, 0];
+            for theme = ["light", "dark", "light"]
+                app.setTheme(theme);
+                tabs = app.TabGroup.Children;
+                testCase.verifyEqual(get(tabs, {'ForegroundColor'}), repmat({black}, numel(tabs), 1));
+                testCase.verifyEqual(get(buttons, {'FontColor'}), repmat({black}, numel(buttons), 1));
+                testCase.verifyEqual(get(buttons, {'BackgroundColor'}), background);
+                testCase.verifyEqual(string(get(buttons, {'Icon'})), icons);
+            end
+            buttons(1).ButtonPushedFcn([], []);
+            testCase.verifyEqual(app.TabGroup.SelectedTab, app.Tabs.data);
+        end
+
         function homeTabVersionSeedAndTiming(testCase)
             % Home は一番左で起動したときに開く。タブを開くボタン・版とバージョン。バージョン情報は alignest.appVersion。
             % 乱数の種の初期値は 42。処理時間の内訳はまとまりと同じ段のタブ

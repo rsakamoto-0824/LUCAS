@@ -1,4 +1,4 @@
-"""面内推定評価ツールの画面遷移図（想定利用用途ごと、PowerPoint）を作る。
+"""LUCAS の画面遷移図（想定利用用途ごと、PowerPoint）を作る。
 
 使い方：python3 build_screen_flow.py [出力 .pptx] [参照デッキ .pptx]
 画面の画像は ../images（capture_screens.m で、サンプルデータを使って撮る）。
@@ -12,23 +12,26 @@ from deckkit import (ACCENTS, text_lines, BODY, CONTENT_LEFT, CONTENT_WIDTH, COR
                      GOLD_TINT, INK, LIGHT2, LINE, MUTED, NAVY, PANEL, PURPLE, PURPLE_TINT, TEAL, TEAL_TINT, WHITE,
                      Deck, arrow, box, card, circle, closing, cover, elbow, node, panel, point_bar, screen,
                      step_circle, table, tag, text)
-from features import APP_NAME, VERSION_NOTE
+from features import APP_NAME, SPEC_FILE_PREFIX, VERSION_NOTE
 
 HERE = Path(__file__).resolve().parent
-# アプリのタブの見出しの色（業務でつながるタブ：2〜5 は青、6・7 は橙。appui.Core の ESTIMATION_TAB_COLOR・CORRECTION_TAB_COLOR）
+TAB_CAPTION_COLOR = "000000"
+TAB_HEADER_FILL = "E1E5ED"
+
+# 遷移図の番号と背景に使う、業務ごとの色。
 ESTIMATION_COLOR, ESTIMATION_TINT = "005CAB", "DCE8F5"
 CORRECTION_COLOR, CORRECTION_TINT = "B85C00", "F8E6D3"
 OTHER_COLOR, OTHER_TINT = "4A4E69", "ECEDF2"
 
 
-def tab_colors(number):
-    """タブの番号（1〜8）の色と淡い色（アプリの見出しの色分けと同じ）"""
+def flow_group_colors(number):
+    """遷移図で使う、タブの番号（1〜8）の色と淡い色。"""
     if 2 <= number <= 5:
         return ESTIMATION_COLOR, ESTIMATION_TINT
     if number in (6, 7):
         return CORRECTION_COLOR, CORRECTION_TINT
     return OTHER_COLOR, OTHER_TINT
-DEFAULT_OUTPUT = HERE.parent / f"{APP_NAME}_画面遷移図.pptx"
+DEFAULT_OUTPUT = HERE.parent / f"{SPEC_FILE_PREFIX}_画面遷移図.pptx"
 DECK_NAME = f"{APP_NAME} 画面遷移図"
 
 
@@ -77,7 +80,7 @@ def thumbs_snake(slide, items, y1=1.62, y2=4.3, w=2.75, gap=0.38):
 def screen_node(slide, x, y, w, h, number, title, note, color, tint):
     box(slide, x, y, w, h, fill=tint)
     circle(slide, x + 0.12, y + 0.12, 0.42, color, number, size=13)
-    text(slide, x + 0.62, y + 0.08, w - 0.7, 0.5, title, size=13, color=INK, bold=True, anchor="m")
+    text(slide, x + 0.62, y + 0.08, w - 0.7, 0.5, title, size=13, color=TAB_CAPTION_COLOR, bold=True, anchor="m")
     text(slide, x + 0.14, y + 0.58, w - 0.28, h - 0.62, note, size=9.5, color=BODY)
 
 
@@ -89,7 +92,7 @@ def build(output: Path, reference: Path):
           "Home と 8 つのタブと別の窓を、想定利用（UC1〜UC7）の順にたどる",
           "どの画面で何を操作すると、どの画面に何が出るか、画面どうしで何を受け渡すかを、実際の画面の画像（サンプルデータ）で示す。",
           f"{VERSION_NOTE}の画面 ｜ 画像は sample_alignment.xlsx（模擬データ 5 枚）",
-          image="s00_home.png", image_caption="起動したときの Home（タブごとの説明と開くボタン）")
+          image="s00_home.png", image_caption="起動したときの Home（LUCAS のアイコンと機能ごとのボタン）")
 
     # 2 見方
     slide = deck.body("", "この資料の見方")
@@ -145,17 +148,17 @@ def build(output: Path, reference: Path):
     widths = [1.22, 1.22, 2.15, 1.22, 1.22, 2.15, 1.22, 1.22]
     gap = (CONTENT_WIDTH - sum(widths)) / 7
     x = CONTENT_LEFT
-    for index, ((title, items), w) in enumerate(zip(columns, widths)):
-        color, tint = tab_colors(index + 1)   # アプリと同じ色分け
+    for (title, items), w in zip(columns, widths):
         arrow(slide, x + w / 2, 2.05, x + w / 2, 2.3, color=MUTED, head=False)
-        box(slide, x, 2.3, w, 0.62, fill=color)
-        text(slide, x + 0.04, 2.3, w - 0.08, 0.62, title, size=10.5, color=WHITE, bold=True, align="c", anchor="m")
-        box(slide, x, 2.98, w, 3.05, fill=tint)
+        box(slide, x, 2.3, w, 0.62, fill=TAB_HEADER_FILL)
+        text(slide, x + 0.04, 2.3, w - 0.08, 0.62, title, size=10.5,
+             color=TAB_CAPTION_COLOR, bold=True, align="c", anchor="m")
+        box(slide, x, 2.98, w, 3.05, fill=PANEL)
         text(slide, x + 0.06, 3.04, w - 0.12, 2.95, items, size=9, color=INK, bullets=True, space_after=2)
         x += w + gap
     text(slide, CONTENT_LEFT, 6.12, 2.3, 0.3, "別の窓・ダイアログ", size=11, color=MUTED, bold=True)
-    text(slide, 3.0, 6.12, 9.7, 0.3, "見出しの色はアプリのタブの色分け：2〜5（面内推定の流れ）は青、6・7（Shot 内の補正）は橙。"
-         "5〜8 の左の欄は畳める", size=10, color=MUTED, align="r")
+    text(slide, 3.0, 6.12, 9.7, 0.3, "タブの見出しは黒。Home のアイコン付きボタンから各タブを開ける。"
+         "5〜8 の左の欄は畳める。", size=10, color=MUTED, align="r")
     windows = ["ヘルプ（機能編・技術編）", "記録を見る（評価の記録）", "進み具合（一時中断）", "ファイルを選ぶ・保存する",
                "知らせ（注意・エラー）", "DB の接続（Pro 版）"]
     for index, label in enumerate(windows):
@@ -176,7 +179,7 @@ def build(output: Path, reference: Path):
         "8": (xs[1], 5.65, "計測Mapローテ", "入力：1・3・5・6 の Excel、補正：2 か 6"),
     }
     for key, (x, y, title, note) in nodes.items():
-        color, tint = tab_colors(int(key))   # アプリと同じ色分け
+        color, tint = flow_group_colors(int(key))
         screen_node(slide, x, y, w, h, key, title, note, color, tint)
     arrow(slide, xs[0] + w + 0.02, 2.1, xs[1] - 0.02, 2.1, color=INK, width=1.75)
     tag(slide, xs[0] + w - 0.3, 1.3, 1.1, "データ", size=9.5)

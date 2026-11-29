@@ -1,4 +1,4 @@
-"""面内推定評価ツールの詳細機能一覧（機能仕様書・詳細機能一覧 HTML の共通の元データ）。
+"""LUCAS の詳細機能一覧（機能仕様書・詳細機能一覧 HTML の共通の元データ）。
 
 1 つの機能 = 1 行。列は次のとおり（HTML の表の列と同じ順）。
 - name：機能の名前（画面の欄・ボタンの名前に合わせる）
@@ -11,8 +11,9 @@
 """
 from __future__ import annotations
 
-APP_NAME = "面内推定評価ツール"
-APP_FORMAL = "Lithography Utilities for Correction Analysis and Sampling Optimization（LUCAS）"
+APP_NAME = "LUCAS"
+APP_FORMAL = "Lithography Utilities for Correction Analysis and Sampling Optimization"
+SPEC_FILE_PREFIX = "面内推定評価ツール"  # 配布済みの資料へのリンクと同じファイル名で再生成する。
 VERSION_NOTE = "2026年11月28日時点（バージョン 1.1.0）"
 
 EDITION_LABELS = {"共通": "通常版・Pro 版", "Pro": "Pro 版だけ", "一部": "通常版は一部"}
@@ -495,8 +496,8 @@ SECTIONS = [
                   "showVersionInfo, appVersion"),
             ]),
             ("Home・図・ヘルプ・起動", [
-                F("Home", "起動したときに開くタブ。目的・タブごとの説明とそのタブを開くボタン・使い方の流れ・版とバージョン。",
-                  "タブを開くボタン、「ヘルプ（機能編・技術編）を開く」", "Home のタブ", "buildHomeTab"),
+                F("Home", "起動したときに開くタブ。LUCAS のアイコンと名前、8つの機能の説明、使い方の流れ、版とバージョンを表示する。",
+                  "機能ごとのアイコン付きボタン、「ヘルプ（機能編・技術編）を開く」", "Home のタブ", "buildHomeTab"),
                 F("左の欄を畳む", "5.〜8. の左の欄を畳んで右の欄（図・表）を広くする。文字の大きさ・窓の幅を変えても畳んだまま。",
                   "左の欄の右端の「◀」「▶」", "右の欄の幅", "collapsibleLeft, setPanelCollapsed"),
                 F("図を画像で保存・コピー", "凡例・色の目盛りも入れた PNG を保存、または同じ画像をクリップボードにコピーする（図が複数なら横に並べて1枚）。",
@@ -505,8 +506,8 @@ SECTIONS = [
                   "ヘルプの窓", "openHelp, help/help.html"),
                 F("タブを初めて開いたときに作る", "3〜8 のタブは初めて開いたときに中身を作る（起動を速くするため）。", "タブのクリック",
                   "「タブを準備しています」", "ensureTab, finishBuiltTab"),
-                F("タブの色分け", "業務でつながるタブを見出しの文字の色で分ける：2〜5（面内推定の設定・結果一覧・マップ・未知の座標）は青、"
-                  "6・7（Shot 高次補正・Mark 配置）は橙。", "—", "タブの見出し", "startApp（ESTIMATION_TAB_COLOR・CORRECTION_TAB_COLOR）"),
+                F("タブと機能名の色", "ライトモード・ダークモードとも、画面上部のタブ見出しと Home の機能名を黒で表示する。",
+                  "—", "タブの見出し・Home のボタン", "startApp, buildHomeTab"),
                 F("通常版と Pro 版", "通常版は RT モデル・計測点の選び方（D 最適・Sobol 列・ポアソンディスク・Excel 取込・Mark 単位）・Overlay の式・"
                   "ダークモード・凡例の位置・一部の指標と横軸を使わない。Pro 版の設定を読むと使える設定に直して知らせる。",
                   "runAlignmentEstimationAppStandard・runAlignmentEstimationApp", "窓の名前「（通常版）」", "editionSettings"),

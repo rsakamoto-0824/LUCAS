@@ -13,11 +13,11 @@ import os
 import sys
 from pathlib import Path
 
-from features import APP_FORMAL, APP_NAME, VERSION_NOTE, numbered_sections
+from features import APP_FORMAL, APP_NAME, SPEC_FILE_PREFIX, VERSION_NOTE, numbered_sections
 from formulas import FORMULA_SECTIONS
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_OUTPUT = HERE.parent / f"{APP_NAME}_詳細機能一覧.html"
+DEFAULT_OUTPUT = HERE.parent / f"{SPEC_FILE_PREFIX}_詳細機能一覧.html"
 UI_FONTS = '"Meiryo UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif'
 
 CSS = """
@@ -214,7 +214,7 @@ Overlay の式の入力・ダークモード・凡例の位置などは Pro 版�
 <a class="skip" href="#content">本文へ移動</a>
 <header class="top" id="page-top" tabindex="-1">
 <p class="kicker">機能仕様書の付録 ｜ {esc(VERSION_NOTE)}</p>
-<h1>{esc(APP_NAME)}（LUCAS）詳細機能一覧（通常版）</h1>
+<h1>{esc(APP_NAME)} 詳細機能一覧（通常版）</h1>
 <p>通常版の全 {total} 機能を、画面のタブごとに、内容・操作・出力・実装で整理し、計算式をまとめる</p>
 </header>
 <div class="layout">

@@ -299,7 +299,7 @@ classdef TestComparisonPlansDisplay < matlab.unittest.TestCase
             % 画面：Scan 方向 × 行の偶奇ごとの Shot スタックマップ
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
-            testCase.verifyEqual(app.Figure.Name, '面内推定評価ツール');
+            testCase.verifyEqual(app.Figure.Name, 'LUCAS');
             app.loadFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
             app.applyMapping();
             settings = app.Settings;
