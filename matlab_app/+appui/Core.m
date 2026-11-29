@@ -1,11 +1,11 @@
 classdef (Abstract) Core < handle
-    %CORE 面内推定評価ツールの画面の共通部分：プロパティ・定数、起動の手順（startApp）、閉じるときの後始末、タブをまたいで使う処理（図の画像の保存・コピー、知らせの窓など）。
+    %CORE LUCAS の画面の共通部分：プロパティ・定数、起動の手順（startApp）、閉じるときの後始末、タブをまたいで使う処理（図の画像の保存・コピー、知らせの窓など）。
     %   AlignmentEstimationApp（画面の本体）の一部。画面の部品は Controls、データ・結果は Core のプロパティに持つ。
     %   タブごとのクラス（DataTab など）はこのクラスを受け継ぎ、AlignmentEstimationApp がすべてをまとめる。
     %   ほかのタブの関数も同じように呼べる（どれも AlignmentEstimationApp の関数になる）。
 
     properties (Constant, Access = {?appui.Core})
-        APP_TITLE = "面内推定評価ツール"
+        APP_TITLE = "LUCAS"
         PREF_GROUP = "AlignmentEstimationApp"   % 表示の設定（画面の色・文字の大きさ・凡例の位置）を次に開いたときも使うための保存先（getpref）
         FONT_SIZE = 16                  % 画面の文字の標準の大きさ。下の文字の大きさ・決まった幅 [px] は、この大きさのときの値
         FONT_SIZE_CHOICES = [12, 14, 16, 18, 20]   % 「設定」→「文字の大きさ」の選択肢 [pt]
@@ -31,8 +31,7 @@ classdef (Abstract) Core < handle
                                         % 画面の色の切り替えがどれも遅くなるので、開くまで作らない）
         MIN_CONTENT_SIZE = [1200, 700]     % 窓がこれより小さいときは、中身をこの大きさに保ってスクロールで見る（欄が詰まって崩れないように）
         PRIMARY_COLOR = [0.0, 0.36, 0.67]
-        ESTIMATION_TAB_COLOR = [0.0, 0.36, 0.67]   % 業務でつながるタブの見出しの文字の色：2〜5（面内推定の設定・結果一覧・
-        CORRECTION_TAB_COLOR = [0.72, 0.36, 0.0]   % マップ・未知の座標）は青、6・7（Shot 高次補正・Mark 配置）は橙
+        NAVIGATION_TEXT_COLOR = [0, 0, 0]
         ROTATION_SPREAD_COLOR = [0.0, 0.48, 0.45]   % 「8. 計測Mapローテ」の「ばらつきを求める」の色（青緑）
         ROTATION_MAP_COLOR = [0.0, 0.36, 0.67]      % 同じく「計測マップを作る」の色（青）
         TARGET_COMPARE_TABLE_HEIGHT = 160   % 「5. 未知の座標の推定」の補正の比較の表の高さ [px]（補正 4 行が見える）
@@ -286,10 +285,7 @@ classdef (Abstract) Core < handle
             app.Tabs.markLayout = uitab(app.TabGroup, 'Title', '7. Mark配置最適化');
             app.Tabs.rotation = uitab(app.TabGroup, 'Title', '8. 計測Mapローテ');
             app.TabGroup.SelectionChangedFcn = @(~, event) app.onTabChanged(event);
-            % 業務でつながるタブを見出しの文字の色で分ける（タブの見出しの地はどちらの画面の色でも明るい）
-            set([app.Tabs.settings, app.Tabs.results, app.Tabs.map, app.Tabs.target], 'ForegroundColor', ...
-                app.ESTIMATION_TAB_COLOR);
-            set([app.Tabs.highOrder, app.Tabs.markLayout], 'ForegroundColor', app.CORRECTION_TAB_COLOR);
+            set(app.TabGroup.Children, 'ForegroundColor', app.NAVIGATION_TEXT_COLOR);
             buildHomeTab(app);
             buildDataTab(app);
             buildSettingsTab(app);

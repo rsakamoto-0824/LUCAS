@@ -1,4 +1,4 @@
-"""面内推定評価ツールの機能仕様書（PowerPoint）を作る。
+"""LUCAS の機能仕様書（PowerPoint）を作る。
 
 使い方：python3 build_functional_spec.py [出力 .pptx] [参照デッキ .pptx]
 機能の名前・数は features.py（詳細機能一覧 HTML と共通）から取る。画面の画像は ../images（capture_screens.m で撮る）。
@@ -12,10 +12,10 @@ from deckkit import (ACCENTS, BODY, CONTENT_LEFT, CONTENT_WIDTH, CORAL, CORAL_TI
                      GOLD_TINT, INK, LINE, MUTED, NAVY, PANEL, PURPLE, PURPLE_TINT, TEAL, TEAL_TINT, WHITE, Deck,
                      agenda, arrow, box, card, circle, closing, cover, heading_blocks, node, panel, point_bar, screen,
                      table, tag, text)
-from features import APP_NAME, VERSION_NOTE, feature_count, numbered_sections
+from features import APP_FORMAL, APP_NAME, SPEC_FILE_PREFIX, VERSION_NOTE, feature_count, numbered_sections
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_OUTPUT = HERE.parent / f"{APP_NAME}_機能仕様書.pptx"
+DEFAULT_OUTPUT = HERE.parent / f"{SPEC_FILE_PREFIX}_機能仕様書.pptx"
 DECK_NAME = f"{APP_NAME} 機能仕様書"
 SECTIONS = {section["key"]: section for section in numbered_sections()}
 
@@ -65,7 +65,7 @@ def build(output: Path, reference: Path):
 
     # 1 表紙
     cover(deck, "機能仕様書 ｜ MATLAB アプリ", f"{APP_NAME}\n機能仕様書",
-          "LUCAS（Lithography Utilities for Correction Analysis and Sampling Optimization）",
+          APP_FORMAL,
           "アライメント計測値の面内推定を、実データ（Excel）で比べて決めるための画面つきアプリ。何を入れ、何ができ、何が出るかをまとめる。",
           f"{VERSION_NOTE}のコードと README に基づく ｜ 対象：利用者・管理者",
           image="s10_results_chart.png", image_caption="「3. 結果一覧」のグラフ（サンプルデータ）")
@@ -297,7 +297,7 @@ def build(output: Path, reference: Path):
     # 18 共通の機能
     slide = deck.body("03　機能（タブごと）", "共通の機能 ― メニュー・図・ヘルプ・設定ファイル")
     items = [("表示の設定", "文字の大きさ（12〜20 pt）、Scan 方向の向きと色、画面の大きさに合わせる。Pro 版はライト・ダークと"
-                       "凡例の位置も。タブは業務のつながりで色分け（2〜5 青・6〜7 橙）。"),
+                       "凡例の位置も。タブ見出しと Home の機能名は黒。Home の各ボタンにアイコンを表示。"),
              ("乱数の種", "計測点の選び方と Mark 配置最適化で共通の 1 つの種。同じ種なら同じ結果（評価の結果が変わる設定）。"),
              ("図の保存・コピー", "凡例・色の目盛りも入れた PNG を保存、同じ画像をクリップボードへ。PowerPoint・Teams・メールに貼れる。"),
              ("ヘルプ", "別の窓。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を左上のボタンで切り替える。"),

@@ -865,7 +865,8 @@ end
 setColors(objects(types == "uicheckbox"), 'FontColor', new.text);
 buttons = objects(types == "uibutton");
 if ~isempty(buttons)
-    buttons = buttons(string(get(buttons, {'Tag'})) ~= "primary");
+    % Home の機能ボタンは、黒い文字とアイコンが読めるよう明るい背景にする。
+    buttons = buttons(~ismember(string(get(buttons, {'Tag'})), ["primary", "homeNavigation"]));
 end
 setColors(buttons, 'BackgroundColor', new.button, 'FontColor', new.text);
 setColors(objects(types == "uidropdown"), 'BackgroundColor', new.button, 'FontColor', new.text);

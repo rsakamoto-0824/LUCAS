@@ -14,6 +14,7 @@ classdef (Abstract) HomeTab < appui.Core
             "少ない Mark でどこまで補正できるか、配置と制御残差で見る", ...
             "ばらつきで計測の頻度を分け、ローテーションする計測マップを作って試す"]
         HOME_COLUMNS = 4                % Home のタブの説明の列の数
+        HOME_LOGO_SIZE = 44             % Home の見出しに置くアイコンの一辺 [px]
         HOME_TEXT_HEIGHT = 48           % Home の説明の文の行の高さ [px]（2行。折り返す文は 'fit' だと高さが崩れるので決めておく）
         HOME_TITLE_HEIGHT = 30          % Home の見出しの行の高さ [px]
         HOME_CARD_TEXT_HEIGHT = 66      % タブの説明の文の高さ [px]（3行）
@@ -33,20 +34,26 @@ classdef (Abstract) HomeTab < appui.Core
 
     methods (Access = {?appui.Core})
         function buildHomeTab(app)
-            % 上：アプリの名前と目的、中：タブごとの説明と開くボタン（2〜5 は青、6・7 は橙）、下：使い方の流れと版・バージョン
+            assetsFolder = fullfile(fileparts(mfilename('fullpath')), "assets");
+            iconFolder = fullfile(assetsFolder, "home");
+            navigationBackground = themePalette("light").button;
             nRows = ceil(numel(app.HOME_TABS) / app.HOME_COLUMNS);
             cardHeight = app.HOME_BUTTON_HEIGHT + app.HOME_CARD_TEXT_HEIGHT + 24;   % ボタン・文・内側の余白
             cardsHeight = nRows * cardHeight + (nRows - 1) * 10;
             flowHeight = app.HOME_TITLE_HEIGHT + app.HOME_TEXT_HEIGHT + app.HOME_BUTTON_HEIGHT + 8;
-            grid = uigridlayout(app.Tabs.home, [5, 1], 'RowHeight', {app.HOME_TITLE_HEIGHT, app.HOME_TEXT_HEIGHT, ...
+            grid = uigridlayout(app.Tabs.home, [4, 1], 'RowHeight', {app.HOME_LOGO_SIZE, ...
                 cardsHeight, flowHeight, '1x'}, 'Padding', 18, 'RowSpacing', 10);
-            place(uilabel(grid, 'Text', [char(app.APP_TITLE) '（LUCAS：Lithography Utilities for Correction Analysis and ' ...
-                'Sampling Optimization）'], 'FontWeight', 'bold'), 1, 1);
-            place(uilabel(grid, 'Text', ['アライメント計測を減らしても補正できるかを、実データで確かめて決めるアプリです。' ...
-                '計測点の選び方・推定の手法・補正の式を比べ、計測マップの作り方まで試せます。'], 'WordWrap', 'on'), 2, 1);
+            header = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.HOME_LOGO_SIZE, '1x'}, 'Padding', 0);
+            place(header, 1, 1);
+            place(uiimage(header, 'ImageSource', fullfile(assetsFolder, "lucas.png")), 1, 1);
+            brand = uigridlayout(header, [2, 1], 'Padding', 0, 'RowSpacing', 0);
+            place(brand, 1, 2);
+            place(uilabel(brand, 'Text', app.APP_TITLE, 'FontWeight', 'bold'), 1, 1);
+            place(uilabel(brand, 'Text', 'Lithography Utilities for Correction Analysis and Sampling Optimization', ...
+                'FontColor', app.Palette.muted), 2, 1);
             cards = uigridlayout(grid, [nRows, app.HOME_COLUMNS], 'RowHeight', repmat({cardHeight}, 1, nRows), ...
                 'ColumnWidth', repmat({'1x'}, 1, app.HOME_COLUMNS), 'Padding', 0, 'RowSpacing', 10, 'ColumnSpacing', 10);
-            place(cards, 3, 1);
+            place(cards, 2, 1);
             app.Controls.homeButtons = gobjects(1, numel(app.HOME_TABS));
             for k = 1:numel(app.HOME_TABS)
                 name = app.HOME_TABS(k);
@@ -55,7 +62,9 @@ classdef (Abstract) HomeTab < appui.Core
                 cardGrid = uigridlayout(card, [2, 1], 'RowHeight', {app.HOME_BUTTON_HEIGHT, app.HOME_CARD_TEXT_HEIGHT}, ...
                     'Padding', 8, 'RowSpacing', 4);
                 button = uibutton(cardGrid, 'Text', app.Tabs.(name).Title, 'FontWeight', 'bold', ...
-                    'FontColor', app.Tabs.(name).ForegroundColor, 'Tooltip', 'このタブを開きます', ...
+                    'Icon', fullfile(iconFolder, name + ".png"), 'IconAlignment', 'left', ...
+                    'FontColor', app.NAVIGATION_TEXT_COLOR, 'BackgroundColor', navigationBackground, ...
+                    'Tag', 'homeNavigation', 'Tooltip', 'このタブを開きます', ...
                     'ButtonPushedFcn', @(~, ~) app.openTab(name));
                 place(button, 1, 1);
                 app.Controls.homeButtons(k) = button;
@@ -63,10 +72,10 @@ classdef (Abstract) HomeTab < appui.Core
             end
             flow = uigridlayout(grid, [3, 1], 'RowHeight', {app.HOME_TITLE_HEIGHT, app.HOME_TEXT_HEIGHT, ...
                 app.HOME_BUTTON_HEIGHT}, 'Padding', 0, 'RowSpacing', 4);
-            place(flow, 4, 1);
+            place(flow, 3, 1);
             place(uilabel(flow, 'Text', '使い方の流れ', 'FontWeight', 'bold'), 1, 1);
-            place(uilabel(flow, 'Text', ['1 で読み込む → 2 で評価する → 3・4 で比べる（青のタブ：面内推定）。' ...
-                '5 で計測していない点を推定する。6・7 で Shot 高次補正と Mark の配置を見る（橙のタブ）。' ...
+            place(uilabel(flow, 'Text', ['1 で読み込む → 2 で評価する → 3・4 で面内推定の結果を比べる。' ...
+                '5 で計測していない点を推定する。6・7 で Shot 高次補正と Mark の配置を見る。' ...
                 '8 で計測マップのローテーションを試す。'], 'WordWrap', 'on'), 2, 1);
             footer = uigridlayout(flow, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'Padding', 0);
             place(footer, 3, 1);
@@ -75,7 +84,7 @@ classdef (Abstract) HomeTab < appui.Core
                 'FontColor', app.Palette.muted, 'UserData', "muted");
             place(app.Controls.homeVersion, 1, 1);
             place(uibutton(footer, 'Text', 'ヘルプ（機能編・技術編）を開く', 'ButtonPushedFcn', @(~, ~) app.openHelp()), 1, 3);
-            place(uilabel(grid, 'Text', ''), 5, 1);   % 下の余り（空の行に何も置かないと、余りが上の行の間に配られるため）
+            place(uilabel(grid, 'Text', ''), 4, 1);   % 下の余り（空の行に何も置かないと、余りが上の行の間に配られるため）
         end
 
         function info = versionInfo(app)
@@ -84,7 +93,7 @@ classdef (Abstract) HomeTab < appui.Core
             info.edition = ternary(isPro(app), "Pro 版", "通常版");
             info.matlab = "MATLAB " + string(version('-release'));
             info.runtime = ternary(isdeployed, "スタンドアローン版（MATLAB Runtime）", "MATLAB の中で実行");
-            info.text = strjoin([app.APP_TITLE + "（LUCAS）", "バージョン：" + info.version, "版：" + info.edition, ...
+            info.text = strjoin([app.APP_TITLE, "バージョン：" + info.version, "版：" + info.edition, ...
                 "MATLAB：" + string(version('-release')), "動かし方：" + info.runtime], newline);
         end
     end
