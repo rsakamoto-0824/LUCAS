@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LUCAS の「8. 計測Mapローテ」の FB の検証を、先頭の5 Lot について具体的な数値と図で説明する報告書。">
+  <title>FB の検証の計算（先頭の5 Lot）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="procedure-guide.css">
+  <style>
+    .report-figure { margin: 16px 0 22px; }
+    .report-figure img, .report-figure svg { display: block; width: 100%; max-width: 1000px; height: auto;
+      border: 1px solid var(--color-slate-200); border-radius: var(--radius-medium-px); background: #fff; }
+    .report-figure figcaption { margin-top: 6px; color: var(--color-slate-600); font-size: 0.8rem; }
+    table caption { caption-side: top; text-align: left; padding: 6px 0; color: var(--color-slate-600); font-size: 0.8rem; }
+    td { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--color-slate-500); }
+    .formula-box p { grid-template-columns: 120px 20px 1fr; }
+    @media (max-width: 720px) { .formula-box p { grid-template-columns: 1fr; } }
+    .mobile-bar { display: none; }
+    @media (max-width: 900px) {
+      .mobile-bar { position: sticky; top: 0; z-index: 130; display: flex; justify-content: space-between;
+        align-items: center; gap: 10px; padding: 8px 14px; background: var(--color-navy-900); }
+      .mobile-bar .toc-toggle { position: static; box-shadow: none; }
+      .mobile-top { padding: 8px 12px; border: 1px solid var(--overlay-white-16); border-radius: 999px;
+        color: var(--color-white); font-size: 0.78rem; font-weight: 700; text-decoration: none; }
+      .back-to-top { display: none !important; }
+      .content-section { scroll-margin-top: 56px; }
+    }
+  </style>
+  <script src="procedure-guide.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main-content">本文へ移動</a>
+  <div class="mobile-bar">
+    <button id="toc-toggle" class="toc-toggle" type="button" aria-controls="sidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span> 目次
+    </button>
+    <a class="mobile-top" href="#top"><span aria-hidden="true">↑</span> トップへ戻る</a>
+  </div>
+  <aside id="sidebar" class="sidebar" aria-label="目次">
+    <div class="sidebar-header">
+      <p class="eyebrow">Report</p>
+      <p class="sidebar-title">LUCAS</p>
+      <p class="sidebar-subtitle">計測Mapローテ：FB の検証</p>
+    </div>
+    <nav>
+      <ol class="toc-list">
+        <li><a href="#summary">1. 要点と2つの質問への答え</a></li>
+        <li><a href="#flow">2. FB の検証の流れ</a></li>
+        <li><a href="#conditions">3. 例の条件</a></li>
+        <li><a href="#threshold">4. ① しきい値と優先度</a></li>
+        <li><a href="#maps">5. ② 計測マップ</a></li>
+        <li><a href="#rotation">6. ③ 先頭の5 Lot へのマップの当て方</a></li>
+        <li><a href="#average">7. ④ FB 側の値の平均</a></li>
+        <li><a href="#correction">8. ⑤ 補正値を求めて検証側に当てる</a></li>
+        <li><a href="#result">9. ⑥ 検証の結果</a></li>
+        <li><a href="#reproduce">10. 再現方法</a></li>
+        <li><a href="#limits">11. 注意と限界</a></li>
+      </ol>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="status-dot" aria-hidden="true"></span>
+      模擬データによる説明
+    </div>
+  </aside>
+  <div id="sidebar-overlay" class="sidebar-overlay" aria-hidden="true"></div>
+  <main id="main-content" class="main-content">
+    <header class="hero">
+      <div class="hero-content">
+        <p class="eyebrow">Report · 8. 計測Mapローテ</p>
+        <h1>FB の検証の計算<br><span>先頭の5 Lot で、マップの当て方・平均・補正値・残差を追う</span></h1>
+        <p class="hero-lead">
+          「8. 計測Mapローテ」の「FB の検証」で、計測マップをローテーションした FB の補正値がどう求まり、検証側の残差がどうなるかを、
+          模擬の 10 Lot（先頭の 5 Lot が FB 側）について具体的な数値と図で説明します。
+        </p>
+        <div class="hero-badges" aria-label="文書情報">
+          <span>データ: 模擬 10 Lot（サンプルから作成）</span>
+          <span>条件: アプリの初期値</span>
+          <span>更新日: 2026/12/03</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="summary" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">01</span>
+        <div>
+          <p class="section-kicker">Summary</p>
+          <h2>要点と2つの質問への答え</h2>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <div class="callout-icon" aria-hidden="true">?</div>
+        <div>
+          <h3>質問1：計測の優先度のしきい値は、既定ではどう計算しているか</h3>
+          <p>
+            しきい値の欄が空のとき（初期値）は、<strong>選んだ指標（初期値は長さ |v| の 3σ）の、全 Shot・Mark の値の累積 75% の値</strong>
+            （Excel の PERCENTILE.INC と同じ計算。alignest.stats.percentile）を、有効数字 2 桁に丸めて入れます。3σ が大きい上位 25% が
+            優先度 1（毎回計測）、残り 75% が優先度 2 になります。「しきい値の決め方」を「分布の累積 %」にしたときは、初期値は 75（%）です。
+            各 Shot・Mark の 3σ は、読み込んだ Wafer の間の標準偏差（不偏）の 3 倍で、値のある Wafer が 2 枚未満の点は 3σ が求められないので優先度 1 にします。
+          </p>
+          <p>例（4章）：396 点の 3σ は 5.34〜50.72 nm（中央値 19.40 nm）で、累積 75% の値は 24.298 nm、有効数字 2 桁に丸めたしきい値は 24 nm でした。</p>
+        </div>
+      </div>
+      <div class="callout info">
+        <div class="callout-icon" aria-hidden="true">?</div>
+        <div>
+          <h3>質問2：「FB 側の割合」は何を意味するか</h3>
+          <p>
+            読み込んだ Wafer（ここでは Lot）を<strong>並べた順の前から何割を「FB 側」（補正値を求める側）にするか</strong>です。残りは「検証側」（求めた補正値を当てて、
+            補正残差を評価する側）になります。FB 側の枚数 = 全体の枚数 × 割合 を四捨五入した値（1 枚以上、全体 − 1 枚以下）。
+            例：10 Lot・割合 0.5 なら、日時の古い 5 Lot が FB 側、新しい 5 Lot が検証側です。「計測率」（計測マップで計測する点の割合）とは別のものです。
+          </p>
+        </div>
+      </div>
+      <p>
+        この報告書では、同梱のサンプルから作った模擬の 10 Lot で、FB 側になる<strong>先頭の 5 Lot</strong> にどの計測マップを当て、どの値を平均し、
+        どんな補正値になり、検証側でどれだけ残差が減ったかを、具体的な数値と図で追います。結果：検証側すべての補正残差（|平均|+3σ）は
+        X 31.306 → 27.513 nm、Y 31.329 → 28.362 nm
+        （全点を計測した FB なら X 26.073・Y 27.067 nm）。
+      </p>
+    </section>
+    <section id="flow" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">02</span>
+        <div>
+          <p class="section-kicker">Flow</p>
+          <h2>FB の検証の流れ</h2>
+        </div>
+      </div>
+      <figure class="report-figure">
+        <svg viewBox="0 0 980 110" role="img" aria-label="FB の検証の流れ：並べる、分ける、ローテーション、FB の補正値、検証">
+          <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1f3a5f"/></marker></defs>
+          <rect x="10" y="20" width="172" height="70" rx="10" fill="#eef3fa" stroke="#1f3a5f" stroke-width="1.5"/><text x="96.0" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">1. 並べる</text><text x="96.0" y="72" text-anchor="middle" font-size="12" fill="#334155">日時の古い順</text><line x1="184" y1="55" x2="198" y2="55" stroke="#1f3a5f" stroke-width="2" marker-end="url(#arrow)"/><rect x="202" y="20" width="172" height="70" rx="10" fill="#eef3fa" stroke="#1f3a5f" stroke-width="1.5"/><text x="288.0" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">2. 分ける</text><text x="288.0" y="72" text-anchor="middle" font-size="12" fill="#334155">前の 50% = FB 側</text><line x1="376" y1="55" x2="390" y2="55" stroke="#1f3a5f" stroke-width="2" marker-end="url(#arrow)"/><rect x="394" y="20" width="172" height="70" rx="10" fill="#eef3fa" stroke="#1f3a5f" stroke-width="1.5"/><text x="480.0" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">3. ローテーション</text><text x="480.0" y="72" text-anchor="middle" font-size="12" fill="#334155">Lot ごとに次のマップ</text><line x1="568" y1="55" x2="582" y2="55" stroke="#1f3a5f" stroke-width="2" marker-end="url(#arrow)"/><rect x="586" y="20" width="172" height="70" rx="10" fill="#eef3fa" stroke="#1f3a5f" stroke-width="1.5"/><text x="672.0" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">4. FB の補正値</text><text x="672.0" y="72" text-anchor="middle" font-size="12" fill="#334155">点ごとに平均→当てはめ</text><line x1="760" y1="55" x2="774" y2="55" stroke="#1f3a5f" stroke-width="2" marker-end="url(#arrow)"/><rect x="778" y="20" width="172" height="70" rx="10" fill="#eef3fa" stroke="#1f3a5f" stroke-width="1.5"/><text x="864.0" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">5. 検証</text><text x="864.0" y="72" text-anchor="middle" font-size="12" fill="#334155">残りの Wafer に当てる</text>
+        </svg>
+        <figcaption>図0　FB の検証の流れ（alignest.feedbackSimulation の手順。数字は5章以降の段と同じ）</figcaption>
+      </figure>
+      <ol class="numbered-steps">
+        <li><div><strong>並べる</strong><p>「並び順」（初期値は日時 DateTime の古い順）で Wafer を並べます。読めない日時は後ろにします。</p></div></li>
+        <li><div><strong>分ける</strong><p>前から「FB 側の割合」（または枚数）だけを FB 側、残りを検証側にします。</p></div></li>
+        <li><div><strong>ローテーション</strong><p>FB 側の Wafer に、並べた順に計測マップを当てます。LotID が2つ以上あれば Lot ごと（同じ Lot の Wafer は同じマップ）、無ければ Wafer ごとに数え、「何 Lot ごとに次のマップ」（初期値 1）ごとに次のマップにし、最後のマップの後は1枚目に戻ります。FB 側の Wafer は、当てたマップで計測する Shot・Mark の値だけを使います（ほかの点は計測していないものとして扱う）。</p></div></li>
+        <li><div><strong>FB の補正値</strong><p>FB 側で計測した値を Shot・Mark ごとに平均し（計測した Wafer だけで）、その平均に「2. 面内推定の設定」の Overlay 補正の式を最小二乗で当てはめて、点ごとの補正量（補正値）を求めます。</p></div></li>
+        <li><div><strong>検証</strong><p>検証側の Wafer の同じ Shot・Mark に補正量を当て、補正残差 = 実測値 − 補正量 を求めます。補正前と補正残差の |平均|+3σ を、同じ点で比べます。</p></div></li>
+      </ol>
+    </section>
+    <section id="conditions" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">03</span>
+        <div>
+          <p class="section-kicker">Conditions</p>
+          <h2>例の条件</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>表1　この報告書の条件（アプリの「8. 計測Mapローテ」の初期値と同じ）</caption>
+          <thead><tr><th scope="col">項目</th><th scope="col">内容</th></tr></thead>
+          <tbody>
+            <tr><td>データ</td><td>同梱のサンプル（sample_alignment.csv、模擬 Wafer 5 枚・99 Shot × 4 Mark = 396 点）の計測値を土台に、Lot ごとのずれ（平行移動 標準偏差 1.5 nm、倍率・回転 0.01 nm/mm）と点ごとの計測のばらつき（標準偏差 0.8 nm）を足した模擬の 10 Lot（各 Lot 1 枚。LOT01〜LOT10、日時は 1 日ずつ新しい）</td></tr>
+            <tr><td>ばらつき</td><td>Mark ごと、指標は長さ |v| の 3σ（アプリの初期値）</td></tr>
+            <tr><td>しきい値</td><td>空欄（初期値）→ 累積 75% の値 24.298 nm を有効数字 2 桁に丸めた 24 nm</td></tr>
+            <tr><td>計測マップ</td><td>2 枚（初期値）、振り分けはポアソンディスク（乱数の種 42）</td></tr>
+            <tr><td>FB の検証</td><td>並び＝日時の古い順、FB 側の割合 0.5、1 Lot ごとに次のマップ（すべて初期値）</td></tr>
+            <tr><td>補正のモデル</td><td>「2. 面内推定の設定」の Overlay 補正（初期値）：Wafer 成分 1次（並進・倍率・回転・直交度）、Shot 共通成分 なし、Shot ごとの成分 1次（k1〜k6）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="threshold" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">04</span>
+        <div>
+          <p class="section-kicker">Step ①</p>
+          <h2>① しきい値と優先度</h2>
+        </div>
+      </div>
+
+      <p>
+        各 Mark で、10 Lot の値の Wafer 間の 3σ（長さ |v| = √(X² + Y²) の標準偏差 × 3）を求めます。しきい値の欄が空なので、396 点の 3σ を
+        小さい順に並べた累積 75% の値 24.298 nm（PERCENTILE.INC：(n − 1) × 0.75 番目を前後の値で内挿）を、有効数字 2 桁に丸めた
+        24 nm をしきい値の欄に入れます。
+        3σ がしきい値以上の点が優先度 1（毎回計測）、未満が優先度 2 です。
+      </p>
+      <figure class="report-figure">
+        <img src="images/fig1_threshold_priority.png" alt="Mark ごとの 3σ のヒストグラムとしきい値、Wafer 上の優先度" loading="lazy">
+        <figcaption>図1　① Mark ごとのばらつき（3σ）としきい値（左）、② Wafer 上の優先度（右）</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <caption>表2　優先度ごとの Mark の数</caption>
+          <thead><tr><th scope="col">優先度</th><th scope="col">Mark の数</th></tr></thead>
+          <tbody>
+            <tr><td>優先度 1（24 以上・毎回）</td><td>105</td></tr>
+            <tr><td>優先度 2（24 未満・2 枚に1回）</td><td>291</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="maps" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">05</span>
+        <div>
+          <p class="section-kicker">Step ②</p>
+          <h2>② 計測マップ</h2>
+        </div>
+      </div>
+
+      <p>
+        計測マップは 2 枚です。優先度 1 はすべてのマップで計測し、優先度 2 は 2 枚のうち 1 枚だけで計測します（2 枚に1回）。
+        優先度 2 の点はポアソンディスクの振り分けで、各マップに Wafer 全体に散らばるように分けます。
+      </p>
+      <figure class="report-figure">
+        <img src="images/fig2_maps.png" alt="計測マップ1と2で計測する点" loading="lazy">
+        <figcaption>図2　計測マップ 1・2 で計測する点（赤：優先度 1、青：優先度 2、灰：そのマップでは計測しない）。黒い四角は7章で追う Mark</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <caption>表3　マップごとの計測数（平均の計測率 63.3%）</caption>
+          <thead><tr><th scope="col">マップ</th><th scope="col">計測する点</th><th scope="col">計測率</th></tr></thead>
+          <tbody>
+            <tr><td>計測マップ 1</td><td>251</td><td>63.4%</td></tr>
+            <tr><td>計測マップ 2</td><td>250</td><td>63.1%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="rotation" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">06</span>
+        <div>
+          <p class="section-kicker">Step ③</p>
+          <h2>③ 先頭の5 Lot へのマップの当て方</h2>
+        </div>
+      </div>
+      <figure class="report-figure">
+        <svg viewBox="0 0 980 150" role="img" aria-label="先頭の5 Lot に計測マップ1と2を交互に当て、残りを検証側にする図">
+          <rect x="10" y="15" width="150" height="110" rx="10" fill="#ffffff" stroke="#d9541a" stroke-width="2.5"/><text x="85.0" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a5f">LOT01</text><text x="85.0" y="64" text-anchor="middle" font-size="12" fill="#334155">2026/11/01</text><text x="85.0" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#d9541a">計測マップ 1</text><text x="85.0" y="112" text-anchor="middle" font-size="12" fill="#334155">251 / 396 点</text><rect x="172" y="15" width="150" height="110" rx="10" fill="#ffffff" stroke="#0072bd" stroke-width="2.5"/><text x="247.0" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a5f">LOT02</text><text x="247.0" y="64" text-anchor="middle" font-size="12" fill="#334155">2026/11/02</text><text x="247.0" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#0072bd">計測マップ 2</text><text x="247.0" y="112" text-anchor="middle" font-size="12" fill="#334155">250 / 396 点</text><rect x="334" y="15" width="150" height="110" rx="10" fill="#ffffff" stroke="#d9541a" stroke-width="2.5"/><text x="409.0" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a5f">LOT03</text><text x="409.0" y="64" text-anchor="middle" font-size="12" fill="#334155">2026/11/03</text><text x="409.0" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#d9541a">計測マップ 1</text><text x="409.0" y="112" text-anchor="middle" font-size="12" fill="#334155">251 / 396 点</text><rect x="496" y="15" width="150" height="110" rx="10" fill="#ffffff" stroke="#0072bd" stroke-width="2.5"/><text x="571.0" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a5f">LOT04</text><text x="571.0" y="64" text-anchor="middle" font-size="12" fill="#334155">2026/11/04</text><text x="571.0" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#0072bd">計測マップ 2</text><text x="571.0" y="112" text-anchor="middle" font-size="12" fill="#334155">250 / 396 点</text><rect x="658" y="15" width="150" height="110" rx="10" fill="#ffffff" stroke="#d9541a" stroke-width="2.5"/><text x="733.0" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a5f">LOT05</text><text x="733.0" y="64" text-anchor="middle" font-size="12" fill="#334155">2026/11/05</text><text x="733.0" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#d9541a">計測マップ 1</text><text x="733.0" y="112" text-anchor="middle" font-size="12" fill="#334155">251 / 396 点</text><rect x="820" y="15" width="150" height="110" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="6 4"/><text x="895.0" y="55" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">検証側 5 Lot</text><text x="895.0" y="80" text-anchor="middle" font-size="12" fill="#334155">全点を使って評価</text>
+        </svg>
+        <figcaption>図3　先頭の 5 Lot（FB 側）への計測マップの当て方（2 枚のマップを Lot ごとに順に当て、2 枚の後は1枚目に戻る）。枠の色がマップ、下の数字は使った点 / 値のある点</figcaption>
+      </figure>
+      <p>
+        日時の古い順に並べ、全体 10 Lot × 0.5 = 5 Lot を FB 側にします。LotID が2つ以上あるので Lot ごとに数え、1 Lot ごとに次のマップにします：
+        1番目の Lot → マップ 1、2番目 → マップ 2、3番目 → マップ 1（2 枚の後は1枚目に戻る）… です。
+        FB 側の Wafer では、当てたマップで計測する点の値だけを使います（表の「使った点」。ほかの点は計測しなかったものとして扱う）。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <caption>表4　先頭の 5 Lot（FB 側）の並びと当てたマップ（FB 側で使った点の割合は全体で 63.3%）</caption>
+          <thead><tr><th scope="col">順</th><th scope="col">Lot</th><th scope="col">日時</th><th scope="col">役割</th><th scope="col">当てたマップ</th><th scope="col">使った点</th><th scope="col">値のある点</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>LOT01</td><td>2026/11/01 09:00:00</td><td>FB</td><td>計測マップ 1</td><td>251</td><td>396</td></tr>
+            <tr><td>2</td><td>LOT02</td><td>2026/11/02 09:00:00</td><td>FB</td><td>計測マップ 2</td><td>250</td><td>396</td></tr>
+            <tr><td>3</td><td>LOT03</td><td>2026/11/03 09:00:00</td><td>FB</td><td>計測マップ 1</td><td>251</td><td>396</td></tr>
+            <tr><td>4</td><td>LOT04</td><td>2026/11/04 09:00:00</td><td>FB</td><td>計測マップ 2</td><td>250</td><td>396</td></tr>
+            <tr><td>5</td><td>LOT05</td><td>2026/11/05 09:00:00</td><td>FB</td><td>計測マップ 1</td><td>251</td><td>396</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="average" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">07</span>
+        <div>
+          <p class="section-kicker">Step ④</p>
+          <h2>④ FB 側の値の平均</h2>
+        </div>
+      </div>
+
+      <p>
+        FB 側の 5 Lot の値を、Shot・Mark ごとに<strong>計測した Lot だけで</strong>平均します。優先度 2 の Mark（shotNo 1・markNo 3、
+        計測マップ 1 だけで計測）を例にすると、計測マップ 1 を当てた 3 Lot の値だけを使います
+        （かっこの値は、データにはあるが計測しなかったものとして使わない値）。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <caption>表5　例の Mark（shotNo 1・markNo 3、優先度 2）の FB 側の値</caption>
+          <thead><tr><th scope="col">Lot（Wafer）</th><th scope="col">当てたマップ</th><th scope="col">この Mark</th><th scope="col">X [nm]</th><th scope="col">Y [nm]</th></tr></thead>
+          <tbody>
+            <tr><td>LOT01-W01</td><td>マップ 1</td><td>計測する</td><td>-4.107</td><td>-8.540</td></tr>
+            <tr><td>LOT02-W01</td><td>マップ 2</td><td>計測しない</td><td><span class="muted">（18.379）</span></td><td><span class="muted">（-6.778）</span></td></tr>
+            <tr><td>LOT03-W01</td><td>マップ 1</td><td>計測する</td><td>12.639</td><td>17.517</td></tr>
+            <tr><td>LOT04-W01</td><td>マップ 2</td><td>計測しない</td><td><span class="muted">（-11.203）</span></td><td><span class="muted">（-8.314）</span></td></tr>
+            <tr><td>LOT05-W01</td><td>マップ 1</td><td>計測する</td><td>11.607</td><td>29.426</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="formula-box">
+        <p><span>平均 X</span><span>=</span><span>（-4.107 + 12.639 + 11.607）÷ 3 = 6.713 nm</span></p>
+        <p><span>平均 Y</span><span>=</span><span>（-8.540 + 17.517 + 29.426）÷ 3 = 12.801 nm</span></p>
+      </div>
+      <p>
+        優先度 1 の Mark（例：shotNo 1・markNo 4）は毎回計測するので、5 Lot すべての値の平均です：
+        X =（-7.892 + 25.799 + 18.341 + 11.727 + 15.969）÷ 5 = 12.789 nm。
+        優先度 2 の点は、計測したマップを当てた Lot の数が少ないぶん、平均に使う値の数が少なくなります。
+      </p>
+    </section>
+    <section id="correction" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">08</span>
+        <div>
+          <p class="section-kicker">Step ⑤</p>
+          <h2>⑤ 補正値を求めて検証側に当てる</h2>
+        </div>
+      </div>
+
+      <p>
+        すべての Shot・Mark の平均値に、「2. 面内推定の設定」の Overlay 補正の式（Wafer 成分 1次（並進・倍率・回転・直交度）、Shot 共通成分 なし、Shot ごとの成分 1次（k1〜k6））を最小二乗で当てはめ、点ごとの補正量を求めます
+        （X・Y は別々に当てはめる）。この補正量を、検証側の Wafer の<strong>同じ Shot・Mark</strong> に当てます（FB 側で一度も計測していない点は補正しません）。
+      </p>
+      <div class="formula-box">
+        <p><span>補正量</span><span>=</span><span>（FB 側の平均値）に当てはめた式の値（例の Mark では X 6.894・Y 9.444 nm）</span></p>
+        <p><span>補正残差</span><span>=</span><span>検証側の実測値 − 補正量</span></p>
+        <p><span>例（LOT06-W01）</span><span>:</span><span>X -1.971 − 6.894 = -8.865 nm、Y -8.343 − 9.444 = -17.787 nm</span></p>
+      </div>
+      <figure class="report-figure">
+        <img src="images/fig3_verify_vectors.png" alt="検証側の最初の Wafer の実測値・補正値・補正残差のベクトル場" loading="lazy">
+        <figcaption>図4　最初の検証 Wafer の実測値（左）・補正値（中）・補正残差（右）。矢印の倍率は3つの図で同じ（アプリの「FB 検証のベクトル場」タブと同じ図）</figcaption>
+      </figure>
+    </section>
+    <section id="result" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">09</span>
+        <div>
+          <p class="section-kicker">Result</p>
+          <h2>⑥ 検証の結果</h2>
+        </div>
+      </div>
+
+      <p>検証側の各 Wafer と、検証側すべてをまとめた補正前・補正残差の |平均|+3σ です。「全計測の FB」は、FB 側ですべての点を計測したときの補正残差（「全計測とも比べる」と同じ）で、計測マップを使うことで残差がどれだけ増えるかの比較になります。この模擬データでは Lot ごとのずれを乱数で決めているので、FB 側の平均の形と合わない Wafer（例：LOT06 の X）では、補正で残差が増えることもあります（FB は過去の Lot の平均の形を当てるため）。</p>
+      <div class="table-wrap">
+        <table>
+          <caption>表6　検証側の補正前と補正残差（|平均|+3σ）</caption>
+          <thead><tr><th scope="col">Wafer</th><th scope="col">軸</th><th scope="col">補正した点</th><th scope="col">補正前 [nm]</th><th scope="col">補正残差 [nm]</th><th scope="col">全計測の FB の残差 [nm]</th></tr></thead>
+          <tbody>
+            <tr><td>LOT06-W01</td><td>X</td><td>396</td><td>9.367</td><td>16.880</td><td>13.969</td></tr>
+            <tr><td>LOT06-W01</td><td>Y</td><td>392</td><td>28.495</td><td>31.416</td><td>29.237</td></tr>
+            <tr><td>LOT07-W01</td><td>X</td><td>393</td><td>32.728</td><td>32.875</td><td>32.569</td></tr>
+            <tr><td>LOT07-W01</td><td>Y</td><td>395</td><td>16.904</td><td>28.154</td><td>26.768</td></tr>
+            <tr><td>LOT08-W01</td><td>X</td><td>394</td><td>14.279</td><td>17.573</td><td>14.642</td></tr>
+            <tr><td>LOT08-W01</td><td>Y</td><td>394</td><td>45.096</td><td>33.825</td><td>32.223</td></tr>
+            <tr><td>LOT09-W01</td><td>X</td><td>394</td><td>37.402</td><td>29.863</td><td>29.247</td></tr>
+            <tr><td>LOT09-W01</td><td>Y</td><td>394</td><td>25.737</td><td>26.959</td><td>26.051</td></tr>
+            <tr><td>LOT10-W01</td><td>X</td><td>394</td><td>41.969</td><td>36.567</td><td>34.603</td></tr>
+            <tr><td>LOT10-W01</td><td>Y</td><td>394</td><td>27.156</td><td>20.722</td><td>19.013</td></tr>
+            <tr><td>すべての検証 Wafer</td><td>X</td><td>1971</td><td>31.306</td><td>27.513</td><td>26.073</td></tr>
+            <tr><td>すべての検証 Wafer</td><td>Y</td><td>1969</td><td>31.329</td><td>28.362</td><td>27.067</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">FB 側 5 枚・検証側 5 枚（日時の古い順）、計測マップ 2 枚を 1 Lot ごとにローテーション（計測率 63.3%）、補正：2. の Overlay 補正（Wafer 成分 1次（並進・倍率・回転・直交度）、Shot 共通成分 なし、Shot ごとの成分 1次（k1〜k6）。FB 側の値を点ごとに平均して当てはめ）。</p>
+    </section>
+    <section id="reproduce" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">10</span>
+        <div>
+          <p class="section-kicker">Reproduce</p>
+          <h2>再現方法</h2>
+        </div>
+      </div>
+
+      <ol class="numbered-steps">
+        <li><div><strong>数値と図を作る（MATLAB）</strong><p>matlab_app フォルダで <code>addpath docs/fb_verification/_src</code>、<code>make_report_data</code>。_src/report_data.json と images の図ができる（乱数の種は固定）。</p></div></li>
+        <li><div><strong>報告書を作る</strong><p>リポジトリの直下で <code>python3 matlab_app/docs/fb_verification/_src/build_report.py</code>。本文と表の数値は report_data.json から入る。</p></div></li>
+        <li><div><strong>アプリで同じことをする</strong><p>「8. 計測Mapローテ」で同じデータを読み込み、② ばらつきを求める → ③ 計測マップを作る（しきい値は空欄）→ ④ 検証する（初期値）。「FB 検証のベクトル場」タブで図4と同じ図が見られる。</p></div></li>
+      </ol>
+    </section>
+    <section id="limits" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">11</span>
+        <div>
+          <p class="section-kicker">Limits</p>
+          <h2>注意と限界</h2>
+        </div>
+      </div>
+
+      <ul class="check-list">
+        <li>模擬データでの説明です。Lot ごとのずれ・計測のばらつきの大きさは説明のために決めた値で、実データの大きさとは違います。</li>
+        <li>各 Lot は 1 枚です。Lot に複数の Wafer があるときも、同じ Lot の Wafer には同じマップを当てます（数えるのは Lot）。</li>
+        <li>補正のモデルは Overlay 補正（初期値）だけを示しました。「6. の Shot 高次補正」を選ぶと、補正値の求め方は Shot 高次補正の式になります。</li>
+      </ul>
+    </section>
+    <footer class="page-footer">
+      <p>LUCAS · FB の検証の計算 · matlab_app/docs/fb_verification</p>
+      <p>更新日: 2026/12/03 · 版: 1.0</p>
+    </footer>
+  </main>
+  <button id="back-to-top" class="back-to-top" type="button" aria-label="ページ上部へ戻る">
+    <span aria-hidden="true">↑</span>
+    トップへ戻る
+  </button>
+</body>
+</html>

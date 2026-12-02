@@ -314,6 +314,25 @@ classdef TestTargetBatchOverlay < matlab.unittest.TestCase
             testCase.verifyEqual(comparison.table.n(comparison.table.axis == "X"), ...
                 repmat(comparison.table.n(1), 4, 1), "同じ Mark で比べる");
             testCase.verifyNumElements(comparison.maps, 4);
+            % 図：実測値と既知の座標の推定値を並べる（左・中は計測値のある Mark、右は未知の座標）
+            c = app.Controls;
+            c.targetShowKnown.Value = true;
+            c.targetShowKnown.ValueChangedFcn(c.targetShowKnown, []);
+            testCase.verifyEqual(c.targetAxesGrid.ColumnWidth, {'1x', '1x', '1x'});
+            testCase.verifyTrue(contains(strjoin(string(c.targetKnownAxes(1).Title.String), " "), "実測値"));
+            testCase.verifyTrue(contains(strjoin(string(c.targetKnownAxes(2).Title.String), " "), "既知の座標の推定値"));
+            c.targetShowKnown.Value = false;
+            c.targetShowKnown.ValueChangedFcn(c.targetShowKnown, []);
+            testCase.verifyEqual(c.targetAxesGrid.ColumnWidth, {0, 0, '1x'});
+            % 「補正値」の「計測値のある Mark（計測値 − 補正量）」の行は、「補正の比較」の ④ と同じ値
+            overlay = app.computeTargetOverlay();
+            summary = overlay{1}.summary;
+            for axisName = ["X", "Y"]
+                shown = summary.residualMean3Sigma(summary.axis == axisName & startsWith(summary.source, "計測値のある Mark"));
+                compared = comparison.table.residual(comparison.table.axis == axisName & ...
+                    startsWith(comparison.table.scenario, "④"));
+                testCase.verifyEqual(shown, compared, 'AbsTol', 1e-12, "補正値と補正の比較の数値がそろう");
+            end
             testCase.verifyEqual(size(comparison.maps(1).residual, 2), 2);
             c = app.Controls;
             testCase.verifyEqual(numel(c.targetCompareScenario.Items), 4, "図に出す補正を選べる");

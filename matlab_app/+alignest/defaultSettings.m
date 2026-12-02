@@ -88,7 +88,7 @@ settings.methods = alignest.recommendedMethods("default");
 % 評価
 settings.evaluation.outerRadiusMm = 120;      % 外周とみなす Mark の半径 [mm]（この半径以上が外周。半径 150 mm の Wafer が前提）
 settings.evaluation.removeLinear = false;     % 学習点の XY 1次（6項）を除いてから推定し、推定値に戻す
-settings.evaluation.recordTiming = false;     % 条件（手法 × 学習パターン）ごとに 1 枚あたりの処理時間を記録して集計する
+settings.evaluation.recordTiming = true;      % 条件（手法 × 学習パターン）ごとに 1 枚あたりの処理時間を記録して集計する（既定で記録する）
 settings.evaluation.excludeOutliers = false;  % 学習データの異常値（中心から outlierSigma × ばらつき を超えて離れた Mark）を除いて推定する
 settings.evaluation.outlierSigma = 3;         % 異常値とみなす倍数 n（正の値。ばらつきは Wafer・学習パターンごと）
 settings.evaluation.outlierMethod = "sigma";  % 異常値の判定：sigma（平均と σ）・mad（中央値と 1.4826 × MAD）
@@ -109,7 +109,9 @@ settings.overlay.perShot = "linear";     % Shot ごとの成分：none・linear�
 % 補正の式を入力するとき（alignest.parseCorrectionFormula）。Wafer 成分は waferUseFormula が true なら次数の代わりに使う。
 % 式の x・y は、Wafer 成分では Shot 中心の座標、Shot 共通成分では Shot 内の座標。係数は最小二乗で求める
 settings.overlay.waferUseFormula = false;
-settings.overlay.waferFormula = struct("dx", "k1 + k3*x + k5*y", "dy", "k2 + k4*y + k6*x");
+% Wafer 成分の式の既定は、一般的な平行移動（Tx・Ty）・倍率（Mx・My）・回転（Rx・Ry。Wafer 回転 =（Rx + Ry）/ 2、
+% 直交度 = Rx − Ry）の式（次数「1次」と同じ計算）
+settings.overlay.waferFormula = struct("dx", "Tx + Mx*x - Rx*y", "dy", "Ty + My*y + Ry*x");
 settings.overlay.shotFormula = struct("dx", "k1 + k3*x + k5*y", "dy", "k2 + k4*y + k6*x");
 settings.overlay.perShotFormula = struct("dx", "k1 + k3*x + k5*y", "dy", "k2 + k4*y + k6*x");  % Shot ごとの成分の式（Shot 内の座標）
 % 「5. 未知の座標の推定」の補正のモデル（基準の補正＝上の overlay とは別。未知の座標の推定値を足して高次の式で補正するため。
@@ -170,8 +172,8 @@ settings.markLayout.regularization = "none"; % 正則化：none・l2・l1
 settings.markLayout.penaltyOrders = 2:6;    % 正則化をかける項の次数（1〜6）
 settings.markLayout.penaltyOrdersY = -1;    % Y の正則化をかける項の次数（-1 なら X と同じ）
 settings.markLayout.lambda = 1e-5;          % 正則化の強さ λ
-settings.markLayout.minMarks = 0;           % 計測する Mark の数の最低数（0 = 使う項の数。必ず計測する Mark より少なくしない）
-settings.markLayout.maxMarks = 0;           % 計測する Mark の数の最大数（0 = すべての候補の Mark）
+settings.markLayout.minMarks = 4;           % 計測する Mark の数の最低数（0 = 使う項の数。使う項の数・必ず計測する Mark より少なくしない）
+settings.markLayout.maxMarks = 0;           % 計測する Mark の数の最大数（0 = すべての候補の Mark。画面では読み取ったデータの Mark の数を出す）
 settings.markLayout.starts = 5;             % Mark の数ごとに I 最適な配置を探す始め方の数（多いほどよい配置が見つかりやすい）
 settings.markLayout.values = "measured";    % 制御残差を求める値：measured（実測値）・random（乱数の Shot の形）
 settings.markLayout.shapes = 200;           % 乱数の Shot の形の数（1〜1000）
@@ -186,11 +188,12 @@ settings.markLayout.requiredYmm = zeros(0, 1);
 settings.markLayout.excludedXmm = zeros(0, 1);  % 計測しない Mark の Shot 内の座標 [mm]（残差の評価には使う）
 settings.markLayout.excludedYmm = zeros(0, 1);
 
-% DB（Pro 版。「1. データ読込」の入力「DB（SQL）」。JDBC で接続し、SQL の結果を計測データの表にする。alignest.databaseQuery）。
-% パスワードは設定に入れない（画面で入れ、窓を閉じるまでメモリにだけ持つ）。DB は読むだけ（接続を読み取り専用にする）
-settings.database.driverPath = "";          % JDBC ドライバーの jar ファイルのパス（DB の会社・社内の管理者が配るもの）
-settings.database.driverClass = "";         % ドライバーのクラス名（例：com.microsoft.sqlserver.jdbc.SQLServerDriver）
-settings.database.url = "";                 % 接続 URL（例：jdbc:sqlserver://サーバー名:1433;databaseName=DB名）
+% DB（Pro 版。「1. データ読込」の入力「DB（SQL）」。ODBC で接続し、SQL の結果を計測データの表にする。alignest.databaseQuery）。
+% Windows の ODBC ドライバーと .NET（System.Data.Odbc）を使う（Database Toolbox は要らない。Windows だけ）。
+% パスワードは設定に入れない（画面で入れ、窓を閉じるまでメモリにだけ持つ）。DB は読むだけ（SELECT・WITH の SQL だけ実行する）
+settings.database.dsn = "";                 % ODBC のデータソース名（Windows の「ODBC データ ソース」で登録した名前）
+settings.database.connectionString = "";    % DSN の代わりに使う ODBC の接続文字列（空なら「DSN=データソース名」）。
+                                            % 例：Driver={ODBC Driver 17 for SQL Server};Server=サーバー名;Database=DB名;Trusted_Connection=yes
 settings.database.user = "";                % ユーザー名（読むだけの権限のユーザーを使う）
 settings.database.query = "";               % 最後に実行した SQL
 settings.database.maxRows = 200000;         % 読み込む行の上限（多すぎる結果で止まらないように）

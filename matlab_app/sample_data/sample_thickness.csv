@@ -1,4 +1,4 @@
-Wafer,Xmm,Ymm,Thickness_nm,Chamber
+WaferId,FieldPosX,FieldPosY,Thickness_nm,Chamber
 THK01-01,-0,0,99.9291,A
 THK01-01,25,0,100.047,A
 THK01-01,17.678,17.678,100.1638,A

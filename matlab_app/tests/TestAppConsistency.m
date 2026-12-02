@@ -87,7 +87,7 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(string(c.sheet.Visible), "off", "CSV・読む前はシートの欄を出さない");
             % 結果一覧と Shot 高次補正の中のタブのまとまり
             testCase.verifyEqual(string({c.resultTabs.Children.Title}), ["表・グラフ", "計測配置", "誤差の分析", "補正の比較", ...
-                "処理時間の内訳"], "処理時間の内訳は、まとまりと同じ段");
+                "分布の比較", "処理時間の内訳"], "分布の比較・処理時間の内訳は、まとまりと同じ段");
             testCase.verifyEqual(string(c.chartTab.Parent.Parent.Parent.Title), "表・グラフ");
             testCase.verifyEqual(c.saveChart.Parent, c.chartXAxis.Parent, "グラフの保存はグラフのタブの右上");
             testCase.verifyEqual(string({c.highOrderOutputs.Children.Title}), ["入力と項", "結果", "比べる"]);

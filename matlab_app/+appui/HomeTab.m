@@ -19,12 +19,14 @@ classdef (Abstract) HomeTab < appui.Core
         HOME_TITLE_HEIGHT = 30          % Home の見出しの行の高さ [px]
         HOME_CARD_TEXT_HEIGHT = 66      % タブの説明の文の高さ [px]（3行）
         HOME_BUTTON_HEIGHT = 32         % タブを開くボタンの高さ [px]
+        HOME_CARDS_MARGIN = 4           % カードの並びの周りの余白 [px]（Windows で下の段の枠の線が見切れないように）
     end
 
     methods
         function info = showVersionInfo(app)
-            %SHOWVERSIONINFO メニュー「設定」→「バージョン情報…」：アプリのバージョン・版・MATLAB の版・動かし方を知らせる。
-            %   info は同じ内容の構造体（version・edition・matlab・runtime・text）
+            %SHOWVERSIONINFO メニュー「ヘルプ」→「バージョン情報…」：アプリのバージョンと MATLAB Runtime（MATLAB の中で
+            %   動かしているときは MATLAB）の版を知らせる。info は同じ内容の構造体（version・edition・matlab・runtime・text）。
+            %   edition（版）は Home に出すので、ここには出さない
             info = versionInfo(app);
             if app.Figure.Visible == "on"
                 uialert(app.Figure, char(info.text), 'バージョン情報', 'Icon', 'info');
@@ -39,7 +41,7 @@ classdef (Abstract) HomeTab < appui.Core
             navigationBackground = themePalette("light").button;
             nRows = ceil(numel(app.HOME_TABS) / app.HOME_COLUMNS);
             cardHeight = app.HOME_BUTTON_HEIGHT + app.HOME_CARD_TEXT_HEIGHT + 24;   % ボタン・文・内側の余白
-            cardsHeight = nRows * cardHeight + (nRows - 1) * 10;
+            cardsHeight = nRows * cardHeight + (nRows - 1) * 10 + 2 * app.HOME_CARDS_MARGIN;
             flowHeight = app.HOME_TITLE_HEIGHT + app.HOME_TEXT_HEIGHT + app.HOME_BUTTON_HEIGHT + 8;
             grid = uigridlayout(app.Tabs.home, [4, 1], 'RowHeight', {app.HOME_LOGO_SIZE, ...
                 cardsHeight, flowHeight, '1x'}, 'Padding', 18, 'RowSpacing', 10);
@@ -52,7 +54,8 @@ classdef (Abstract) HomeTab < appui.Core
             place(uilabel(brand, 'Text', 'Lithography Utilities for Correction Analysis and Sampling Optimization', ...
                 'FontColor', app.Palette.muted), 2, 1);
             cards = uigridlayout(grid, [nRows, app.HOME_COLUMNS], 'RowHeight', repmat({cardHeight}, 1, nRows), ...
-                'ColumnWidth', repmat({'1x'}, 1, app.HOME_COLUMNS), 'Padding', 0, 'RowSpacing', 10, 'ColumnSpacing', 10);
+                'ColumnWidth', repmat({'1x'}, 1, app.HOME_COLUMNS), 'Padding', app.HOME_CARDS_MARGIN, 'RowSpacing', 10, ...
+                'ColumnSpacing', 10);   % 周りに余白：枠の線（パネルの縁）が格子の端で切れないように
             place(cards, 2, 1);
             app.Controls.homeButtons = gobjects(1, numel(app.HOME_TABS));
             for k = 1:numel(app.HOME_TABS)
@@ -91,10 +94,11 @@ classdef (Abstract) HomeTab < appui.Core
             % バージョン情報（アプリのバージョンは alignest.appVersion）
             info.version = alignest.appVersion();
             info.edition = ternary(isPro(app), "Pro 版", "通常版");
-            info.matlab = "MATLAB " + string(version('-release'));
-            info.runtime = ternary(isdeployed, "スタンドアローン版（MATLAB Runtime）", "MATLAB の中で実行");
-            info.text = strjoin([app.APP_TITLE, "バージョン：" + info.version, "版：" + info.edition, ...
-                "MATLAB：" + string(version('-release')), "動かし方：" + info.runtime], newline);
+            % スタンドアローン版は MATLAB Runtime の版（MATLAB の中で動かしているときは MATLAB の版）
+            release = string(version('-release'));
+            info.runtime = ternary(isdeployed, "MATLAB Runtime", "MATLAB");
+            info.matlab = info.runtime + " " + release;
+            info.text = strjoin([app.APP_TITLE, "バージョン：" + info.version, info.runtime + "：" + "R" + release], newline);
         end
     end
 end

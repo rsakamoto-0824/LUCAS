@@ -7,7 +7,8 @@ function [design, terms] = overlayDesign(marks, choice, waferRadiusMm, axisIndex
 %                      または入力した式（choice.waferTerms）
 %   - Shot 共通成分  ：Shot 内の座標（markXmm・markYmm を LOCAL_SCALE_MM で割った値）の補正式
 %                      （alignest.overlayTerms、または入力した式 choice.shotTerms）。全 Shot で同じ係数
-%   - Shot ごとの成分：Shot ごとに並進（k1・k2）・1次（k1〜k6）、または入力した式（choice.perShotTerms）の係数
+%   - Shot ごとの成分：Shot ごとに並進（k1・k2）・1次（k1〜k6）・Shot 共通成分と同じ式（2次・ASML・Canon・Nikon・
+%                      カスタム）、または入力した式（choice.perShotTerms）の係数
 %   座標を割る値は、べき乗の桁をそろえるためだけで、当てはめた補正量は変わらない（係数を mm の単位に直すときは
 %   terms.scaleMm を使う）。alignest.overlayProjector・alignest.targetOverlayCorrection が使う。
 %   terms は列ごとの表：component（"wafer"・"shotCommon"・"perShot"）・shot（Shot ごとの成分の Shot の番号。ほかは NaN）・
@@ -43,13 +44,16 @@ if choice.shotCommon ~= "none"
 end
 if choice.perShot ~= "none"
     named = choice.perShot ~= "formula";
-    if named
+    if choice.perShot == "formula"
+        table_ = pick(choice.perShotTerms, axisIndex);
+    elseif any(choice.perShot == ["translation", "linear"])
         table_ = pick(alignest.overlayTerms("linear"), axisIndex);
         if choice.perShot == "translation"
             table_ = table_(1, :);  % k1（X）・k2（Y）だけ
         end
     else
-        table_ = pick(choice.perShotTerms, axisIndex);
+        % Shot 共通成分と同じ式（2次・ASML・Canon・Nikon・カスタム。「5. 未知の座標の推定」の補正モデル）を Shot ごとに
+        table_ = pick(alignest.overlayTerms(choice.perShot), axisIndex);
     end
     local = powersOf(table_, localX, localY);
     shots = marks.shotIndex(index);

@@ -113,7 +113,7 @@ classdef TestVarianceDecomposition < matlab.unittest.TestCase
             points.valueY = 5 + 0.04 * points.shotY + 0.03 * points.shotX - 0.2 * points.localY + 0.5 * points.localX;
             result = alignest.componentCoefficients(points);
             testCase.verifyEqual(result.components, ["全体 Shift", "Wafer 倍率", "Wafer 回転", "Wafer 成分の残留 3σ", ...
-                "Shot 倍率", "Shot 回転", "Shot 共通成分の残留 3σ"]);
+                "Shot 倍率", "Shot 回転", "Shot 共通成分の残留 3σ", "|平均|+3σ"]);
             testCase.verifyEqual(result.kind, "components");
             testCase.verifyEqual(result.wafers, ["W1", "W2", "W3"]);
             coefficient = @(table_, axisName, k) table_.coefficient(table_.axis == axisName & table_.waferIndex == k).';
@@ -124,6 +124,10 @@ classdef TestVarianceDecomposition < matlab.unittest.TestCase
                 testCase.verifyEqual(x(terms), [k, 0.01 * k, -0.02, 0.3, 0.1 * k], 'AbsTol', 1e-10);
                 testCase.verifyEqual(y(terms), [5, 0.04, 0.03, -0.2, 0.5], 'AbsTol', 1e-10);
                 testCase.verifyEqual([x([4, 7]), y([4, 7])], zeros(1, 4), 'AbsTol', 1e-9, "式で表せる値なので残留は 0");
+                mine = points.wafer == "W" + k;
+                testCase.verifyEqual([x(8), y(8)], [abs(mean(points.valueX(mine))) + 3 * std(points.valueX(mine)), ...
+                    abs(mean(points.valueY(mine))) + 3 * std(points.valueY(mine))], 'RelTol', 1e-12, ...
+                    "|平均|+3σ は Wafer の値そのものの |平均| + 3 × 標本標準偏差");
             end
             % 残留：式に無い形を足すと、その形の 3σ が残る（Wafer レベル：Shot 中心の X·Y、Shot レベル：Shot 内の x·y。
             % どちらも、この配置では式の項と直交するので、回帰残差はその形そのもの）
@@ -161,6 +165,7 @@ classdef TestVarianceDecomposition < matlab.unittest.TestCase
             % 「1. データ読込」の「ばらつき分解」：Operation ごとの棒、Lot が2つ以上なら Lot 間。装置を選ぶとその装置の計測だけ。
             % 段の分散を足すと有効な計測値の分散になる。縦軸（3σ・分散）で表の数値も変わる
             raw = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             later = ismember(raw.Wafer, ["SIM04", "SIM05"]);
             raw.Operation(later) = "OP-M2-ALIGN";
             raw.LotID(raw.Wafer == "SIM02") = "LOTSIM02";
@@ -236,13 +241,22 @@ classdef TestVarianceDecomposition < matlab.unittest.TestCase
             % 分け方「成分」：Wafer ごとの回帰係数の図（成分ごと）と表（Wafer × 軸 の行）。3σ・分散は出さず「縦軸」も使わない
             components = app.decomposeDataVariance("", "components");
             testCase.verifyEqual(components.components, ["全体 Shift", "Wafer 倍率", "Wafer 回転", "Wafer 成分の残留 3σ", ...
-                "Shot 倍率", "Shot 回転", "Shot 共通成分の残留 3σ"]);
+                "Shot 倍率", "Shot 回転", "Shot 共通成分の残留 3σ", "|平均|+3σ"]);
             testCase.verifyEqual(sort(components.wafers), sort(string({units.label})));
             testCase.verifyEqual(height(c.varianceTable.Data), 2 * numel(units), "Wafer × 軸（X・Y）の行");
             names = string(c.varianceTable.Data.Properties.VariableNames);
             testCase.verifyEqual(names, ["No.", "Operation", "Wafer", "軸", "全体 Shift [nm]", "Wafer 倍率 [nm/mm]", ...
                 "Wafer 回転 [nm/mm]", "Wafer 成分の残留 3σ [nm]", "Shot 倍率 [nm/mm]", "Shot 回転 [nm/mm]", ...
-                "Shot 共通成分の残留 3σ [nm]", "点の数"]);
+                "Shot 共通成分の残留 3σ [nm]", "|平均|+3σ [nm]", "点の数"]);
+            % 図の並び：下の段は右に寄せ、Shot の成分を Wafer の成分の真下に、|平均|+3σ を全体 Shift の真下に置く
+            testCase.verifyEqual([c.coefficientAxes(5).Layout.Column, c.coefficientAxes(2).Layout.Column], [2, 2]);
+            testCase.verifyEqual([c.coefficientAxes(8).Layout.Row, c.coefficientAxes(8).Layout.Column], [2, 1]);
+            % 縦軸は 0 を無理に含めない（値の範囲に余白を足した範囲）
+            shift = components.table.coefficient(components.table.component == "全体 Shift");
+            limits = c.coefficientAxes(1).YLim;
+            testCase.verifyGreaterThanOrEqual(min(shift(isfinite(shift))), limits(1));
+            testCase.verifyLessThanOrEqual(max(shift(isfinite(shift))), limits(2));
+            testCase.verifyLessThan(diff(limits), 1.5 * (max(shift) - min(shift)) + 1e-9, "値の範囲に合わせる");
             testCase.verifyFalse(any(contains(names, ["3σ の配分", "単独の 3σ", "分散"])), "段の 3σ・分散は出さない（残留は回帰残差の 3σ）");
             testCase.verifyEqual(string(c.varianceQuantity.Enable), "off");
             expected = components.table.coefficient(components.table.axis == "X" & components.table.component == "Wafer 倍率");

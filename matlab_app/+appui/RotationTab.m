@@ -9,6 +9,7 @@ classdef (Abstract) RotationTab < appui.Core
     properties (Constant, Access = {?appui.Core})
         ROTATION_MAX_MAP_AXES = 6     % 計測マップを並べて描く数の上限
         ROTATION_DEFAULT_MAP_COUNT = 2   % 計測マップの数の初期値（2段なら、優先度 1 は毎回、2 は 2 枚に1回）
+        ROTATION_COMPARE_ASSIGNMENT = "compare"   % 振り分け「手法を比較」（すべての振り分けで作り、マップ間の KL が最小のものを使う）
         ROTATION_MAX_MAP_COUNT = 24      % 計測マップの数の上限（alignest.rotationMaps の上限と同じ）
         ROTATION_LEGEND_WIDTH = 170      % 並べた計測マップの右に1つだけ出す凡例の欄の幅 [px]（どのマップも同じ大きさにする）
         ROTATION_ASSIGN_METRICS = {'マップ間の KL', '全体との KL', '最大の空白 [mm]', 'I 基準（平均）', 'I 基準（最大）', ...
@@ -170,8 +171,8 @@ classdef (Abstract) RotationTab < appui.Core
             %   1回）。metric：指標の列の名前（"sigma3Length" など）、thresholds：しきい値（数の並び）、mapCount：計測マップの
             %   数。名前と値の組：
             %   thresholdKind（"value"：3σ の値・"percent"：指標の分布の累積 n%）・outerRadiusMm（この半径 [mm] 以上の点を
-            %   優先度 1 にする。[] = 使わない）・assignment（"order"：表の順・"random"：乱数で振り分ける。乱数の種はメニュー
-            %   「設定」の乱数の種）・priorityShotNos（3σ によらず優先度 1 にする Shot の shotNo。[] = 使わない）。省略すると
+            %   優先度 1 にする。[] = 使わない）・assignment（"order"：表の順・"random"：乱数で振り分ける・"compare"：すべての
+            %   振り分け方で作り、マップ間の KL が最も小さいものを使う。乱数の種はメニュー「設定」の乱数の種）・priorityShotNos（3σ によらず優先度 1 にする Shot の shotNo。[] = 使わない）。省略すると
             %   画面の値。
             arguments
                 app
@@ -217,8 +218,29 @@ classdef (Abstract) RotationTab < appui.Core
                 c.rotationPriorityShots.Value = char(strjoin(string(options.priorityShotNos(:).'), " "));
             end
             [metricName, thresholdValues, nameValues] = rotationMapInputs(app);
-            maps = alignest.rotationMaps(app.RotationVariability, metricName, thresholdValues, c.rotationMapCount.Value, ...
-                nameValues{:}, assignment=string(c.rotationAssignment.Value));
+            assignment = string(c.rotationAssignment.Value);
+            compareNote = "";
+            if assignment == app.ROTATION_COMPARE_ASSIGNMENT
+                % 手法を比較：すべての振り分け方で作り、マップ間の KL が最も小さい振り分けを使う（作れなかった振り分けは除く）
+                comparison = alignest.compareRotationAssignments(app.RotationVariability, metricName, thresholdValues, ...
+                    c.rotationMapCount.Value, nameValues{:});
+                comparison.mapCount = c.rotationMapCount.Value;
+                app.RotationAssignmentComparison = comparison;
+                kl = comparison.table.("マップ間の KL");
+                kl(cellfun(@isempty, comparison.maps)) = NaN;
+                if all(isnan(kl))
+                    error('alignest:rotationMaps', 'どの振り分け方でも計測マップを作れませんでした：%s', ...
+                        strjoin(comparison.messages, "／"));
+                end
+                [~, best] = min(kl);
+                maps = comparison.maps{best};
+                compareNote = sprintf("手法を比較：マップ間の KL が最も小さい %s（KL %.4g）を使いました。", ...
+                    comparison.labels(best), kl(best));
+                drawRotationAssignmentComparison(app);
+            else
+                maps = alignest.rotationMaps(app.RotationVariability, metricName, thresholdValues, c.rotationMapCount.Value, ...
+                    nameValues{:}, assignment=assignment);
+            end
             app.RotationMaps = maps;
             app.RotationRun = [];
             names = cellstr(maps.mapNames);
@@ -232,7 +254,7 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationMapInfo.Text = char(sprintf("計測マップ %d 枚、平均の計測率 %.1f%%。", maps.nMaps, ...
                 100 * maps.averageRate) + strjoin(maps.rankNames, "、") + "。" + assignmentText(maps) + ...
                 ternary(isempty(maps.missingShotNos), "", "表に無い shotNo（優先度 1 にしていません）：" + ...
-                strjoin(string(maps.missingShotNos), " ") + "。"));
+                strjoin(string(maps.missingShotNos), " ") + "。") + compareNote);
             updateRotationEnabled(app);
         end
 
@@ -383,6 +405,107 @@ classdef (Abstract) RotationTab < appui.Core
             end
             alignest.exportRotationMaps(string(filePath), maps, selection, app.RotationVariability.description);
         end
+
+        function summary = drawRotationFeedbackFields(app, wafer, view)
+            %DRAWROTATIONFEEDBACKFIELDS 「FB 検証のベクトル場」：検証側の Wafer（wafer。省略すると画面の選択）の実測値・
+            %   補正値（FB で求めた補正量）・補正残差（実測値 − 補正値）を左から並べて描く。view："wafer"（Wafer マップ）・
+            %   "stack"（Shot スタック）・"grid"（グリッド：Shot ごとに点の値を内挿した Shot の形）。矢印・変位の倍率は3つの図で
+            %   そろえる。summary は図ごとの点の数と |平均|+3σ（X・Y）の表。
+            ensureTab(app, "rotation");
+            c = app.Controls;
+            run = app.RotationRun;
+            if isempty(run) || ~isfield(run, "points") || isempty(run.points)
+                error('alignest:rotationRun', '先に ④ の「検証する」を押してください。');
+            end
+            if nargin >= 2 && ~isempty(wafer)
+                c.rotationFieldWafer.Value = char(wafer);
+            end
+            if nargin >= 3
+                c.rotationFieldView.Value = char(view);
+            end
+            wafer = string(c.rotationFieldWafer.Value);
+            view = string(c.rotationFieldView.Value);
+            points = run.points(string(run.points.wafer) == wafer, :);
+            if isempty(points)
+                error('alignest:rotationRun', '検証側の Wafer「%s」の点がありません。', wafer);
+            end
+            names = ["実測値", "補正値（FB の補正量）", "補正残差（実測値 − 補正値）"];
+            values = {[points.valueX, points.valueY], [points.correctionX, points.correctionY], ...
+                [points.residualX, points.residualY]};
+            scale = alignest.plot.vectorScale(vertcat(values{:}));
+            magnitude = max([hypot(values{1}(:, 1), values{1}(:, 2)); hypot(values{3}(:, 1), values{3}(:, 2)); eps], ...
+                [], 'omitnan');
+            local = [points.localX, points.localY];
+            sizeMm = 2 * [max(abs(points.localX)), max(abs(points.localY))];
+            sizeMm(~(sizeMm > 0)) = 1;
+            [shotNos, first] = unique(points.shotNo(isfinite(points.shotNo)), 'stable');
+            finiteRows = find(isfinite(points.shotNo));
+            shots = table(shotNos, points.Xc(finiteRows(first)), points.Yc(finiteRows(first)), 'VariableNames', ...
+                ["shotNo", "Xc", "Yc"]);
+            gridScale = 0;
+            [n, sigmaX, sigmaY] = deal(zeros(3, 1));
+            for k = 1:3
+                ax = c.rotationFieldAxes(k);
+                cla(ax, 'reset');
+                colorbar(ax, 'off');
+                legend(ax, 'off');
+                ax.Visible = 'on';
+                titleText = wafer + newline + names(k);
+                switch view
+                    case "stack"
+                        alignest.plot.shotStackMap(ax, local, values{k}, mode="vector", shotSizeMm=sizeMm, ...
+                            scaleMmPerNm=scale, titleText=titleText, showLegend=k == 3);
+                    case "grid"
+                        displacement = @(positions) shotValuesAt(points, values{k}, shots, positions);
+                        grid_ = alignest.plot.shotGridMap(ax, [shots.Xc, shots.Yc], sizeMm, displacement, ...
+                            titleText=titleText, waferRadiusMm=app.Settings.data.waferRadiusMm, scaleMmPerNm=gridScale);
+                        gridScale = grid_.scaleMmPerNm;   % 3つの図の変位の倍率をそろえる（1つ目の図で決める）
+                        legend(ax, 'off');
+                    otherwise
+                        alignest.plot.waferMap(ax, [points.x, points.y], values{k}, mode="vector", scaleMmPerNm=scale, ...
+                            magnitudeLimit=magnitude, titleText=titleText, waferRadiusMm=app.Settings.data.waferRadiusMm, ...
+                            showLegend=false, shotCenters=[shots.Xc, shots.Yc], shotSizeMm=sizeMm);
+                end
+                finite = all(isfinite(values{k}), 2);
+                n(k) = nnz(finite);
+                sigmaX(k) = meanPlus3Sigma(values{k}(finite, 1));
+                sigmaY(k) = meanPlus3Sigma(values{k}(finite, 2));
+            end
+            styleAxes(app, c.rotationFieldAxes, app.AXES_FONT_SIZE);
+            summary = table(names(:), n, sigmaX, sigmaY, 'VariableNames', ["value", "n", "meanPlus3SigmaX", ...
+                "meanPlus3SigmaY"]);
+            c.rotationFieldInfo.Text = char(wafer + "：" + strjoin(compose("%s %d 点・|平均|+3σ X %.3f・Y %.3f", ...
+                names(:), n, sigmaX, sigmaY), "、") + "。補正値は FB 側の Wafer で求めた補正量（FB 側で計測していない" + ...
+                " Shot・Mark は補正しないので、補正値・残差の図には出ません）。");
+        end
+
+        function layouts = useRotationMapsForEvaluation(app, selection)
+            %USEROTATIONMAPSFOREVALUATION 「面内推定の評価に使う」：選んだ計測マップ（selection：マップの番号。省略すると
+            %   「計測マップ」のタブで選んでいるマップ）を、「2. 面内推定の設定」の計測点の選び方「Excel 取込」の学習パターン
+            %   （マップごとに1パターン）にする（Pro 版。書き出した Excel を読むのと同じ。alignest.exportRotationMaps・
+            %   readLayoutPlans）。前に取り込んだ指定は置き換える。layouts は取り込んだ学習パターン。
+            ensureTab(app, "rotation");
+            if ~isPro(app)
+                error('alignest:edition', '計測マップを評価に使う（Excel 取込）は Pro 版の機能です。');
+            end
+            if nargin < 2
+                selection = cell2mat(app.Controls.rotationMapList.Value);
+            end
+            if isempty(selection)
+                error('alignest:rotationMaps', '評価に使う計測マップを1つ以上選んでください。');
+            end
+            folder = tempname;
+            mkdir(folder);
+            cleanup = onCleanup(@() rmdir(folder, 's'));
+            file = fullfile(folder, "計測マップ.xlsx");
+            exportRotationMapsTo(app, file, selection);
+            layouts = loadLayoutPlans(app, file);
+            app.Settings.sampling.layoutFile = "8. 計測Mapローテの計測マップ";
+            settingsToControls(app);
+            refreshRunSummary(app);
+            app.Controls.rotationMapInfo.Text = char(sprintf("計測マップ %d 枚を「2. 面内推定の設定」の「Excel 取込」の" + ...
+                "学習パターンにしました。「2. 面内推定の設定」で評価してください。", numel(selection)));
+        end
     end
 
     methods (Access = {?appui.Core})
@@ -496,11 +619,12 @@ classdef (Abstract) RotationTab < appui.Core
             place(c.rotationMapCount, 7, 2);
             label(mapGrid, '振り分け', 8, 1);
             [assignmentNames, assignmentLabels] = alignest.rotationAssignments();
-            c.rotationAssignment = uidropdown(mapGrid, 'Items', cellstr(assignmentLabels), ...
-                'ItemsData', cellstr(assignmentNames), 'Value', 'poisson', ...
+            c.rotationAssignment = uidropdown(mapGrid, 'Items', [cellstr(assignmentLabels), {'手法を比較（マップ間の KL 最小）'}], ...
+                'ItemsData', [cellstr(assignmentNames), {app.ROTATION_COMPARE_ASSIGNMENT}], 'Value', 'poisson', ...
                 'Tooltip', ['毎回でない優先度（優先度 2 など）の Shot・Mark を計測マップに振り分ける方法。I 最適・D 最適：' ...
                 'すべてのマップの I 基準・D 基準の和が小さくなるように振る。ポアソンディスク：マップごとに点どうしが離れて Wafer 全体に散らばるように振る。ランダム：乱数で振る。' ...
-                '表の順：Shot の順に 1枚目・2枚目…と振る。どれも各マップの数はそろう。「振り分けの比較」のタブで比べられます。']);
+                '表の順：Shot の順に 1枚目・2枚目…と振る。手法を比較：すべての振り分け方で作り、マップ間の KL が最も小さい' ...
+                '振り分けを使う（比べた結果は「振り分けの比較」のタブ）。どれも各マップの数はそろう。']);
             place(c.rotationAssignment, 8, 2);
             c.rotationShotNumbers = uicheckbox(mapGrid, 'Text', 'shotNo を重ねる', 'Value', false, 'Enable', 'off', ...
                 'ValueChangedFcn', @(~, ~) app.onRotationShotNumbersChanged(), 'Tooltip', ['「ばらつき」と「計測マップ」の' ...
@@ -592,7 +716,7 @@ classdef (Abstract) RotationTab < appui.Core
 
             c.rotationMapTab = uitab(outputs, 'Title', '計測マップ');
             mapsGrid = uigridlayout(c.rotationMapTab, [3, 1], 'RowHeight', {'fit', '1x', 120}, 'Padding', 6, 'RowSpacing', 6);
-            mapControls = uigridlayout(mapsGrid, [1, 5], 'ColumnWidth', {'fit', 260, 120, '1x', 'fit'}, 'Padding', 0);
+            mapControls = uigridlayout(mapsGrid, [1, 6], 'ColumnWidth', {'fit', 260, 120, '1x', 'fit', 'fit'}, 'Padding', 0);
             label(mapControls, '描く・書き出すマップ', 1, 1);
             c.rotationMapList = uilistbox(mapControls, 'Items', {}, 'Multiselect', 'on', 'Value', {}, ...
                 'ValueChangedFcn', @(~, ~) app.drawRotationMaps(), 'Tooltip', ['描く計測マップ（6枚まで並べる）と、' ...
@@ -610,6 +734,11 @@ classdef (Abstract) RotationTab < appui.Core
                 'ButtonPushedFcn', @(~, ~) app.onExportRotationMaps(), 'Tooltip', ['選んだマップを Excel に書き出します' ...
                 '（「2. 面内推定の設定」の「Excel 取込」で読める形）。']);
             place(c.rotationExport, 1, 5);
+            c.rotationUseForEvaluation = uibutton(mapControls, 'Text', '面内推定の評価に使う', 'Enable', 'off', ...
+                'ButtonPushedFcn', @(~, ~) app.onUseRotationMapsForEvaluation(), 'Visible', onOff(isPro(app)), ...
+                'Tooltip', ['選んだ計測マップを、「2. 面内推定の設定」の計測点の選び方「Excel 取込」の学習パターン（マップごとに' ...
+                '1つ）にします。I 最適・D 最適などの選び方と並べて評価できます（Pro 版）。']);
+            place(c.rotationUseForEvaluation, 1, 6);
             % 並べたマップ（左）と、1つだけの凡例（右。見えない図の凡例）。凡例でマップの大きさが変わらないようにする
             c.rotationMapArea = uigridlayout(mapsGrid, [1, 2], 'ColumnWidth', {'1x', 0}, 'Padding', 0, 'ColumnSpacing', 4);
             c.rotationMapAxesGrid = uigridlayout(c.rotationMapArea, [2, 3], 'Padding', 0, 'RowSpacing', 6, 'ColumnSpacing', 6);
@@ -664,6 +793,29 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationAssignmentTable = uitable(uigridlayout(assignmentTab, [1, 1], 'Padding', 4), 'RowName', {}, ...
                 'Data', table());
             c.rotationRunInfo = uilabel(runGrid, 'WordWrap', 'on', 'Text', '');
+
+            % FB 検証のベクトル場：検証側の Wafer の実測値・補正値（FB の補正量）・補正残差を、Wafer マップ・Shot スタック・
+            % グリッド（Shot の形）で並べる（矢印・変位の倍率は3つの図でそろえる）
+            c.rotationFieldTab = uitab(outputs, 'Title', 'FB 検証のベクトル場');
+            fieldGrid = uigridlayout(c.rotationFieldTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 6, ...
+                'RowSpacing', 6);
+            fieldControls = uigridlayout(fieldGrid, [1, 6], 'ColumnWidth', {'fit', 260, 'fit', 200, '1x', 'fit'}, 'Padding', 0);
+            onField = @(~, ~) app.onRotationFieldChanged();
+            label(fieldControls, '検証側の Wafer', 1, 1);
+            c.rotationFieldWafer = uidropdown(fieldControls, 'Items', {'—'}, 'ItemsData', {''}, 'Enable', 'off', ...
+                'ValueChangedFcn', onField);
+            place(c.rotationFieldWafer, 1, 2);
+            label(fieldControls, '表示', 1, 3);
+            c.rotationFieldView = uidropdown(fieldControls, 'Items', {'Wafer マップ', 'Shot スタック', 'グリッド（Shot の形）'}, ...
+                'ItemsData', {'wafer', 'stack', 'grid'}, 'Value', 'wafer', 'Enable', 'off', 'ValueChangedFcn', onField, ...
+                'Tooltip', ['Wafer マップ：Wafer 上の矢印。Shot スタック：全 Shot を Shot 内の座標で重ね、位置ごとの平均を' ...
+                '濃い矢印で描く。グリッド：Shot ごとに点の値を内挿して、Shot の形を変形させたグリッドで描く。']);
+            place(c.rotationFieldView, 1, 4);
+            place(figureOutputButtons(app, fieldControls, "rotationField", "FB検証のベクトル場.png"), 1, 6);
+            fieldAxesGrid = uigridlayout(fieldGrid, [1, 3], 'Padding', 0, 'ColumnSpacing', 8);
+            c.rotationFieldAxes = [uiaxes(fieldAxesGrid), uiaxes(fieldAxesGrid), uiaxes(fieldAxesGrid)];
+            axesPlaceholder(app, c.rotationFieldAxes, '④ の「検証する」を押すと、ここに検証側の実測値・補正値・残差が出ます。');
+            c.rotationFieldInfo = uilabel(fieldGrid, 'WordWrap', 'on', 'Text', '');
 
             c.rotationCompareTab = uitab(outputs, 'Title', '条件の比較');
             compareGrid = uigridlayout(c.rotationCompareTab, [4, 1], 'RowHeight', {'fit', '1x', '1x', 'fit'}, 'Padding', 6, ...
@@ -801,7 +953,7 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationCompareAssignButton.Enable = onOff(~isempty(app.RotationVariability));
             c.rotationShotNumbers.Enable = onOff(rotationHasShotNumbers(app));
             hasMaps = ~isempty(app.RotationMaps);
-            set([c.rotationRunButton, c.rotationExport], 'Enable', onOff(hasMaps));
+            set([c.rotationRunButton, c.rotationExport, c.rotationUseForEvaluation], 'Enable', onOff(hasMaps));
             c.rotationTransferMethod.Enable = onOff(string(c.rotationModel.Value) == "highOrder");
             hasHistory = ~isempty(app.RotationHistory);
             set([c.rotationCompareButton, c.rotationRemoveButton], 'Enable', onOff(hasHistory));
@@ -1213,6 +1365,7 @@ classdef (Abstract) RotationTab < appui.Core
                 legend(ax, 'off');
             end
             if isempty(run)
+                refreshRotationFieldChoices(app);
                 axesPlaceholder(app, c.rotationRunAxes, '④ の「検証する」を押すと、ここに FB 側・検証側の補正残差が出ます。');
                 c.rotationRunTable.Data = table();
                 c.rotationAssignmentTable.Data = table();
@@ -1250,6 +1403,7 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationAssignmentTable.Data = table(a_.order, a_.wafer, a_.lot, a_.dateTime, a_.role, a_.map, a_.measured, ...
                 a_.available, 'VariableNames', ["順", "Wafer", "LotID", "日時", "役割", "計測マップ", "使った点", "値のある点"]);
             c.rotationRunInfo.Text = char(strjoin([run.description + "。"; run.messages], " "));
+            refreshRotationFieldChoices(app);
         end
 
         function addRotationHistory(app, result, kind)
@@ -1359,6 +1513,45 @@ classdef (Abstract) RotationTab < appui.Core
                 ["number", "rate", "residualX", "residualY"]);
             c.rotationCompareInfo.Text = char("番号：" + strjoin(string(numbers) + " = " + [chosen.kind] + "（" + ...
                 [chosen.description] + "）", "、") + "。");
+        end
+
+        function refreshRotationFieldChoices(app)
+            % 「FB 検証のベクトル場」：検証側の Wafer の選択肢を作り直して描き直す（検証の結果が無ければ消す）
+            c = app.Controls;
+            run = app.RotationRun;
+            if isempty(run) || ~isfield(run, "points") || isempty(run.points)
+                setChoices(c.rotationFieldWafer, "—", {''});
+                set([c.rotationFieldWafer, c.rotationFieldView], 'Enable', 'off');
+                for ax = c.rotationFieldAxes
+                    cla(ax, 'reset');
+                    colorbar(ax, 'off');
+                    legend(ax, 'off');
+                end
+                axesPlaceholder(app, c.rotationFieldAxes, '④ の「検証する」を押すと、ここに検証側の実測値・補正値・残差が出ます。');
+                c.rotationFieldInfo.Text = '';
+                return
+            end
+            wafers = unique(string(run.points.wafer), 'stable');
+            previous = string(c.rotationFieldWafer.Value);
+            setChoices(c.rotationFieldWafer, wafers, reshape(cellstr(wafers), 1, []));
+            if any(wafers == previous)
+                c.rotationFieldWafer.Value = char(previous);
+            end
+            set([c.rotationFieldWafer, c.rotationFieldView], 'Enable', 'on');
+            drawRotationFeedbackFields(app);
+        end
+
+        function onRotationFieldChanged(app)
+            runWithAlert(app, @() app.drawRotationFeedbackFields(), "ベクトル場を描けませんでした", ...
+                "検証側の Wafer と表示を選び直してください。");
+        end
+
+        function onUseRotationMapsForEvaluation(app)
+            if runWithAlert(app, @() app.useRotationMapsForEvaluation(), "計測マップを評価に使えませんでした", ...
+                    "計測マップを作り、使うマップを選んでから、もう一度試してください。")
+                uialert(app.Figure, ['計測マップを「2. 面内推定の設定」の「Excel 取込」の学習パターンにしました。' ...
+                    '「2. 面内推定の設定」で評価してください。'], '評価に使う計測マップ', 'Icon', 'success');
+            end
         end
 
         function onRotationSourceChanged(app)
@@ -1826,4 +2019,13 @@ grid = uigridlayout(parent, [1, 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', 0);
 place(grid, row, 1);
 title_ = uilabel(grid, 'Text', text, 'FontWeight', 'bold', 'WordWrap', 'on');
 place(title_, 1, 1);
+end
+
+function value = meanPlus3Sigma(values)
+% |平均| + 3σ（σ は不偏標準偏差）。点が2点未満なら NaN
+values = values(isfinite(values));
+value = NaN;
+if numel(values) >= 2
+    value = abs(mean(values)) + 3 * std(values);
+end
 end

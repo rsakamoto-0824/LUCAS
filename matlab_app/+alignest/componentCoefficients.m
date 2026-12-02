@@ -17,6 +17,7 @@ function result = componentCoefficients(points, options)
 %   残留（回帰で表せなかった分。値の単位の 3σ = 3 × 標本標準偏差。点ごとに数える）：
 %   - Wafer 成分の残留：Wafer レベルの回帰残差（Shot の平均 − 1. の当てはめ値。Shot の点にその Shot の残差を数える）
 %   - Shot 共通成分の残留：Shot レベルの回帰残差（Shot の平均を除いた値 − 2. の当てはめ値）
+%   |平均|+3σ：Wafer ごとの値そのものの |平均| + 3 × 標本標準偏差（回帰はしない。点が2点未満なら NaN）。
 %   1変数の値（axisNames が1つ）は X と同じ向き。点・Shot が足りず決まらない係数は NaN。
 %   result.table：category・waferIndex（表の順の番号）・wafer（画面の名前）・axis・component・coefficient・n（使った点の数）。
 %   result.components（成分の名前）・categories・axes・wafers（Wafer の画面の名前。表の順）・waferCategories（Wafer ごとの
@@ -28,7 +29,7 @@ arguments
     options.categories (1, :) string = strings(1, 0)
 end
 COMPONENTS = ["全体 Shift", "Wafer 倍率", "Wafer 回転", "Wafer 成分の残留 3σ", "Shot 倍率", "Shot 回転", ...
-    "Shot 共通成分の残留 3σ"];
+    "Shot 共通成分の残留 3σ", "|平均|+3σ"];
 if numel(options.valueColumns) ~= numel(options.axisNames)
     error('alignest:varianceDecomposition', '値の列と軸の名前の数が違います。');
 end
@@ -94,8 +95,8 @@ end
 
 function coefficients = waferCoefficients(values, shotKey, coordinates)
 % 1枚の Wafer・1つの軸の値 [全体 Shift, Wafer 倍率, Wafer 回転, Wafer 成分の残留 3σ, Shot 倍率, Shot 回転,
-% Shot 共通成分の残留 3σ]。coordinates：点ごとの [Wafer 倍率の座標, Wafer 回転の座標, Shot 倍率の座標, Shot 回転の座標]
-coefficients = nan(1, 7);
+% Shot 共通成分の残留 3σ, |平均|+3σ]。coordinates：点ごとの [Wafer 倍率の座標, Wafer 回転の座標, Shot 倍率の座標, Shot 回転の座標]
+coefficients = nan(1, 8);
 [~, ~, shot] = unique(shotKey);
 weights = accumarray(shot, 1);
 shotMean = accumarray(shot, values) ./ weights;
@@ -113,6 +114,8 @@ localDesign = local - localMean(shot, :);
 coefficients(5:6) = weightedFit(localDesign, within, ones(numel(values), 1));
 % Shot レベルの回帰残差（Shot の平均を除いた値 − 当てはめ値）の 3σ
 coefficients(7) = sigma3(within - localDesign * coefficients(5:6).');
+% Wafer の値そのものの |平均| + 3σ（重ね合わせの規格でよく使う指標）
+coefficients(8) = abs(mean(values)) + sigma3(values);
 end
 
 function value = sigma3(residuals)

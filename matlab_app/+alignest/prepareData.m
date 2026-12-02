@@ -69,11 +69,12 @@ if scalar && any(string(struct2cell(mapping)) == options.valueColumn)
         '「列の対応」でその項目を「（なし）」にしてください。'], options.valueColumn);
 end
 required = alignest.standardColumns(options.coordinateMode, options.valueColumn);
-required = string({required([required.required]).name});
-missingColumns = required(arrayfun(@(name) ~isfield(mapping, name) || mapping.(name) == "", required));
-if ~isempty(missingColumns)
+requiredNames = string({required([required.required]).name});   % 画面の項目名（FieldPosX など）
+required = string({required([required.required]).key});            % 列の対応の名前（Xmm など）
+isMissing = arrayfun(@(name) ~isfield(mapping, name) || mapping.(name) == "", required);
+if any(isMissing)
     error('alignest:missingColumn', ['必須の項目が対応づけられていません: %s。', ...
-        '「列の対応」の表で、ファイルのどの列にあたるかを選んでください。'], strjoin(missingColumns, "、"));
+        '「列の対応」の表で、ファイルのどの列にあたるかを選んでください。'], strjoin(requiredNames(isMissing), "、"));
 end
 column = @(name) columnValues(raw, mapping, name);
 Xmm = toNumeric(column("Xmm")) * scale.Xmm;
@@ -111,7 +112,8 @@ messages = strings(numel(coordinateNames), 1);
 for k = 1:numel(coordinateNames)
     name = coordinateNames(k);
     if isMapped(mapping, name)
-        messages(k) = sprintf("%s：入力 %s → mm（倍率 %g）。", name, inputUnits.(name), scale.(name));
+        messages(k) = sprintf("%s：入力 %s → mm（倍率 %g）。", alignest.columnDisplayName(name), inputUnits.(name), ...
+            scale.(name));
     end
 end
 messages = messages(messages ~= "");

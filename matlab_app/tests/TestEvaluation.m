@@ -278,7 +278,7 @@ classdef TestEvaluation < matlab.unittest.TestCase
             testCase.verifyEqual([loaded.sampling.nShotsStart, loaded.sampling.nShotsEnd, loaded.sampling.nShotsStep], ...
                 [10, 50, 10]);
             testCase.verifyEqual(loaded.data.directionRule, "serpentine", "以前の設定に無ければ一筆書き（初期設定）");
-            testCase.verifyFalse(loaded.evaluation.recordTiming);
+            testCase.verifyTrue(loaded.evaluation.recordTiming, "以前の設定に無ければ初期値（処理時間を記録する）");
         end
 
         function shotCountSweepBuildsTheList(testCase)

@@ -761,7 +761,8 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             place(c.markOptMinMarks, 2, 2);
             label(design, '最大数', 2, 3);
             c.markOptMaxMarks = uieditfield(design, 'numeric', 'Limits', [0, Inf], 'RoundFractionalValues', 'on', ...
-                'ValueChangedFcn', onSetting, 'Tooltip', '計測する Mark の数の最大数（0 = すべての候補の Mark）。');
+                'ValueChangedFcn', onSetting, 'Tooltip', ['計測する Mark の数の最大数（0 = すべての候補の Mark）。' ...
+                'データを読み取ると、候補の Mark の数（データの最大数）を入れます。']);
             place(c.markOptMaxMarks, 2, 4);
             label(design, '探す回数', 2, 5);
             c.markOptStarts = uieditfield(design, 'numeric', 'Limits', [1, 50], 'RoundFractionalValues', 'on', ...
@@ -769,7 +770,8 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                 '1つずつ足した配置・乱数で選んだ配置から交換法で解き、最もよい配置を使う）。多いほどよい配置が見つかり' ...
                 'やすくなりますが、時間がかかります。']);
             place(c.markOptStarts, 2, 6);
-            countNote = label(design, '最低数・最大数の 0 は自動（最低数は使う項の数、最大数はすべての候補）', 4, [1, 6]);
+            countNote = label(design, ['最低数の初期値は 4（使う項の数より少なければ使う項の数）、最大数の初期値は読み取った' ...
+                'データの Mark の数。0 は自動'], 4, [1, 6]);
             countNote.FontColor = app.Palette.muted;
             countNote.UserData = "muted";
             label(design, '評価に使う値', 3, 1);
@@ -955,8 +957,9 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                 '含めた、すべての候補の Mark の制御残差。計測しなかった Mark だけ：補正の式で予測した Mark の制御残差。']);
             place(c.markOptChartPoints, 1, 4);
             label(chartControls, '横軸', 2, 1);
-            c.markOptChartAxis = uidropdown(chartControls, 'Items', {'I 効率', 'I 基準', 'Mark の数', 'D 効率', 'D 基準'}, ...
-                'ItemsData', {'efficiency', 'criterionI', 'count', 'efficiencyD', 'criterionD'}, 'ValueChangedFcn', onChart);
+            c.markOptChartAxis = uidropdown(chartControls, 'Items', {'Mark の数', 'D 効率', 'I 効率', 'D 基準', 'I 基準'}, ...
+                'ItemsData', {'count', 'efficiencyD', 'efficiency', 'criterionD', 'criterionI'}, 'Value', 'count', ...
+                'ValueChangedFcn', onChart);
             place(c.markOptChartAxis, 2, 2);
             chartButtons = uigridlayout(chartControls, [1, 2], 'ColumnWidth', {'fit', 'fit'}, 'Padding', 0);
             place(chartButtons, 2, [3, 4]);
@@ -1143,6 +1146,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             try
                 app.MarkLayoutInput = buildMarkLayoutInput(app);
                 input = app.MarkLayoutInput;
+                syncMaxMarksToCandidates(app, height(input.candidates));
                 text = input.text + sprintf("：候補の Mark %d 点", height(input.candidates));
                 if isempty(input.shots.label)
                     text = text + "（実測値なし）";
@@ -1236,6 +1240,17 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                     end
             end
             input = struct("candidates", candidates, "shots", shots, "source", source, "text", text);
+        end
+
+        function syncMaxMarksToCandidates(app, nCandidates)
+            % 最大数の初期値は、読み取ったデータの候補の Mark の数。自動（0）か、前に入れた候補の数のままなら、今の候補の数に
+            % 合わせる（自分で入れた数は変えない）
+            field = app.Controls.markOptMaxMarks;
+            if field.Value == 0 || isequal(field.UserData, field.Value)
+                field.Value = nCandidates;
+                field.UserData = nCandidates;
+                app.Settings.markLayout.maxMarks = nCandidates;
+            end
         end
 
         function showMarkLayoutCandidates(app)
@@ -1629,8 +1644,10 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             table_ = app.Controls.markOptCandidateTable;
             rows = rows(rows <= size(table_.Data, 1));
             if isempty(rows)
-                uialert(app.Figure, '消す行を表で選んでください（セルをクリック。Shift・Ctrl で複数）。', '行を消す', ...
-                    'Icon', 'info');
+                if app.Figure.Visible == "on"   % 画面を出していないとき（自動テスト）は知らせの窓を出せない
+                    uialert(app.Figure, '消す行を表で選んでください（セルをクリック。Shift・Ctrl で複数）。', '行を消す', ...
+                        'Icon', 'info');
+                end
                 return
             end
             table_.Data(rows, :) = [];

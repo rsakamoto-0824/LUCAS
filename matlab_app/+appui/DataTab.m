@@ -205,12 +205,14 @@ classdef (Abstract) DataTab < appui.Core
             app.Controls.interactionColumns.Items = cellstr(attributeNames);
             app.Controls.interactionColumns.Value = cellstr(intersect(attributeNames, ...
                 alignest.factorColumnsUsed(app.Settings), 'stable'));
-            app.Controls.interactionRun.Enable = 'on';
-            try
-                analyzeFactorInteractions(app);
-            catch err
-                app.Interactions = [];
-                app.Controls.interactionAdvice.Value = {['⚠ 調べられませんでした：' err.message]};
+            app.Controls.interactionRun.Enable = onOff(isPro(app));
+            if isPro(app)   % 質的変数の交互作用は Pro 版だけ（通常版はタブを出さない）
+                try
+                    analyzeFactorInteractions(app);
+                catch err
+                    app.Interactions = [];
+                    app.Controls.interactionAdvice.Value = {['⚠ 調べられませんでした：' err.message]};
+                end
             end
             refreshFactorColumns(app);
             refreshContinuousColumns(app);
@@ -377,7 +379,7 @@ classdef (Abstract) DataTab < appui.Core
             status = app.Controls.unitStatus;
             if any(change)
                 invalidatePreparedData(app);
-                parts = checks.name(change) + "：" + displayUnit(checks.unit(change)) + " → " + ...
+                parts = alignest.columnDisplayName(checks.name(change)) + "：" + displayUnit(checks.unit(change)) + " → " + ...
                     displayUnit(checks.suggested(change));
                 status.Text = "値の大きさから単位を選びました（" + strjoin(parts, "、") + "）。「この対応で読み込む」を押してください。";
                 status.FontColor = app.Palette.text;
@@ -395,6 +397,9 @@ classdef (Abstract) DataTab < appui.Core
             %   （Scan 方向・Mark 番号・Shot 行の奇偶・選んだその他の列）の主効果と2つずつの交互作用を調べ、表・図と、
             %   説明変数・カーネルの選び方の目安を出す（alignest.factorInteractions）。引数を省くと画面の選択。
             %   unitIndex：Wafer の番号、trendOrder：Wafer ごとに除く面内の傾向（XY 多項式の次数）、columns：その他の列。
+            if ~isPro(app)
+                error('alignest:proOnly', '質的変数の交互作用は Pro 版の機能です。');
+            end
             if isempty(app.Data)
                 error('alignest:noData', '先に「この対応で読み込む」でデータを読み込んでください。');
             end
@@ -840,21 +845,15 @@ classdef (Abstract) DataTab < appui.Core
             c.varianceViews = uitabgroup(varianceGrid);
             c.varianceChartTab = uitab(c.varianceViews, 'Title', '図');
             varianceTableTab = uitab(c.varianceViews, 'Title', '表');
-            c.varianceChartGrid = uigridlayout(c.varianceChartTab, [2, 1], 'RowHeight', {'1x', 0}, 'Padding', 0, 'RowSpacing', 0);
-            [c.varianceAxesGrid, c.varianceAxes, c.varianceLegendAxes] = varianceAxesLayout(app, c.varianceChartGrid);
-            % 成分：上の段に Wafer の成分（全体 Shift・Wafer 倍率・回転・残留）、下の段に Shot 共通の成分（倍率・回転・残留）
-            coefficientGrid = uigridlayout(c.varianceChartGrid, [2, 4], 'Padding', 4, 'ColumnSpacing', 8, 'RowSpacing', 6);
-            c.coefficientAxes = gobjects(1, 7);
-            positions = [1, 1; 1, 2; 1, 3; 1, 4; 2, 1; 2, 2; 2, 3];
-            for k = 1:7
-                c.coefficientAxes(k) = uiaxes(coefficientGrid);
-                c.coefficientAxes(k).Layout.Row = positions(k, 1);
-                c.coefficientAxes(k).Layout.Column = positions(k, 2);
-            end
-            set(c.coefficientAxes, 'Visible', 'off');
+            [c.varianceChartGrid, c.varianceAxesGrid, c.varianceAxes, c.varianceLegendAxes, c.coefficientAxes] = ...
+                varianceChartLayout(app, c.varianceChartTab);
             c.varianceTable = uitable(uigridlayout(varianceTableTab, [1, 1], 'Padding', 4), 'RowName', {}, 'Data', table());
             c.varianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', ...
                 'データを読み込むと、計測値のばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて描きます。');
+            if ~isPro(app)
+                % 質的変数の交互作用は Pro 版だけ：通常版はタブを外して出さない（部品は残すので、ほかの処理はそのまま動く）
+                c.interactionTab.Parent = [];
+            end
             app.Controls = mergeStruct(app.Controls, c);
             % ① の欄は畳める（setPanelCollapsed("data")）
             app.CollapsiblePanels.data = struct("kind", "top", "outer", grid, "index", 2, "host", [], ...
@@ -977,7 +976,7 @@ classdef (Abstract) DataTab < appui.Core
                 data{k, 1} = columns(k).name;
                 data{k, 2} = columns(k).meaning;
                 data{k, 3} = char(ternary(columns(k).required, "必須", "任意"));
-                value = mapping.(columns(k).name);
+                value = mapping.(columns(k).key);
                 if value == ""
                     value = app.NONE_LABEL;
                 end
@@ -992,7 +991,7 @@ classdef (Abstract) DataTab < appui.Core
             checks = alignest.checkCoordinateUnits(app.RawTable, currentMapping(app), app.Settings.data.coordinateUnits);
             data = cell(height(checks), 6);
             for k = 1:height(checks)
-                data{k, 1} = char(checks.name(k));
+                data{k, 1} = char(alignest.columnDisplayName(checks.name(k)));   % 画面には標準の列名（FieldPosX など）
                 data{k, 2} = char(displayUnit(checks.unit(k)));
                 data{k, 3} = sprintf('× %g', checks.scale(k));
                 data{k, 4} = numberText(checks.maxInput(k));
@@ -1019,8 +1018,9 @@ classdef (Abstract) DataTab < appui.Core
         function units = currentCoordinateUnits(app)
             units = app.Settings.data.coordinateUnits;
             values = app.Controls.unitTable.Data;
-            for k = 1:size(values, 1)
-                units.(values{k, 1}) = string(values{k, 2});
+            keys = string(fieldnames(alignest.coordinateUnits()));   % 表の行の順（alignest.checkCoordinateUnits と同じ）
+            for k = 1:min(size(values, 1), numel(keys))
+                units.(keys(k)) = string(values{k, 2});
             end
             units = alignest.coordinateUnits(units);
         end
@@ -1134,13 +1134,15 @@ classdef (Abstract) DataTab < appui.Core
 
         function mapping = currentMapping(app)
             data = app.Controls.mapping.Data;
+            columns = alignest.standardColumns();
+            keys = string({columns.key});
             mapping = struct();
             for k = 1:size(data, 1)
                 value = string(data{k, 4});
                 if value == app.NONE_LABEL
                     value = "";
                 end
-                mapping.(data{k, 1}) = value;
+                mapping.(keys(k)) = value;   % 表の行は alignest.standardColumns の順（行の名前は画面の列名）
             end
         end
 

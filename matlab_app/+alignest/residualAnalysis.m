@@ -1,14 +1,22 @@
-function analysis = residualAnalysis(estimates)
+function analysis = residualAnalysis(estimates, options)
 %RESIDUALANALYSIS 推定値の表（alignest.collectEstimates）の残差を、正規性検定と質的変数の ANOVA で調べる。
 %   analysis = alignest.residualAnalysis(estimates)
+%   analysis = alignest.residualAnalysis(estimates, normalityTests="shapiroWilk")   % 通常版：Shapiro–Wilk だけ
 %   手法 × 学習パターンの列 × 軸（X・Y）ごとに、表にある Wafer の評価点をまとめて扱う。
 %   analysis.normality：点数・平均・標準偏差・歪度・尖度（過剰）・Shapiro–Wilk・Anderson–Darling・Jarque–Bera と判定
 %     （判定は Shapiro–Wilk の p 値。5000 点を超えて計算できないときは Anderson–Darling の p 値）。
-%     swNote・adNote は Shapiro–Wilk・Anderson–Darling を計算しなかった理由（alignest.stats.normalityTests）
+%     swNote・adNote は Shapiro–Wilk・Anderson–Darling を計算しなかった理由（alignest.stats.normalityTests）。
+%     normalityTests = "shapiroWilk"（通常版）なら、Anderson–Darling・Jarque–Bera は NaN にし、判定は Shapiro–Wilk だけ
+%     （3〜5000 点の範囲外では判定しない）
 %   analysis.anova    ：質的変数ごとの一元配置の F 検定と、ほかの質的変数で調整した F 検定（alignest.stats.anovaMainEffects）
 %     質的変数は Scan 方向・Mark 番号・Shot 行の奇偶・工程（Operation）・装置（EqpId）・ロット（LotID）と、
 %     質的変数に選んだファイルのその他の列（表の「質的変数:<列名>」）。値の無い変数は出さない。
+arguments
+    estimates table
+    options.normalityTests (1, 1) string {mustBeMember(options.normalityTests, ["all", "shapiroWilk"])} = "all"
+end
 SIGNIFICANCE = 0.05;
+onlyShapiro = options.normalityTests == "shapiroWilk";
 methodIds = string(estimates.methodId);
 groups = string(estimates.group);
 [combinations, first] = unique([methodIds, groups], 'rows', 'stable');
@@ -24,7 +32,11 @@ for c = 1:size(combinations, 1)
             continue   % 1変数の Y 成分など、推定していない成分
         end
         result = alignest.stats.normalityTests(residual);
-        [judgement, basis] = normalityJudgement(result, SIGNIFICANCE);
+        if onlyShapiro
+            [result.adA2, result.adP, result.jb, result.jbP] = deal(NaN);
+            result.adNote = "";
+        end
+        [judgement, basis] = normalityJudgement(result, SIGNIFICANCE, onlyShapiro);
         normalityRows{end + 1, 1} = table(methodLabel, combinations(c, 1), combinations(c, 2), axisName, ...
             result.n, result.mean, result.std, result.skewness, result.excessKurtosis, result.swW, result.swP, ...
             result.adA2, result.adP, result.jb, result.jbP, basis, judgement, string(result.swNote), ...
@@ -49,13 +61,17 @@ analysis.anova = vertcatOrEmpty(anovaRows);
 analysis.significance = SIGNIFICANCE;
 end
 
-function [judgement, basis] = normalityJudgement(result, significance)
+function [judgement, basis] = normalityJudgement(result, significance, onlyShapiro)
 if isfinite(result.swP)
     p = result.swP;
     basis = "Shapiro–Wilk";
 elseif isfinite(result.adP)
     p = result.adP;
     basis = "Anderson–Darling";
+elseif onlyShapiro
+    judgement = "判定できない（Shapiro–Wilk は 3〜5000 点）";
+    basis = "—";
+    return
 else
     judgement = "点数が少なく判定できない";
     basis = "—";

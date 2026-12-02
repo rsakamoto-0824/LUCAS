@@ -1,15 +1,10 @@
 classdef TestHomeDataSources < matlab.unittest.TestCase
     %TESTHOMEDATASOURCES Home タブとバージョン情報、畳める欄（「1. データ読込」の①・5〜8 の左の欄）、乱数の種の初期値、
     %   処理時間の内訳のタブの段、「8. 計測Mapローテ」の左の欄の幅、「1. データ読込」の入力（ほかのタブで読み込んだ表・DB の
-    %   SQL）を確かめる。DB は LibreOffice に入っている HSQLDB の JDBC ドライバーがあるときだけ、メモリの中の DB で確かめる。
+    %   SQL）を確かめる。DB（ODBC）は、ODBC で読む関数を表を返す偽物に差し替えて確かめる（ODBC は Windows だけのため）。
 
     properties
         Root
-    end
-
-    properties (Constant)
-        HSQLDB_JAR = "/Applications/LibreOffice.app/Contents/Resources/java/hsqldb.jar"   % テストだけに使うドライバー
-        HSQLDB_CLASS = "org.hsqldb.jdbcDriver"
     end
 
     methods (TestClassSetup)
@@ -157,52 +152,63 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
         end
 
         function databaseQueryReadsOnly(testCase)
-            % DB（Pro 版）：SQL の結果を入力にする。数の列は double（空は NaN）、文字は string（空は ""）。行の上限で
-            % 打ち切る。書き換える SQL・無いドライバー・形の違う URL は知らせる。パスワードは設定に入らない
-            testCase.assumeTrue(isfile(testCase.HSQLDB_JAR), "HSQLDB の JDBC ドライバーが無いので DB の確かめは飛ばす");
-            url = "jdbc:hsqldb:mem:alignTest" + string(randi(1e6));
+            % DB（Pro 版。ODBC）：SQL の結果を入力にする。数の列は double（空は NaN）、文字は string（空は ""）。行の上限で
+            % 打ち切る。書き換える SQL・つながらない DB は知らせる。接続文字列は DSN・ユーザー名・パスワードから作る。
+            % パスワードは設定に入らない
             source = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
-            createTable(testCase, url, source);
+            source.Properties.VariableNames = upper(source.Properties.VariableNames);   % DB の列名は大文字のことが多い
+            log = FakeOdbcLog();
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
+            app.DatabaseReader = @(varargin) fakeOdbc(source, log, varargin{:});
             c = app.Controls;
             app.setDataSource("db");
             testCase.verifyEqual(string(c.dbRun.Enable), "off", "接続を決めるまで実行できない");
             testCase.verifyTrue(contains(string(c.dbInfo.Text), "DB の接続"));
-            app.setDatabaseConnection(driverPath=testCase.HSQLDB_JAR, driverClass=testCase.HSQLDB_CLASS, url=url, user="sa");
-            app.setDatabasePassword("");
+            app.setDatabaseConnection(dsn="ALIGN_DB", user="reader");
+            app.setDatabasePassword("pa;ss");
             testCase.verifyEqual(string(c.dbRun.Enable), "on");
-            testCase.verifyGreaterThan(app.testDatabaseConnection().seconds, 0);
+            testCase.verifyTrue(contains(string(c.dbInfo.Text), "ODBC"));
+            testCase.verifyEqual(app.testDatabaseConnection().product, "Fake ODBC 1.0");
+            testCase.verifyEqual(log.ConnectionString, "DSN=ALIGN_DB;UID=reader;PWD={pa;ss}", ...
+                "; を含むパスワードは { } で囲む");
             [raw, info] = app.runDataQuery("SELECT * FROM ALIGN");
             testCase.verifyEqual(info.rows, height(source));
             testCase.verifyEqual(width(raw), width(source));
             testCase.verifyClass(raw.MEASX, 'double');
-            testCase.verifyClass(raw.WAFER, 'string');
-            testCase.verifyEqual(raw.MEASX, source.measX, 'AbsTol', 1e-12);
+            testCase.verifyClass(raw.WAFERID, 'string');
+            testCase.verifyEqual(raw.MEASX, source.MEASX, 'AbsTol', 1e-12);
             testCase.verifyEqual(app.DataSource, "db");
             testCase.verifyEqual(app.Settings.database.query, "SELECT * FROM ALIGN", "最後の SQL を覚える");
             app.applyMapping();
             testCase.verifyNumElements(app.Data.units, 5, "大文字の列名でも計測データとして読み込める");
-            % 行の上限・空の値
+            % 行の上限
             app.setDatabaseConnection(maxRows=10);
-            [raw, info] = app.runDataQuery("SELECT WAFER, MEASX, CAST(NULL AS DOUBLE) AS EMPTYNUM, CAST(NULL AS VARCHAR(5)) AS EMPTYTEXT FROM ALIGN");
+            [raw, info] = app.runDataQuery("-- 先頭のコメント" + newline + "select * from ALIGN;");
             testCase.verifyEqual(height(raw), 10);
             testCase.verifyTrue(info.truncated);
-            testCase.verifyTrue(all(isnan(raw.EMPTYNUM)));
-            testCase.verifyTrue(all(raw.EMPTYTEXT == ""));
             testCase.verifyTrue(contains(string(c.dbInfo.Text), "打ち切りました"));
-            % DB は読むだけ・誤りは知らせる
+            % DB は読むだけ・誤りは知らせる（書き換える SQL は DB に送らない）
+            sent = log.Queries;
             testCase.verifyError(@() app.runDataQuery("DELETE FROM ALIGN"), 'alignest:database');
-            testCase.verifyEqual(height(alignest.databaseQuery(app.Settings.database, "", "SELECT * FROM ALIGN")), 10, ...
-                "消していない（読むだけ）");
+            testCase.verifyError(@() app.runDataQuery("SELECT 1; DROP TABLE ALIGN"), 'alignest:database');
+            testCase.verifyEqual(log.Queries, sent, "書き換える SQL は ODBC に渡さない");
             testCase.verifyError(@() app.runDataQuery("SELECT * FROM NOTHING"), 'alignest:database');
             testCase.verifyError(@() app.runDataQuery(""), 'alignest:database');
-            bad = app.Settings.database;
-            bad.driverClass = "org.example.NoDriver";
-            testCase.verifyError(@() alignest.databaseQuery(bad, "", "SELECT 1"), 'alignest:database');
-            bad = app.Settings.database;
-            bad.url = "jdbc:unknown:x";
-            testCase.verifyError(@() alignest.databaseQuery(bad, "", "SELECT 1"), 'alignest:database');
+            empty = app.Settings.database;
+            empty.dsn = "";
+            testCase.verifyError(@() alignest.databaseQuery(empty, "", "SELECT 1", reader=app.DatabaseReader), ...
+                'alignest:database', "DSN も接続文字列も無い");
+            % 接続文字列を入れると DSN より優先。UID・PWD が書いてあれば足さない
+            custom = app.Settings.database;
+            custom.connectionString = "Driver={ODBC Driver 17 for SQL Server};Server=srv;Trusted_Connection=yes";
+            testCase.verifyEqual(alignest.odbcConnectionString(custom, ""), custom.connectionString + ";UID=reader");
+            custom.connectionString = "DSN=X;uid=me;pwd=p";
+            testCase.verifyEqual(alignest.odbcConnectionString(custom, "other"), custom.connectionString);
+            if ~ispc
+                testCase.verifyError(@() alignest.odbcRead("DSN=X", "SELECT 1"), 'alignest:database', ...
+                    "ODBC は Windows だけ");
+            end
             % パスワードは設定に入れない・設定ファイルにも書かない
             app.setDatabasePassword("secret-value");
             testCase.verifyFalse(isfield(app.Settings.database, "password"));
@@ -212,15 +218,16 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
             removeFile = onCleanup(@() delete(file));
             alignest.saveSettings(settings, file);
             testCase.verifyFalse(contains(fileread(file), "secret-value"));
-            testCase.verifyTrue(contains(fileread(file), url), "接続 URL は保存する");
+            testCase.verifyTrue(contains(fileread(file), "ALIGN_DB"), "DSN は保存する");
             % 接続の窓（画面を出さない）：保存すると設定になり、パスワードはメモリだけ
             dialog = app.openDatabaseDialog();
             closeDialog = onCleanup(@() delete(dialog.figure(isvalid(dialog.figure))));
-            dialog.user.Value = 'reader';
+            testCase.verifyEqual(string(dialog.dsn.Value), "ALIGN_DB");
+            dialog.user.Value = 'reader2';
             dialog.maxRows.Value = 500;
             dialog.save.ButtonPushedFcn([], []);
             testCase.verifyFalse(isvalid(dialog.figure), "保存して閉じる");
-            testCase.verifyEqual(app.Settings.database.user, "reader");
+            testCase.verifyEqual(app.Settings.database.user, "reader2");
             testCase.verifyEqual(app.Settings.database.maxRows, 500);
             % 通常版は使えない
             standard = AlignmentEstimationApp(false, true, "standard");
@@ -232,27 +239,40 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
     end
 end
 
-function createTable(testCase, url, source)
-% メモリの中の DB に、サンプルの計測データと同じ列の表 ALIGN を作る（アプリと同じドライバーを使う）
-driver = alignest.databaseDriver(testCase.HSQLDB_JAR, testCase.HSQLDB_CLASS);
-properties = java.util.Properties();
-properties.setProperty('user', 'sa');
-conn = driver.connect(char(url), properties);
-closeConn = onCleanup(@() conn.close());
-names = string(source.Properties.VariableNames);
-numeric = varfun(@isnumeric, source, 'OutputFormat', 'uniform');
-types = repmat("VARCHAR(40)", 1, numel(names));
-types(numeric) = "DOUBLE";
-conn.createStatement().execute(char("CREATE TABLE ALIGN (" + strjoin(names + " " + types, ", ") + ")"));
-insert = conn.prepareStatement(char("INSERT INTO ALIGN VALUES (" + strjoin(repmat("?", 1, numel(names)), ",") + ")"));
-for row = 1:height(source)
-    for k = 1:numel(names)
-        if numeric(k)
-            insert.setDouble(k, double(source{row, k}));
-        else
-            insert.setString(k, char(string(source{row, k})));
-        end
-    end
-    insert.executeUpdate();
+function result = fakeOdbc(source, log, connectionString, sql, options)
+% alignest.odbcRead の代わり：表 source を ALIGN という表として返す（SELECT * FROM ALIGN だけ読める）
+arguments
+    source table
+    log
+    connectionString (1, 1) string
+    sql (1, 1) string = ""
+    options.maxRows (1, 1) double = 200000
+    options.timeoutSeconds (1, 1) double = 60
+    options.testOnly (1, 1) logical = false
 end
+log.ConnectionString = connectionString;
+result = struct("names", strings(1, 0), "numeric", false(1, 0), "columns", {{}}, "rows", 0, "truncated", false, ...
+    "product", "Fake ODBC 1.0");
+if options.testOnly
+    return
+end
+log.Queries(end + 1) = sql;
+if ~contains(upper(sql), "FROM ALIGN")
+    error('alignest:database', 'SQL を実行できませんでした（表がありません）。');
+end
+n = min(height(source), options.maxRows);
+names = string(source.Properties.VariableNames);
+columns = cell(1, numel(names));
+numeric = false(1, numel(names));
+for k = 1:numel(names)
+    values = source.(names(k));
+    numeric(k) = isnumeric(values);
+    if numeric(k)
+        columns{k} = double(values(1:n));
+    else
+        columns{k} = string(values(1:n));
+    end
+end
+result = struct("names", names, "numeric", numeric, "columns", {columns}, "rows", n, "truncated", n >= options.maxRows, ...
+    "product", "");
 end

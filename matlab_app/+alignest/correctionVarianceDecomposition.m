@@ -1,19 +1,24 @@
-function result = correctionVarianceDecomposition(comparison, methodPlan, scope)
+function result = correctionVarianceDecomposition(comparison, methodPlan, scope, kind)
 %CORRECTIONVARIANCEDECOMPOSITION 補正前の値と、実測値・推定値で補正した残差のばらつき分解（「3. 結果一覧」の
 %   「補正残差のばらつき分解」）。補正で Lot 間・Wafer 間・Shot 間・その他のばらつきがどう変わるかを比べる。
 %   result = alignest.correctionVarianceDecomposition(comparison, methodPlan, scope)
+%   result = alignest.correctionVarianceDecomposition(comparison, methodPlan, scope, "components")   % 成分の回帰係数
 %   comparison：「実測値と推定値の補正」の結果（alignest.estimatedCorrectionComparison。points・stageNames・stageUsed を使う）。
 %   methodPlan：手法と学習パターン（"手法の名前｜学習パターン"。省略・"" なら1つ目）、scope："すべての点"（既定）・
 %   "推定対象の点"（学習に使わなかった Mark）。
 %   棒（category）：補正前の値、補正の段階（足す成分のある段階。Wafer 成分・＋Shot 共通・全成分）ごとの実測値で補正した
 %   残差と推定値で補正した残差。どの棒も同じ点（軸ごとに、全成分の残差が実測値・推定値の両方である点）で分ける
 %   （alignest.varianceDecomposition。Lot 間は Lot が2つ以上あるとき）。
-%   result：alignest.varianceDecomposition の結果に、methodPlans（選べる手法｜学習パターン）・methodPlan・scope・nWafers
+%   kind："nested"（既定。Lot 間・Wafer 間・Shot 間・その他）・"components"（「1. データ読込」のばらつき分解と同じ成分：
+%   Wafer ごとの全体 Shift・Wafer 倍率・回転・残留・Shot 倍率・回転・残留・|平均|+3σ。alignest.componentCoefficients。
+%   横軸の Wafer は棒（補正前・実測値で補正・推定値で補正）の順に並べ、棒の切れ目に縦の点線）。
+%   result：alignest.varianceDecomposition（成分は alignest.componentCoefficients）の結果に、methodPlans（選べる手法｜学習パターン）・methodPlan・scope・nWafers
 %   （Wafer の数）・categoryNames（棒の長い名前）・unitLabel を足したもの
 arguments
     comparison struct
     methodPlan (1, 1) string = ""
     scope (1, 1) string {mustBeMember(scope, ["すべての点", "推定対象の点"])} = "すべての点"
+    kind (1, 1) string {mustBeMember(kind, ["nested", "components"])} = "nested"
 end
 BEFORE_NAME = "補正前";
 if ~isfield(comparison, "points") || isempty(comparison.points)
@@ -62,11 +67,24 @@ for b = 1:numel(shortNames)
         column(~compared) = NaN;
         values(:, a) = column;
     end
-    parts{b} = table(repmat(shortNames(b), height(points), 1), points.lot, points.wafer, points.shot, ...
-        values(:, 1), values(:, 2), 'VariableNames', ["category", "lot", "wafer", "shot", "valueX", "valueY"]);
+    parts{b} = table(repmat(shortNames(b), height(points), 1), points.lot, points.wafer, points.wafer, points.shot, ...
+        values(:, 1), values(:, 2), 'VariableNames', ["category", "lot", "wafer", "waferLabel", "shot", "valueX", "valueY"]);
+    if kind == "components"
+        parts{b}.wafer = shortNames(b) + "|" + points.wafer;   % 棒ごとに別の Wafer として係数を求める
+        parts{b} = [parts{b}, points(:, ["shotX", "shotY", "localX", "localY"])];
+    end
 end
 long = vertcat(parts{:});
-result = alignest.varianceDecomposition(long, categories=shortNames);
+if kind == "components"
+    % 成分：棒（補正前・補正した残差）ごとに Wafer を並べ、Wafer ごとの回帰係数を求める（Wafer は棒ごとに別に数える）
+    if ~all(ismember(["shotX", "shotY", "localX", "localY"], string(points.Properties.VariableNames)))
+        error('alignest:varianceDecomposition', '点の座標が無いため、成分に分けられません。「計算する」で比べ直してください。');
+    end
+    long.shot = string(long.shot);
+    result = alignest.componentCoefficients(long, categories=shortNames);
+else
+    result = alignest.varianceDecomposition(long, categories=shortNames);
+end
 result.methodPlans = reshape(methodPlans, 1, []);
 result.methodPlan = methodPlan;
 result.scope = scope;

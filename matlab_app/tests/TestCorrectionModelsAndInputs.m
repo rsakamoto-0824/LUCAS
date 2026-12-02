@@ -203,15 +203,13 @@ classdef TestCorrectionModelsAndInputs < matlab.unittest.TestCase
             testCase.verifyEqual(string(table_.Visible), "off");
             app.setTheme("light");
             testCase.verifyEqual(string(table_.Visible), "on", "ライトモードではすべて出す");
+            % タブの文字の色：Home 画面とナビゲーションを更新した版（PR #1）から、すべてのタブを同じ黒い文字にした
+            % （以前の「2〜5 と 6・7 を色分け」はやめた。TestHomeDataSources の homeNavigationUsesBlackTextAndIcons と同じ決まり）
             tabs = app.Tabs;
             estimation = tabs.settings.ForegroundColor;
-            correction = tabs.highOrder.ForegroundColor;
-            for name = ["results", "map", "target"]
-                testCase.verifyEqual(tabs.(name).ForegroundColor, estimation, 'AbsTol', 1e-9, "2〜5 は同じ色：" + name);
+            for name = ["results", "map", "target", "highOrder", "markLayout"]
+                testCase.verifyEqual(tabs.(name).ForegroundColor, estimation, 'AbsTol', 1e-9, "すべてのタブが同じ色：" + name);
             end
-            testCase.verifyEqual(tabs.markLayout.ForegroundColor, correction, 'AbsTol', 1e-9, "6・7 は同じ色");
-            testCase.verifyGreaterThan(norm(estimation - correction), 0.1, "2〜5 と 6・7 は違う色");
-            testCase.verifyGreaterThan(norm(tabs.data.ForegroundColor - estimation), 0.1, "ほかのタブは色を付けない");
             testCase.verifyEqual(tabs.data.ForegroundColor, tabs.rotation.ForegroundColor, 'AbsTol', 1e-9);
         end
     end
