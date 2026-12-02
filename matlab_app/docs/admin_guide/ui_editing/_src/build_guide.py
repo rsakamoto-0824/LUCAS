@@ -216,7 +216,7 @@ parts.append(section('release', '''<h3>MATLABで直接使う利用者へ配る�
 <h3>Windowsのexeを使う利用者へ配る場合</h3>'''+steps([
     '<strong>確認したソース一式をWindowsのビルド用PCへ移します。</strong><p>MATLAB Compilerを利用できるPCで実行します。MacでWindows用exeは作れません。</p>',
     '<strong>matlab_appを現在のフォルダにしてビルドします。</strong><p>最初は実行ファイルのみを作ります。必要な場合だけインストーラーを作成します。</p>',
-    '<strong>build/output/win64を確認します。</strong><p>新しいAlignmentEstimationApp.exeを別の確認フォルダで起動。対応するMATLAB Runtimeを使用して、MATLAB本体から起動したときと同じ画面になるか確認します。</p>',
+    '<strong>build/output/win64を確認します。</strong><p>新しいLUCAS.exe（Pro版はLUCAS_Pro.exe）を別の確認フォルダで起動。対応するMATLAB Runtimeを使用して、MATLAB本体から起動したときと同じ画面になるか確認します。</p>',
     '<strong>配布版の名前・日時・ソース版を記録します。</strong><p>配布先の古いショートカットが旧exeを指していないか、既定JSONの作業フォルダーが変わっていないかも確認します。</p>',
 ]) + code("addpath build\nbuildStandaloneApp\n\n% 必要な場合のみ、Runtimeを内包したインストーラーも作成\nbuildStandaloneApp(makeInstaller=true, runtimeDelivery=\"installer\")") +
 '<h3>変更を戻す手順</h3>' + steps([

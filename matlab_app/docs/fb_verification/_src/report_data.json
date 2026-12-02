@@ -1,0 +1,327 @@
+{
+  "conditions": {
+    "nLots": 10,
+    "noiseNm": 0.8,
+    "driftShiftNm": 1.5,
+    "driftLinear": 0.01,
+    "nMarks": 396,
+    "nShots": 99,
+    "threshold": 24,
+    "metric": "長さ |v| の 3σ",
+    "nMaps": 2,
+    "intervals": [
+      1,
+      2
+    ],
+    "rankNames": [
+      "優先度 1（24 以上・毎回）",
+      "優先度 2（24 未満・2 枚に1回）"
+    ],
+    "counts": [
+      251,
+      250
+    ],
+    "rates": [
+      0.63383838383838387,
+      0.63131313131313127
+    ],
+    "averageRate": 0.63257575757575757,
+    "seed": 42,
+    "overlay": "Wafer 成分 1次（並進・倍率・回転・直交度）、Shot 共通成分 なし、Shot ごとの成分 1次（k1〜k6）",
+    "nRank": [
+      105,
+      291
+    ]
+  },
+  "thresholdDetail": {
+    "nValues": 396,
+    "min": 5.3393357320144785,
+    "median": 19.397800974210842,
+    "max": 50.724686926155485,
+    "p75": 24.297542605677791,
+    "rounded": 24
+  },
+  "assignment": [
+    {
+      "order": 1,
+      "wafer": "LOT01-W01",
+      "lot": "LOT01",
+      "dateTime": "2026/11/01 09:00:00",
+      "role": "FB",
+      "map": 1,
+      "measured": 251,
+      "available": 396
+    },
+    {
+      "order": 2,
+      "wafer": "LOT02-W01",
+      "lot": "LOT02",
+      "dateTime": "2026/11/02 09:00:00",
+      "role": "FB",
+      "map": 2,
+      "measured": 250,
+      "available": 396
+    },
+    {
+      "order": 3,
+      "wafer": "LOT03-W01",
+      "lot": "LOT03",
+      "dateTime": "2026/11/03 09:00:00",
+      "role": "FB",
+      "map": 1,
+      "measured": 251,
+      "available": 396
+    },
+    {
+      "order": 4,
+      "wafer": "LOT04-W01",
+      "lot": "LOT04",
+      "dateTime": "2026/11/04 09:00:00",
+      "role": "FB",
+      "map": 2,
+      "measured": 250,
+      "available": 396
+    },
+    {
+      "order": 5,
+      "wafer": "LOT05-W01",
+      "lot": "LOT05",
+      "dateTime": "2026/11/05 09:00:00",
+      "role": "FB",
+      "map": 1,
+      "measured": 251,
+      "available": 396
+    },
+    {
+      "order": 6,
+      "wafer": "LOT06-W01",
+      "lot": "LOT06",
+      "dateTime": "2026/11/06 09:00:00",
+      "role": "検証",
+      "map": null,
+      "measured": 0,
+      "available": 396
+    },
+    {
+      "order": 7,
+      "wafer": "LOT07-W01",
+      "lot": "LOT07",
+      "dateTime": "2026/11/07 09:00:00",
+      "role": "検証",
+      "map": null,
+      "measured": 0,
+      "available": 396
+    },
+    {
+      "order": 8,
+      "wafer": "LOT08-W01",
+      "lot": "LOT08",
+      "dateTime": "2026/11/08 09:00:00",
+      "role": "検証",
+      "map": null,
+      "measured": 0,
+      "available": 396
+    },
+    {
+      "order": 9,
+      "wafer": "LOT09-W01",
+      "lot": "LOT09",
+      "dateTime": "2026/11/09 09:00:00",
+      "role": "検証",
+      "map": null,
+      "measured": 0,
+      "available": 396
+    },
+    {
+      "order": 10,
+      "wafer": "LOT10-W01",
+      "lot": "LOT10",
+      "dateTime": "2026/11/10 09:00:00",
+      "role": "検証",
+      "map": null,
+      "measured": 0,
+      "available": 396
+    }
+  ],
+  "measurementRate": 0.63282828282828285,
+  "example": {
+    "key": "1|10.000|12.000",
+    "shotNo": 1,
+    "markNo": 3,
+    "inMap1": true,
+    "inMap2": false,
+    "rows": [
+      {
+        "wafer": "LOT01-W01",
+        "map": 1,
+        "measured": true,
+        "valueX": -4.1066572118280469,
+        "valueY": -8.5395696126475276
+      },
+      {
+        "wafer": "LOT02-W01",
+        "map": 2,
+        "measured": false,
+        "valueX": 18.378736344082281,
+        "valueY": -6.7779613079660876
+      },
+      {
+        "wafer": "LOT03-W01",
+        "map": 1,
+        "measured": true,
+        "valueX": 12.639417887774114,
+        "valueY": 17.516754980922471
+      },
+      {
+        "wafer": "LOT04-W01",
+        "map": 2,
+        "measured": false,
+        "valueX": -11.202791972966999,
+        "valueY": -8.3139820912863485
+      },
+      {
+        "wafer": "LOT05-W01",
+        "map": 1,
+        "measured": true,
+        "valueX": 11.606888339009441,
+        "valueY": 29.425779015977103
+      }
+    ],
+    "averageX": 6.7132163383185031,
+    "averageY": 12.800988128084015,
+    "rank1": {
+      "key": "1|-10.000|12.000",
+      "shotNo": 1,
+      "markNo": 4,
+      "valuesX": [
+        -7.8920075400133527,
+        25.7990131095775,
+        18.341257305589902,
+        11.726511343735622,
+        15.968869360046854
+      ],
+      "averageX": 12.788728715787306
+    },
+    "verify": {
+      "wafer": "LOT06-W01",
+      "valueX": -1.9713518833851813,
+      "correctionX": 6.8941177133694893,
+      "residualX": -8.8654695967546715,
+      "valueY": -8.3429689420270119,
+      "correctionY": 9.4443808321596769,
+      "residualY": -17.787349774186687
+    }
+  },
+  "summary": [
+    {
+      "wafer": "LOT06-W01",
+      "axis": "X",
+      "n": 396,
+      "nCorrected": 396,
+      "before": 9.3665622634411427,
+      "residual": 16.880409475045383,
+      "fullResidual": 13.968927536276139
+    },
+    {
+      "wafer": "LOT06-W01",
+      "axis": "Y",
+      "n": 392,
+      "nCorrected": 392,
+      "before": 28.495249243952543,
+      "residual": 31.416101255341644,
+      "fullResidual": 29.236788333476962
+    },
+    {
+      "wafer": "LOT07-W01",
+      "axis": "X",
+      "n": 393,
+      "nCorrected": 393,
+      "before": 32.727762137332817,
+      "residual": 32.875326428028856,
+      "fullResidual": 32.5686757912054
+    },
+    {
+      "wafer": "LOT07-W01",
+      "axis": "Y",
+      "n": 395,
+      "nCorrected": 395,
+      "before": 16.904158384732355,
+      "residual": 28.154445325956896,
+      "fullResidual": 26.767922535607507
+    },
+    {
+      "wafer": "LOT08-W01",
+      "axis": "X",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 14.279396101559252,
+      "residual": 17.57313656732439,
+      "fullResidual": 14.642262124598844
+    },
+    {
+      "wafer": "LOT08-W01",
+      "axis": "Y",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 45.096295407157243,
+      "residual": 33.825114203014934,
+      "fullResidual": 32.223322985766764
+    },
+    {
+      "wafer": "LOT09-W01",
+      "axis": "X",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 37.402065440517092,
+      "residual": 29.863209983541072,
+      "fullResidual": 29.247048080945468
+    },
+    {
+      "wafer": "LOT09-W01",
+      "axis": "Y",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 25.737338066398031,
+      "residual": 26.958641385474028,
+      "fullResidual": 26.050900487544013
+    },
+    {
+      "wafer": "LOT10-W01",
+      "axis": "X",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 41.969310640287773,
+      "residual": 36.567460488843679,
+      "fullResidual": 34.603184417703133
+    },
+    {
+      "wafer": "LOT10-W01",
+      "axis": "Y",
+      "n": 394,
+      "nCorrected": 394,
+      "before": 27.15643362952369,
+      "residual": 20.721655672284491,
+      "fullResidual": 19.012539360801824
+    },
+    {
+      "wafer": "すべての検証 Wafer",
+      "axis": "X",
+      "n": 1971,
+      "nCorrected": 1971,
+      "before": 31.305737125843066,
+      "residual": 27.512634551922265,
+      "fullResidual": 26.072880398982512
+    },
+    {
+      "wafer": "すべての検証 Wafer",
+      "axis": "Y",
+      "n": 1969,
+      "nCorrected": 1969,
+      "before": 31.328992362135047,
+      "residual": 28.361937084495569,
+      "fullResidual": 27.067301644862784
+    }
+  ],
+  "description": "FB 側 5 枚・検証側 5 枚（日時の古い順）、計測マップ 2 枚を 1 Lot ごとにローテーション（計測率 63.3%）、補正：2. の Overlay 補正（Wafer 成分 1次（並進・倍率・回転・直交度）、Shot 共通成分 なし、Shot ごとの成分 1次（k1〜k6）。FB 側の値を点ごとに平均して当てはめ）",
+  "messages": []
+}

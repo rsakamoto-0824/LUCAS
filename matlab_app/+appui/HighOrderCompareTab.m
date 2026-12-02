@@ -203,8 +203,8 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
         end
 
         function data = drawHighOrderWaferComparison(app, view, axisName, statistic)
-            %DRAWHIGHORDERWAFERCOMPARISON 「Wafer の比較」：計算した Wafer ごとに、k パラメータ（view = "edge"：Shot の端での
-            %   大きさ [nm]、"value"：係数そのもの。axisName の式）か残差（view = "residual"：dx・dy の図を左右に並べ、補正前・
+            %DRAWHIGHORDERWAFERCOMPARISON 「Wafer の比較」：計算した Wafer ごとに、k パラメータ（view = "value"：今の補正で
+            %   求めた係数そのもの。axisName の式）か残差（view = "residual"：dx・dy の図を左右に並べ、補正前・
             %   Wafer 高次補正だけ・Wafer 高次補正＋Shot 共通補正・Shot ごとの1次・高次補正の残差の statistic を棒で並べる）を描く。
             %   axisName："dx"・"dy"（残差のときは使わない）。statistic："meanPlus3Sigma"・"p95"・"median"。
             %   省略すると画面の選択。data は描いた値の表（Wafer × 項、または Wafer・軸 × 補正）。
@@ -730,8 +730,9 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
             controls = uigridlayout(grid, [1, 6], 'ColumnWidth', {'fit', '1.4x', 'fit', '0.6x', 'fit', '1x'}, 'Padding', 0);
             onDraw = @(~, ~) app.drawHighOrderWaferComparison();
             label(controls, '表示', 1, 1);
-            c.highOrderWaferView = uidropdown(controls, 'Items', {'k パラメータ（Shot の端での大きさ）', ...
-                'k パラメータ（係数）', '残差'}, 'ItemsData', {'edge', 'value', 'residual'}, 'ValueChangedFcn', onDraw);
+            c.highOrderWaferView = uidropdown(controls, 'Items', {'k パラメータ', '残差'}, 'ItemsData', {'value', 'residual'}, ...
+                'ValueChangedFcn', onDraw, 'Tooltip', ['k パラメータ：今の補正で求めた係数（nm/mm^次数）を Wafer ごとに並べます。' ...
+                '残差：補正の段階ごとの残差を Wafer ごとに並べます。']);
             place(c.highOrderWaferView, 1, 2);
             label(controls, '式', 1, 3);
             c.highOrderWaferAxis = uidropdown(controls, 'Items', {'dx（X）', 'dy（Y）'}, 'ItemsData', {'dx', 'dy'}, ...

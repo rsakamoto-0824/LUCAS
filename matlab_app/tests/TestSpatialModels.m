@@ -124,6 +124,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
         function newVariantsEvaluateAllFeaturesWithoutTestLeakage(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             data = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             unit = data.units(1);
             settings = alignest.defaultSettings();
@@ -157,6 +158,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
         function categoricalSignalIsRecoveredWithoutScanDirection(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             data = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             unit = data.units(1);
             unit.hasDirection = false;
@@ -186,6 +188,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
             % GPR・TPS・RBF・Kriging の説明変数の列（GAM は線形の項）に足す。多項式は使わない
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.Signal = string(raw.measX + 0.01 * mod(raw.shotNo, 7));   % 計測値とほぼ同じ値の数値の列（効き目を確かめる）
             raw.Label = "L" + string(mod(raw.shotNo, 3));                   % 数でない列は候補にしない
             raw.Signal(1) = "";                                             % 値の無い点は平均（0）にする
@@ -225,6 +228,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
         function selectedFactorsIncludingFileColumnsAreUsed(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.Chuck = "C" + string(mod(raw.shotNo, 2));  % Shot ごとに2水準の、ファイルのその他の列（学習 Shot にも両方ある）
             data = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             unit = data.units(1);
@@ -272,6 +276,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
         function factorsCanDifferBetweenXAndY(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.Chuck = "C" + string(mod(raw.shotNo, 2));
             data = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             unit = data.units(1);
@@ -312,6 +317,7 @@ classdef TestSpatialModels < matlab.unittest.TestCase
         function iterationLimitIsReportedWithUsableResults(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             raw = alignest.readMeasurementFile(fullfile(root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             data = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             data.units = data.units(1);
             settings = alignest.defaultSettings();

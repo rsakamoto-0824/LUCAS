@@ -12,9 +12,11 @@ classdef TestAbsoluteScalar < matlab.unittest.TestCase
         function loadSamples(testCase)
             testCase.Root = fileparts(fileparts(mfilename('fullpath')));
             addpath(testCase.Root);
-            testCase.Raw = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
+            testCase.Raw = legacySampleColumns(alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', ...
+                'sample_alignment.csv')));   % 列の中身を書き換えるので、以前の列名で扱う
             testCase.Mapping = alignest.guessColumnMapping(testCase.Raw.Properties.VariableNames);
-            testCase.Thickness = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_thickness.csv'));
+            testCase.Thickness = legacySampleColumns(alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', ...
+                'sample_thickness.csv')));
         end
     end
 
@@ -74,7 +76,7 @@ classdef TestAbsoluteScalar < matlab.unittest.TestCase
             testCase.verifyEqual(data.valueColumn, "Thickness_nm");
             columns = alignest.standardColumns("absolute", "Thickness_nm");
             required = string({columns([columns.required]).name});
-            testCase.verifyEqual(required, ["Xmm", "Ymm"]);
+            testCase.verifyEqual(required, ["FieldPosX", "FieldPosY"]);
             testCase.verifyError(@() alignest.prepareData(testCase.Thickness, mapping, coordinateMode="absolute", ...
                 valueColumn="NoSuchColumn"), 'alignest:valueColumn');
             mapping.Wafer = "Thickness_nm";
@@ -157,7 +159,7 @@ classdef TestAbsoluteScalar < matlab.unittest.TestCase
             c.valueColumn.ValueChangedFcn([], []);
             requirement = string(c.mapping.Data(:, 3));
             items = string(c.mapping.Data(:, 1));
-            testCase.verifyEqual(requirement(ismember(items, ["Xmm", "markXmm", "measX"])), ["必須"; "任意"; "任意"]);
+            testCase.verifyEqual(requirement(ismember(items, ["FieldPosX", "TargetPosX", "MeasX"])), ["必須"; "任意"; "任意"]);
             app.applyMapping();
             testCase.verifyEqual(numel(app.Data.units), 5);
             testCase.verifyEqual(c.previewAxesGrid.ColumnWidth, {'1x', 0, 0}, "1変数は値の色の図を1枚");

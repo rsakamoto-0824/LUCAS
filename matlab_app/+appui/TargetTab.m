@@ -135,7 +135,7 @@ classdef (Abstract) TargetTab < appui.Core
             %COMPUTETARGETOVERLAY 最後に推定した未知の座標の推定値を使って、組み合わせ（Wafer × 学習データ）ごとに
             %   重ね合わせ（Overlay）補正値を求め、「重ね合わせ補正」のタブに出す（alignest.targetOverlayCorrection）。
             %   補正に使う点は、元の実測値（学習点）・学習しなかった Mark の推定値・未知の座標の推定値（Wafer の外の点を
-            %   除く）。補正モデルはこのタブの「補正のモデル」（settings.targetCorrection。alignest.targetCorrectionChoice）。
+            %   除く）。補正モデルはこのタブの「補正モデル」（settings.targetCorrection。alignest.targetCorrectionChoice）。
             %   overlay は組み合わせごとの結果の cell。
             ensureTab(app, "target");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             run = app.TargetRun;
@@ -272,7 +272,7 @@ classdef (Abstract) TargetTab < appui.Core
         end
 
         function setTargetCorrection(app, options)
-            %SETTARGETCORRECTION 「補正のモデル」の式を選ぶ（画面で選ぶのと同じ）。名前と値の組：waferOrder（0〜5）・
+            %SETTARGETCORRECTION 「補正モデル」の式を選ぶ（画面で選ぶのと同じ）。名前と値の組：waferOrder（0〜5）・
             %   shotCommon（"none"・"linear"・"quadratic"・"asml"・"canon"・"nikon"・"custom"）・perShot（"none"・
             %   "translation"・"linear"）。式に無くなった項のチェックは外したまま残さない。
             arguments
@@ -290,13 +290,13 @@ classdef (Abstract) TargetTab < appui.Core
         end
 
         function terms = setTargetCorrectionTermUsed(app, key, used)
-            %SETTARGETCORRECTIONTERMUSED 「補正のモデル」の項を使う・使わない（表の「使う」のチェック）。key は項の文字
+            %SETTARGETCORRECTIONTERMUSED 「補正モデル」の項を使う・使わない（表の「使う」のチェック）。key は項の文字
             %   （alignest.targetCorrectionTerms の key）。0次・1次の項は外せない（alignest:targetCorrection）。
             ensureTab(app, "target");
             terms = alignest.targetCorrectionTerms(app.Settings);
             row = find(terms.key == string(key), 1);
             if isempty(row)
-                error('alignest:targetCorrection', '補正のモデルに項「%s」がありません。', key);
+                error('alignest:targetCorrection', '補正モデルに項「%s」がありません。', key);
             end
             if terms.required(row) && ~used
                 error('alignest:targetCorrection', '0次・1次の項（%s の %s）は補正の土台なので外せません。', ...
@@ -312,7 +312,7 @@ classdef (Abstract) TargetTab < appui.Core
         end
 
         function setTargetCorrectionTerms(app, which)
-            %SETTARGETCORRECTIONTERMS which = "all"：「補正のモデル」のすべての項を使う（「すべての項を使う」）
+            %SETTARGETCORRECTIONTERMS which = "all"：「補正モデル」のすべての項を使う（「すべての項を使う」）
             arguments
                 app
                 which (1, 1) string {mustBeMember(which, "all")} = "all"
@@ -326,7 +326,7 @@ classdef (Abstract) TargetTab < appui.Core
         function comparison = compareTargetCorrection(app)
             %COMPARETARGETCORRECTION 「補正の比較」の「全計測と比べる」：選んだ組み合わせの Wafer で、全計測・一部計測＋面内推定
             %   （学習パターン）のそれぞれを、基準の補正（「2. 面内推定の設定」の Overlay 補正）と、未知の座標の推定値を足した
-            %   このタブの補正（「補正のモデル」）で補正し、計測値のある Mark の補正後の |平均|+3σ を比べる
+            %   このタブの補正（「補正モデル」）で補正し、計測値のある Mark の補正後の |平均|+3σ を比べる
             %   （alignest.targetCorrectionComparison）。学習データが「計測値のある全 Mark」なら、全計測の2つだけ。
             ensureTab(app, "target");
             run = app.TargetRun;
@@ -496,7 +496,8 @@ classdef (Abstract) TargetTab < appui.Core
             place(outputs, 5, 1);
             figureTab = uitab(outputs, 'Title', '図');
             figureGrid = uigridlayout(figureTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 6, 'RowSpacing', 4);
-            figureControls = uigridlayout(figureGrid, [1, 6], 'ColumnWidth', {'fit', 140, 'fit', 90, 'fit', 'fit'}, 'Padding', 0);
+            figureControls = uigridlayout(figureGrid, [1, 7], 'ColumnWidth', {'fit', 140, 'fit', 90, 'fit', 'fit', 'fit'}, ...
+                'Padding', 0);
             label(figureControls, '表示', 1, 1);
             c.targetMode = uidropdown(figureControls, 'Items', {'ベクトル', 'X（色）', 'Y（色）', 'X の分散（色・GPR）', ...
                 'Y の分散（色・GPR）'}, 'ItemsData', {'vector', 'X', 'Y', 'varianceX', 'varianceY'}, ...
@@ -509,19 +510,28 @@ classdef (Abstract) TargetTab < appui.Core
             place(c.targetCircles, 1, 4);
             c.targetSaveFigure = uibutton(figureControls, 'Text', '図を画像で保存…', ...
                 'ButtonPushedFcn', @(~, ~) app.onSaveTargetFigure());
-            place(c.targetSaveFigure, 1, 5);
             c.targetCopyFigure = uibutton(figureControls, 'Text', '図をコピー', 'Tooltip', app.COPY_TOOLTIP, ...
                 'ButtonPushedFcn', @(source, ~) app.onCopyFigure("target", source));
-            place(c.targetCopyFigure, 1, 6);
+            place(c.targetCopyFigure, 1, 7);
+            c.targetShowKnown = uicheckbox(figureControls, 'Text', '実測と既知の座標の推定値を並べる', 'Value', false, ...
+                'ValueChangedFcn', @(~, ~) app.drawTargetMap(), 'Tooltip', ['左に計測値のある Mark の実測値、中に学習パターンで' ...
+                '推定した既知の座標（計測値のある Mark。学習点は計測値、ほかは推定値）、右に未知の座標の推定値を並べます' ...
+                '（左と中は矢印の倍率・色の範囲をそろえます）。']);
+            place(c.targetShowKnown, 1, 5);
+            place(c.targetSaveFigure, 1, 6);
             c.targetPanel = uipanel(figureGrid, 'BorderType', 'none');
             place(c.targetPanel, 2, 1);
-            c.targetAxes = uiaxes(uigridlayout(c.targetPanel, [1, 1], 'Padding', 0));
+            % 左：実測値、中：既知の座標の推定値、右：未知の座標の推定値（並べないときは右の図だけ。使わない列は幅 0）
+            c.targetAxesGrid = uigridlayout(c.targetPanel, [1, 3], 'ColumnWidth', {0, 0, '1x'}, 'Padding', 0, 'ColumnSpacing', 8);
+            c.targetKnownAxes = [uiaxes(c.targetAxesGrid), uiaxes(c.targetAxesGrid)];
+            set(c.targetKnownAxes, 'Visible', 'off');
+            c.targetAxes = uiaxes(c.targetAxesGrid);
             axesPlaceholder(app, c.targetAxes, '左の表に点を決めて「推定する」を押すと、ここに推定値の図が出ます。');
             tableTab = uitab(outputs, 'Title', '推定値の表');
             c.targetResultTable = uitable(uigridlayout(tableTab, [1, 1], 'Padding', 6), 'RowName', {}, 'Data', table());
-            % 補正のモデル：このタブの補正の式（基準の補正＝「2. 面内推定の設定」の Overlay 補正とは別）。未知の座標の推定値で
+            % 補正モデル：このタブの補正の式（基準の補正＝「2. 面内推定の設定」の Overlay 補正とは別）。未知の座標の推定値で
             % Shot 内の点が増えるので、高次の式（Shot 高次補正の式）で補正できる。項はチェックで選ぶ（0次・1次は外さない）
-            modelTab = uitab(outputs, 'Title', '補正のモデル');
+            modelTab = uitab(outputs, 'Title', '補正モデル');
             modelGrid = uigridlayout(modelTab, [5, 4], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit'}, ...
                 'ColumnWidth', {'1x', '1x', '1x', 'fit'}, 'Padding', 6, 'RowSpacing', 4);
             label(modelGrid, 'Wafer 成分', 1, 1);
@@ -538,9 +548,10 @@ classdef (Abstract) TargetTab < appui.Core
                 '（「6. Shot高次補正」と同じ式。Canon・Nikon はルールの式のまま）。未知の座標の推定値で Shot 内の点を' ...
                 '増やすと、高次の項も決まります。']);
             place(c.targetCorrectionShotCommon, 2, 2);
-            c.targetCorrectionPerShot = uidropdown(modelGrid, 'Items', {'なし', '並進（k1・k2）', '1次（k1〜k6）'}, ...
-                'ItemsData', {'none', 'translation', 'linear'}, 'ValueChangedFcn', onModel, 'Tooltip', ...
-                'Shot ごとに別の係数で求める補正（x・y は Shot 内の座標）。');
+            c.targetCorrectionPerShot = uidropdown(modelGrid, 'Items', c.targetCorrectionShotCommon.Items, ...
+                'ItemsData', c.targetCorrectionShotCommon.ItemsData, 'ValueChangedFcn', onModel, 'Tooltip', ...
+                ['Shot ごとに別の係数で求める補正（x・y は Shot 内の座標）。選択肢は Shot 共通成分と同じです。' ...
+                '高次の式は Shot ごとに項の数より多い点が要るので、未知の座標の推定値で Shot 内の点を増やして使います。']);
             place(c.targetCorrectionPerShot, 2, 3);
             c.targetCorrectionAllTerms = uibutton(modelGrid, 'Text', 'すべての項を使う', ...
                 'ButtonPushedFcn', @(~, ~) app.setTargetCorrectionTerms("all"));
@@ -551,8 +562,8 @@ classdef (Abstract) TargetTab < appui.Core
                 'ColumnEditable', [false, false, false, false, true], 'ColumnWidth', {140, 50, 160, 60, 60}, ...
                 'CellEditCallback', @(~, event) app.onTargetCorrectionTermEdited(event));
             place(c.targetCorrectionTable, 4, [1, 4]);
-            c.targetOverlayRecompute = uibutton(modelGrid, 'Text', 'このモデルで重ね合わせ補正値を計算する', ...
-                'ButtonPushedFcn', @(~, ~) app.onTargetOverlay());
+            c.targetOverlayRecompute = primaryButton(app, modelGrid, 'このモデルで重ね合わせ補正値を計算する', ...
+                @(~, ~) app.onTargetOverlay());   % このタブの主な操作（塗りつぶしのボタン）
             place(c.targetOverlayRecompute, 5, [1, 2]);
             % 補正値：選んだ組み合わせの補正値（係数）と、点の種類ごとの補正後の残差
             overlayTab = uitab(outputs, 'Title', '補正値');
@@ -646,7 +657,7 @@ classdef (Abstract) TargetTab < appui.Core
             place(compareLeft, 2, 1);
             c.targetCompareTable = uitable(compareLeft, 'RowName', {}, 'Data', table(), 'Tooltip', ['補正後の値は計測値のある' ...
                 ' Mark の |平均|+3σ [nm]。① 全計測・② 一部計測＋面内推定は「2. 面内推定の設定」の Overlay 補正（基準）、' ...
-                '③ 全計測・④ 一部計測＋面内推定は未知の座標の推定値を足して「補正のモデル」の式で補正し、補正量を計測値の' ...
+                '③ 全計測・④ 一部計測＋面内推定は未知の座標の推定値を足して「補正モデル」の式で補正し、補正量を計測値の' ...
                 'ある Mark に当てた「計測値 − 補正量」で比べます。']);
             place(c.targetCompareTable, 1, 1);
             c.targetCompareDetail = uilabel(compareLeft, 'WordWrap', 'on', 'VerticalAlignment', 'top', 'Text', '', ...
@@ -954,6 +965,70 @@ classdef (Abstract) TargetTab < appui.Core
                 hold(c.targetAxes, 'off');
             end
             styleAxes(app, c.targetAxes, app.AXES_FONT_SIZE);
+            drawKnownTargetMaps(app, position, unit, radii);
+        end
+
+        function drawKnownTargetMaps(app, position, unit, radii)
+            % 「実測と既知の座標の推定値を並べる」：左に計測値のある Mark の実測値、中に学習パターンで推定した既知の座標の値
+            % （学習点は計測値、学習しなかった Mark は推定値。alignest.estimateWafer）を、同じ矢印の倍率・色の範囲で描く
+            c = app.Controls;
+            show = c.targetShowKnown.Value && ~startsWith(string(c.targetMode.Value), "variance");
+            for ax = c.targetKnownAxes
+                cla(ax, 'reset');
+                colorbar(ax, 'off');
+                legend(ax, 'off');
+                ax.Visible = 'off';
+            end
+            c.targetAxesGrid.ColumnWidth = ternary(show, {'1x', '1x', '1x'}, {0, 0, '1x'});
+            if ~show
+                return
+            end
+            run = app.TargetRun;
+            marks = unit.marks;
+            measured = [marks.measX(:), marks.measY(:)];
+            measured(~[marks.validX(:), marks.validY(:)]) = NaN;
+            plan = targetTraining(app, run.unitIndex(position), run.training(position));
+            out = alignest.estimateWafer(unit, plan, run.method, app.Settings);
+            known = nan(size(measured));
+            trainXY = zeros(0, 2);
+            axisNames = ["X", "Y"];
+            for a = 1:2
+                train = out.trainIndex.(axisNames(a));
+                test = out.testIndex.(axisNames(a));
+                known(train, a) = measured(train, a);
+                known(test, a) = out.estimate.(axisNames(a));
+                trainXY = [trainXY; marks.x(train), marks.y(train)]; %#ok<AGROW>
+            end
+            trainXY = unique(trainXY, 'rows');
+            spec = alignest.valueSpec(app.Settings.data);
+            mode = string(c.targetMode.Value);
+            if spec.scalar
+                mode = "X";
+            end
+            both = [measured; known];
+            scale = alignest.plot.vectorScale(both);
+            column = 1 + (mode == "Y");
+            colorLimit = max([abs(both(isfinite(both(:, column)), column)); eps]);
+            magnitude = max([hypot(both(:, 1), both(:, 2)); eps], [], 'omitnan');
+            training = ternary(run.training(position) == app.TARGET_ALL_TRAINING, "計測値のある全 Mark", run.training(position));
+            titles = [unit.label + newline + "実測値（計測値のある Mark）", ...
+                unit.label + newline + "既知の座標の推定値（" + training + "）"];
+            values = {measured, known};
+            trainPoints = {zeros(0, 2), trainXY};
+            for k = 1:2
+                ax = c.targetKnownAxes(k);
+                ax.Visible = 'on';
+                alignest.plot.waferMap(ax, [marks.x(:), marks.y(:)], values{k}, mode=mode, scaleMmPerNm=scale, ...
+                    magnitudeLimit=magnitude, colorLimit=colorLimit, trainPoints=trainPoints{k}, titleText=titles(k), ...
+                    waferRadiusMm=app.Settings.data.waferRadiusMm, showLegend=k == 2, ...
+                    shotCenters=[unit.shots.Xmm(:), unit.shots.Ymm(:)], shotSizeMm=unit.shotSizeMm);
+                if ~isempty(radii)
+                    hold(ax, 'on');
+                    alignest.plot.radiusCircles(ax, radii);
+                    hold(ax, 'off');
+                end
+            end
+            styleAxes(app, c.targetKnownAxes, app.AXES_FONT_SIZE);
         end
 
         function note = targetOverlayForExport(app)
@@ -993,7 +1068,7 @@ classdef (Abstract) TargetTab < appui.Core
         end
 
         function onTargetCorrectionModelChanged(app)
-            % 「補正のモデル」の式を変えた：設定に入れ、項の表を作り直す（式に無くなった項のチェックは捨てる）
+            % 「補正モデル」の式を変えた：設定に入れ、項の表を作り直す（式に無くなった項のチェックは捨てる）
             c = app.Controls;
             app.Settings.targetCorrection.waferOrder = c.targetCorrectionWafer.Value;
             app.Settings.targetCorrection.shotCommon = string(c.targetCorrectionShotCommon.Value);
@@ -1006,7 +1081,7 @@ classdef (Abstract) TargetTab < appui.Core
         end
 
         function targetCorrectionSettingsToControls(app)
-            % 設定（settings.targetCorrection）を「補正のモデル」の欄に写す（設定ファイルを読んだ・初期設定に戻したときも呼ぶ）
+            % 設定（settings.targetCorrection）を「補正モデル」の欄に写す（設定ファイルを読んだ・初期設定に戻したときも呼ぶ）
             c = app.Controls;
             if ~isfield(c, 'targetCorrectionWafer')
                 return
@@ -1020,12 +1095,19 @@ classdef (Abstract) TargetTab < appui.Core
             app.Settings.targetCorrection.excludedTerms = choice.excludedTerms;
             c.targetCorrectionWafer.Value = choice.waferOrder;
             c.targetCorrectionShotCommon.Value = char(choice.shotCommon);
+            perShotItems = c.targetCorrectionShotCommon.Items;
+            perShotData = c.targetCorrectionShotCommon.ItemsData;
+            if choice.perShot == "translation"   % 以前の設定の並進（今の選択肢には無い）
+                perShotItems = [perShotItems, {'並進（k1・k2。以前の設定）'}];
+                perShotData = [perShotData, {'translation'}];
+            end
+            set(c.targetCorrectionPerShot, 'Items', perShotItems, 'ItemsData', perShotData);
             c.targetCorrectionPerShot.Value = char(choice.perShot);
             refreshTargetCorrectionTerms(app);
         end
 
         function terms = refreshTargetCorrectionTerms(app)
-            % 「補正のモデル」の項の表（成分・軸・項・次数・使う）と説明。0次・1次の項は外せないので薄い色にする
+            % 「補正モデル」の項の表（成分・軸・項・次数・使う）と説明。0次・1次の項は外せないので薄い色にする
             c = app.Controls;
             terms = alignest.targetCorrectionTerms(app.Settings);
             c.targetCorrectionTable.Data = table(terms.componentLabel, terms.axis, terms.name, terms.order, terms.used, ...
@@ -1073,7 +1155,7 @@ classdef (Abstract) TargetTab < appui.Core
 
         function onCompareTargetCorrection(app)
             runWithAlert(app, @() app.compareTargetCorrection(), "比べられませんでした", ...
-                "「推定する」で推定し、補正のモデルと「2. 面内推定の設定」の Overlay 補正を確かめてから、もう一度試してください。");
+                "「推定する」で推定し、補正モデルと「2. 面内推定の設定」の Overlay 補正を確かめてから、もう一度試してください。");
         end
 
         function showTargetComparison(app)
@@ -1090,7 +1172,7 @@ classdef (Abstract) TargetTab < appui.Core
                 c.targetCompareTable.Data = table();
                 setChoices(c.targetCompareScenario, "—", {1});
                 c.targetCompareScenario.Enable = 'off';
-                c.targetCompareInfo.Text = '推定して、補正のモデルを選んでから「全計測と比べる」を押してください。';
+                c.targetCompareInfo.Text = '推定して、補正モデルを選んでから「全計測と比べる」を押してください。';
                 c.targetCompareDetail.Text = '';
                 for ax = [c.targetCompareBarAxes, c.targetCompareMapAxes]
                     axesPlaceholder(app, ax, '推定して「全計測と比べる」を押すと、ここに補正後の重ね合わせの比較が出ます。');
@@ -1152,7 +1234,7 @@ classdef (Abstract) TargetTab < appui.Core
             set([c.targetCompareSave, c.targetCompareCopy], 'Enable', 'on');
             stale = "";
             if ~isequaln(comparison.model, app.Settings.targetCorrection) || ~isequaln(comparison.baselineModel, app.Settings.overlay)
-                stale = "⚠ 補正のモデルを変えました。「全計測と比べる」で比べ直してください（下は前のモデルの値）。";
+                stale = "⚠ 補正モデルを変えました。「全計測と比べる」で比べ直してください（下は前のモデルの値）。";
             end
             c.targetCompareInfo.Text = char(stale + comparison.label);
             c.targetCompareInfo.Tooltip = char("基準の補正：" + comparison.baseline + "。このタブの補正：" + ...
@@ -1183,6 +1265,12 @@ classdef (Abstract) TargetTab < appui.Core
             c.targetOverlaySummary.Data = table(summary.axis, summary.source, summary.n, round(summary.valueMean3Sigma, 3), ...
                 round(summary.residualMean3Sigma, 3), 'VariableNames', ["軸", "点の種類", "点数", ...
                 "補正前 |平均|+3σ [nm]", "補正後の残差 |平均|+3σ [nm]"]);
+            % 「計測値のある Mark」の行（計測値 − 補正量）は「補正の比較」の ③・④ と同じ値なので太字にする
+            removeStyle(c.targetOverlaySummary);
+            measuredRows = find(startsWith(summary.source, "計測値のある Mark"));
+            if ~isempty(measuredRows)
+                addStyle(c.targetOverlaySummary, uistyle('FontWeight', 'bold'), 'row', measuredRows);
+            end
             coefficients = correction.coefficients;
             c.targetOverlayTable.Data = table(coefficients.axis, coefficients.componentLabel, coefficients.shotNo, ...
                 coefficients.term, coefficients.value, coefficients.unit, coefficients.note, 'VariableNames', ...
@@ -1190,7 +1278,9 @@ classdef (Abstract) TargetTab < appui.Core
             % 1つ目の文（点の数と補正モデル）を出し、ほかの注意は欄に重ねたときに出す（下の表の場所を取らないように）
             c.targetOverlayInfo.Text = char(staleOverlayText(app) + run.labels(position) + "：" + correction.messages(1));
             c.targetOverlayInfo.Tooltip = char(strjoin([reshape(correction.messages(2:end), [], 1); "補正値は mm の座標での係数（x・y は " + ...
-                "Wafer 成分では Shot 中心、Shot の成分では Shot 内の座標）。重なる項は係数の表の「メモ」。"], " "));
+                "Wafer 成分では Shot 中心、Shot の成分では Shot 内の座標）。重なる項は係数の表の「メモ」。" + ...
+                "「全体」と点の種類の行は補正に使った値（推定値を含む）から補正量を引いた残差、「計測値のある Mark」の行は" + ...
+                "計測値から補正量を引いた残差で、「補正の比較」の ③・④ と同じ値です。"], " "));
         end
 
         function clearTargetRun(app)
@@ -1203,6 +1293,12 @@ classdef (Abstract) TargetTab < appui.Core
             c.targetResultTable.Data = table();
             removeStyle(c.targetResultTable);
             axesPlaceholder(app, c.targetAxes, '左の表に点を決めて「推定する」を押すと、ここに推定値の図が出ます。');
+            for ax = c.targetKnownAxes
+                cla(ax, 'reset');
+                colorbar(ax, 'off');
+                ax.Visible = 'off';
+            end
+            c.targetAxesGrid.ColumnWidth = {0, 0, '1x'};
             set([c.targetExport, c.targetSaveFigure, c.targetCopyFigure, c.targetOverlayButton, c.targetOverlayRecompute, c.targetCombination, ...
                 c.targetResidualSave, c.targetResidualCopy, c.targetOverlayExport], 'Enable', 'off');
             showTargetResidualPanels(app, 1);

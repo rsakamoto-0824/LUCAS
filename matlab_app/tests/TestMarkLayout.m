@@ -433,7 +433,7 @@ classdef TestMarkLayout < matlab.unittest.TestCase
             app.optimizeMarkLayout();
             testCase.verifyFalse(any(startsWith(string(c.markOptMessage.Value), "⚠")));
             rows = readtable(sample, 'VariableNamingRule', 'preserve');
-            rows.measX = rows.measX + 1;
+            rows.MeasX = rows.MeasX + 1;   % サンプルは標準の列名
             file = [tempname, '.csv'];
             writetable(rows, file);
             fileCleanup = onCleanup(@() delete(file));

@@ -33,7 +33,7 @@ for w = 1:numel(WAFER_IDS)
     thickness = round(shape + offset + NOISE_SD_NM * randn(stream, numel(x), 1), 4);
     n = numel(x);
     rows{w} = table(repmat(WAFER_IDS(w), n, 1), x, y, thickness, repmat(CHAMBERS(w), n, 1), ...
-        'VariableNames', ["Wafer", "Xmm", "Ymm", "Thickness_nm", "Chamber"]);
+        'VariableNames', ["WaferId", "FieldPosX", "FieldPosY", "Thickness_nm", "Chamber"]);   % 標準の列名
 end
 writetable(vertcat(rows{:}), OUTPUT);
 fprintf('%s に %d 行を書き出しました。\n', OUTPUT, sum(cellfun(@height, rows)));

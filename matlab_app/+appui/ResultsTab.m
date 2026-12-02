@@ -8,6 +8,8 @@ classdef (Abstract) ResultsTab < appui.Core
             '成分）。実測値で補正：全 Mark の計測値で求めた補正。推定値で補正：学習に使った Mark の計測値とほかの Mark の推定値で' ...
             '求めた補正。どちらも計測値に当てた残差で、すべての点と推定対象の点（学習に使わなかった Mark）で比べます。']
         SELECTION_LIST_HEIGHT = 110   % グラフ・補正の悪化の「計測点の選び方」の一覧の高さ [px]
+        BOX_METRIC_TABLE_HEIGHT = 140 % 残差の箱ひげ図の下の、水準ごとの RMSE・MAE・R² の表の高さ [px]
+        SCATTER_SPLIT_MAX = 12        % 散布図をカテゴリごとに分けて並べるときの、カテゴリの数の上限（図が小さくなりすぎないように）
         SELECTION_LINE_STYLES = {'-', '--', ':', '-.'}   % 計測点の選び方ごとの線の種類（手法は色で分ける）
         SERIES_MARKERS = {'o', 's', 'd', '^', 'v', '>', '<', 'p', 'h', 'x'}   % 線の印（手法ごと、選び方で分けるときは選び方ごと）
         SELECTION_TOOLTIP = ['描く計測点の選び方（I 最適・D 最適・ランダムなど。Ctrl・Shift で複数）。手法 × 選び方ごとに' ...
@@ -49,12 +51,13 @@ classdef (Abstract) ResultsTab < appui.Core
             showEstimatedCorrection(app);
         end
 
-        function result = decomposeCorrectionVariance(app, methodPlan, scope)
+        function result = decomposeCorrectionVariance(app, methodPlan, scope, kind)
             %DECOMPOSECORRECTIONVARIANCE 「補正残差のばらつき分解」：補正前の値と、実測値・推定値で補正した残差（補正の段階ごと）の
             %   ばらつきを、Lot 間・Wafer 間・Shot 間・その他に分けて並べる（段ごとの 3σ か分散。Wafer が複数のとき、補正で
             %   Wafer 間のばらつきがどう変わるかが分かる。alignest.correctionVarianceDecomposition）。「実測値と推定値の補正」で
             %   比べた結果（手法・学習パターン・Wafer）を使う。methodPlan："手法｜学習パターン"、scope："すべての点"・
-            %   "推定対象の点"。省略すると画面の選択。result は分けた結果。
+            %   "推定対象の点"、kind："nested"（Lot・Wafer・Shot 間）・"components"（成分の回帰係数。「1. データ読込」と同じ）。
+            %   省略すると画面の選択。result は分けた結果。
             ensureTab(app, "results");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             c = app.Controls;
             if isempty(app.EstimatedCorrection)
@@ -70,11 +73,16 @@ classdef (Abstract) ResultsTab < appui.Core
             if nargin >= 3
                 c.correctionVarianceScope.Value = char(scope);
             end
+            if nargin >= 4
+                c.correctionVarianceKind.Value = char(kind);
+            end
+            kind = string(c.correctionVarianceKind.Value);
             result = alignest.correctionVarianceDecomposition(app.EstimatedCorrection, ...
-                string(c.correctionVarianceMethodPlan.Value), string(c.correctionVarianceScope.Value));
+                string(c.correctionVarianceMethodPlan.Value), string(c.correctionVarianceScope.Value), kind);
             app.CorrectionVariance = result;
             showVarianceDecomposition(app, result, "correction");
-            text = sprintf("%s・%s・%d Wafer。棒：", result.methodPlan, result.scope, result.nWafers) + ...
+            text = sprintf("%s・%s・%d Wafer。%s：", result.methodPlan, result.scope, result.nWafers, ...
+                ternary(kind == "components", "横軸の並び（点線で区切る）", "棒")) + ...
                 strjoin(result.categories + " = " + result.categoryNames, "、") + "。";
             if result.nWafers < 2
                 text = text + "Wafer が1枚なので Wafer 間のばらつきは 0 です（「実測値と推定値の補正」の Wafer で「すべて」を選ぶと" + ...
@@ -116,12 +124,13 @@ classdef (Abstract) ResultsTab < appui.Core
         end
 
         function candidates = findMeasurementCandidates(app, options)
-            %FINDMEASUREMENTCANDIDATES 「計測を足す場所」：選んだ手法・学習パターン・Wafer の評価点で、推定誤差（または GPR の
-            %   推定の分散）の大きい上位 n の場所、または閾値より大きい場所（Shot か Mark）を出す（alignest.measurementCandidates）。
+            %FINDMEASUREMENTCANDIDATES 「計測を足す場所」：選んだ手法・学習パターン・Wafer の評価点で、推定誤差（または Overlay
+            %   補正残差・GPR の推定の分散（Pro 版））の大きい上位 n の場所、または閾値より大きい場所（Shot か Mark）を出す（alignest.measurementCandidates）。
             %   既に必ず計測・計測しないにした場所は候補にしない。名前と値の組で画面の欄を変えられる：method（手法の番号）・group
-            %   （学習パターンの列）・wafer（Wafer の番号。0 = すべての Wafer）・criterion（"error"・"variance"）・axis（"xy"・
+            %   （学習パターンの列）・wafer（Wafer の番号。0 = すべての Wafer）・criterion（"error"・"overlay"・"variance"）・axis（"xy"・
             %   "X"・"Y"）・statistic（"mean"・"max"）・level（"shot"・"mark"）・mode（"top"：上位 n・"threshold"：閾値より大きい）・
-            %   count（上位の数）・threshold（閾値。推定誤差は nm、分散は nm²）。省略すると画面の選択。candidates は候補の表。
+            %   count（上位の数）・threshold（閾値。推定誤差・補正残差は nm、分散は nm²）。省略すると画面の選択。candidates は
+            %   候補の表。Overlay 補正残差は、推定値で補正した残差（「2. 面内推定の設定」の Overlay 補正の評価の式）の大きさ。
             arguments
                 app
                 options.method (1, 1) double
@@ -140,6 +149,9 @@ classdef (Abstract) ResultsTab < appui.Core
             if isempty(app.Results)
                 error('alignest:noResults', '先に「2. 面内推定の設定」で評価してください。');
             end
+            if isfield(options, "criterion") && options.criterion == "variance" && ~isPro(app)
+                error('alignest:edition', 'GPR の推定の分散は Pro 版の機能です。基準を推定誤差か Overlay 補正残差にしてください。');
+            end
             fields = ["method", "group", "wafer", "criterion", "axis", "statistic", "level", "mode", "count", "threshold"];
             controls = [c.candidateMethod, c.candidateGroup, c.candidateWafer, c.candidateCriterion, c.candidateAxis, ...
                 c.candidateStatistic, c.candidateLevel, c.candidateMode, c.candidateCount, c.candidateThreshold];
@@ -155,6 +167,9 @@ classdef (Abstract) ResultsTab < appui.Core
             updateCandidateModeControls(app);
             methodIndex = c.candidateMethod.Value;
             criterion = string(c.candidateCriterion.Value);
+            if criterion == "variance" && ~isPro(app)
+                error('alignest:edition', 'GPR の推定の分散は Pro 版の機能です。基準を推定誤差か Overlay 補正残差にしてください。');
+            end
             if criterion == "variance" && string(app.Results.methods(methodIndex).family) ~= "GPR"
                 error('alignest:candidateVariance', ['GPR の推定の分散は GPR の手法だけにあります。手法を GPR にするか、' ...
                     '基準を推定誤差にしてください。']);
@@ -164,7 +179,14 @@ classdef (Abstract) ResultsTab < appui.Core
                 unitIndex = alignest.evaluatedUnits(app.Results);
             end
             selection = struct("methodIndex", methodIndex, "groups", string(c.candidateGroup.Value), "unitIndex", unitIndex);
-            estimates = collectWithProgress(app, selection, app.MapCache, Inf, "計測を足す場所");
+            [estimates, ~, overlayPoints] = collectWithProgress(app, selection, app.MapCache, Inf, "計測を足す場所");
+            if criterion == "overlay"
+                if isempty(overlayPoints) || height(overlayPoints) == 0
+                    error('alignest:candidateOverlay', ['Overlay 補正残差は、Overlay 補正の評価をしたときだけ出せます。' ...
+                        '「2. 面内推定の設定」の Overlay 補正の評価で成分を選んで評価し直すか、基準を推定誤差にしてください。']);
+                end
+                estimates = filterEstimates(app, overlayPoints);   % Mark ごとの補正残差（評価の行を使う）
+            end
             level = string(c.candidateLevel.Value);
             sampling = app.Settings.sampling;
             if level == "mark"
@@ -353,7 +375,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 error('alignest:noEstimates', '評価点がありません（この組み合わせは推定できませんでした）。%s', ...
                     strjoin(messages, newline));
             end
-            analysis = alignest.residualAnalysis(estimates);
+            analysis = alignest.residualAnalysis(estimates, normalityTests=normalityTestChoice(app));
             app.Analysis = struct("estimates", estimates, "analysis", analysis, "selection", selection, ...
                 "messages", messages);
             showAnalysis(app);
@@ -428,6 +450,13 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             set(c.boxAxes, 'Visible', 'on');
             styleAxes(app, c.boxAxes, app.AXES_FONT_SIZE);
+            % 水準ごとの RMSE・MAE・R²
+            metrics = alignest.categoryMetrics(app.Analysis.estimates, factor.levels);
+            c.boxMetricTable.Data = [cellstr(metrics.method), cellstr(metrics.axis), cellstr(metrics.level), ...
+                num2cell(metrics.n), arrayfun(@(v) numberText(v, '%.3f'), metrics.rmse, 'UniformOutput', false), ...
+                arrayfun(@(v) numberText(v, '%.3f'), metrics.mae, 'UniformOutput', false), ...
+                arrayfun(@(v) numberText(v, '%.3f'), metrics.r2, 'UniformOutput', false)];
+            [summary.metrics] = deal(metrics);
             results = app.Results;
             selection = app.Analysis.selection;
             c.boxInfo.Text = sprintf("%s｜%s｜Wafer %d 枚｜判定（5%%）：%s", methodScopeText(results, selection), ...
@@ -435,8 +464,10 @@ classdef (Abstract) ResultsTab < appui.Core
         end
 
         function breakdown = measureTiming(app, unitIndex, planLabel, methodIndex, nRepeats)
-            %MEASURETIMING 選んだ Wafer・学習パターン・手法（複数可）の処理時間を段階ごとに測り、「処理時間の内訳」に
-            %   積み上げ横棒（秒・割合）と表で出す（alignest.timingBreakdown。評価の結果は変えない）。引数を省くと画面の選択。
+            %MEASURETIMING 選んだ Wafer・学習パターン（複数可）・手法（複数可）の処理時間を段階ごとに測り、「処理時間の内訳」に
+            %   積み上げ横棒（秒・割合）と表で出す（alignest.timingBreakdown。評価の結果は変えない）。学習パターンを2つ以上
+            %   選ぶと、学習パターン × 手法 の行を並べて比べる。planLabel は学習パターンの名前（複数なら string の配列）。
+            %   引数を省くと画面の選択。
             ensureTab(app, "results");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             c = app.Controls;
             if isempty(app.BaseResults) || isImportedResults(app.BaseResults) || isempty(app.Data)
@@ -445,7 +476,7 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             if nargin >= 2
                 c.timingWafer.Value = unitIndex;
-                c.timingPlan.Value = char(planLabel);
+                c.timingPlan.Value = cellstr(string(planLabel));
                 c.timingMethods.Value = num2cell(methodIndex);
             end
             if nargin >= 5
@@ -465,10 +496,15 @@ classdef (Abstract) ResultsTab < appui.Core
             else
                 specs = alignest.buildPlanSpecs(runSettings.sampling);
             end
-            spec = specs(string({specs.label}) == string(c.timingPlan.Value));
-            if isempty(spec)
-                error('alignest:timingBreakdown', '学習パターン「%s」がありません。', c.timingPlan.Value);
+            planLabels = reshape(string(c.timingPlan.Value), 1, []);
+            if isempty(planLabels)
+                error('alignest:timingBreakdown', '学習パターンを1つ以上選んでください。');
             end
+            [found, position] = ismember(planLabels, string({specs.label}));
+            if ~all(found)
+                error('alignest:timingBreakdown', '学習パターン「%s」がありません。', strjoin(planLabels(~found), "」「"));
+            end
+            chosenSpecs = specs(position);
             dialog = [];
             if app.Figure.Visible == "on"
                 dialog = uiprogressdlg(app.Figure, 'Title', '処理時間の内訳', 'Indeterminate', 'on', ...
@@ -476,8 +512,21 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             cleanup = onCleanup(@() closeDialog(dialog));
             unit = app.Data.units(c.timingWafer.Value);
-            breakdown = alignest.timingBreakdown(unit, spec(1), results.methods(methodIndex), runSettings, ...
-                c.timingRepeats.Value);
+            parts = cell(1, numel(chosenSpecs));
+            for k = 1:numel(chosenSpecs)
+                parts{k} = alignest.timingBreakdown(unit, chosenSpecs(k), results.methods(methodIndex), runSettings, ...
+                    c.timingRepeats.Value);
+                if numel(chosenSpecs) > 1
+                    % 学習パターンを並べて比べる：行の名前は「学習パターン｜手法」（学習パターンごとにまとめて並べる）
+                    parts{k}.table.methodLabel = chosenSpecs(k).label + "｜" + parts{k}.table.methodLabel;
+                end
+                % 学習パターンの名前（列 plan は段階「学習パターンの作成」の秒数なので、別の名前にする）
+                parts{k}.table.planLabel = repmat(string(chosenSpecs(k).label), height(parts{k}.table), 1);
+            end
+            breakdown = parts{1};
+            breakdown.table = vertcat(cellfun(@(part) part.table, parts, 'UniformOutput', false));
+            breakdown.table = vertcat(breakdown.table{:});
+            breakdown.plans = string({chosenSpecs.label});
             app.Timing = breakdown;
             alignest.plot.timingBars(c.timingAxes(1), c.timingAxes(2), breakdown);
             set(c.timingAxes, 'Visible', 'on');
@@ -496,8 +545,14 @@ classdef (Abstract) ResultsTab < appui.Core
             c.timingTable.ColumnName = cellstr(["手法", "合計 [秒]", breakdown.labels + " [秒]"]);
             c.timingTable.ColumnWidth = [{scaledPixels(app, app.METHOD_COLUMN_WIDTH), scaledPixels(app, 90)}, ...
                 repmat({'auto'}, 1, numel(breakdown.stages))];
-            c.timingInfo.Text = sprintf("%s｜%s｜学習点 X %d・Y %d、評価点 X %d・Y %d", unit.label, spec(1).label, ...
-                breakdown.nTrain, breakdown.nTest);
+            if numel(chosenSpecs) == 1
+                c.timingInfo.Text = sprintf("%s｜%s｜学習点 X %d・Y %d、評価点 X %d・Y %d", unit.label, chosenSpecs.label, ...
+                    breakdown.nTrain, breakdown.nTest);
+            else
+                points = cellfun(@(part) sprintf("%d", part.nTrain(1)), parts);
+                c.timingInfo.Text = sprintf("%s｜学習パターン %d 個を比べました（学習点 X：%s）。行は「学習パターン｜手法」。", ...
+                    unit.label, numel(chosenSpecs), strjoin(string(breakdown.plans) + " " + points + " 点", "、"));
+            end
         end
 
         function summary = drawScatter(app, methodIndex, group, unitIndex, colorBy)
@@ -522,24 +577,60 @@ classdef (Abstract) ResultsTab < appui.Core
             if height(estimates) == 0
                 error('alignest:noEstimates', '評価点がありません（この組み合わせは推定できませんでした）。');
             end
-            categories = scatterCategories(app, estimates, string(c.scatterColor.Value));
+            colorBy = string(c.scatterColor.Value);
+            categories = scatterCategories(app, estimates, colorBy);
             spec = resultSpec(app);
-            summary = alignest.plot.estimateScatter(c.scatterAxes(1), estimates.measX, estimates.estimateX, categories, ...
-                spec.labels(1), spec.unit);
+            swap = c.scatterSwap.Value;
+            c.scatterSplit.Enable = onOff(colorBy ~= "none");
+            split = c.scatterSplit.Value && colorBy ~= "none";
+            axisNames = ["X", "Y"];
+            measured = [estimates.measX, estimates.measY];
+            estimated = [estimates.estimateX, estimates.estimateY];
+            nAxes = 2 - spec.scalar;   % 1変数は Y 成分が無い
+            titles = [spec.labels(1), "Y"];
+            % いつもの表示：X・Y の2つの図（カテゴリは色で分ける）
+            summary = alignest.plot.estimateScatter(c.scatterAxes(1), measured(:, 1), estimated(:, 1), categories, ...
+                titles(1), spec.unit, swap=swap);
             if spec.scalar
-                c.scatterAxesGrid.ColumnWidth = {'1x', 0};   % 1変数は Y 成分が無い
+                c.scatterAxesGrid.ColumnWidth = {'1x', 0};
                 cla(c.scatterAxes(2), 'reset');
                 c.scatterAxes(2).Visible = 'off';
             else
                 c.scatterAxesGrid.ColumnWidth = {'1x', '1x'};
                 c.scatterAxes(2).Visible = 'on';
-                summary(2) = alignest.plot.estimateScatter(c.scatterAxes(2), estimates.measY, estimates.estimateY, ...
-                    categories, "Y");
+                summary(2) = alignest.plot.estimateScatter(c.scatterAxes(2), measured(:, 2), estimated(:, 2), ...
+                    categories, titles(2), spec.unit, swap=swap);
             end
             styleAxes(app, c.scatterAxes, app.AXES_FONT_SIZE);
+            delete(c.scatterSplitPanel.Children);
+            c.scatterArea.RowHeight = {'1x', 0};
+            splitText = "";
+            if split
+                % カテゴリごとに分けた図：上の段が X、下の段が Y。色は色分けの図と同じ
+                levels = scatterLevels(categories);
+                if numel(levels) > app.SCATTER_SPLIT_MAX
+                    error('alignest:scatterSplit', ['カテゴリが %d 個あり、分けて並べられる %d 個を超えています。' ...
+                        '色分けの項目を選び直すか、Wafer を絞ってください。'], numel(levels), app.SCATTER_SPLIT_MAX);
+                end
+                c.scatterArea.RowHeight = {0, '1x'};
+                layout = tiledlayout(c.scatterSplitPanel, nAxes, numel(levels), 'TileSpacing', 'compact', ...
+                    'Padding', 'compact');
+                colors = lines(max(numel(levels), 1));
+                for a = 1:nAxes
+                    for k = 1:numel(levels)
+                        ax = nexttile(layout);
+                        rows = string(categories) == levels(k);
+                        alignest.plot.estimateScatter(ax, measured(rows, a), estimated(rows, a), ...
+                            repmat(levels(k), nnz(rows), 1), titles(a) + "：" + levels(k), spec.unit, swap=swap, ...
+                            compactTitle=true, colors=colors(k, :));
+                        styleAxes(app, ax, app.AXES_FONT_SIZE);
+                    end
+                end
+                splitText = sprintf("カテゴリごとに %d 個の図に分けました。", numel(levels));
+            end
             c.scatterInfo.Text = sprintf('%s｜%s｜Wafer %d 枚｜色：%s。', app.Results.methods(selection.methodIndex).label, ...
                 selection.groups, numel(unitIndex), string(c.scatterColor.Items{strcmp(c.scatterColor.ItemsData, ...
-                c.scatterColor.Value)})) + filterNote(app);
+                c.scatterColor.Value)})) + ternary(swap, "横軸は推定値。", "") + splitText + filterNote(app);
         end
 
         function summary = drawResidualVariables(app, methodIndex, group, unitIndex, variable)
@@ -702,7 +793,8 @@ classdef (Abstract) ResultsTab < appui.Core
             % 評価で求めた推定値は記憶（app.MapCache）にあるので、推定し直さずに使う
             [estimates, messages, overlayPoints] = collectWithProgress(app, selection, app.MapCache, app.EXCEL_MAX_DATA_ROWS, ...
                 "推定値を計算しています", true);
-            analysis = alignest.residualAnalysis(estimates(estimates.role == "評価", :));
+            analysis = alignest.residualAnalysis(estimates(estimates.role == "評価", :), ...
+                normalityTests=normalityTestChoice(app));
             notes = ["読み込んだファイル", app.FilePath; "書き出した範囲", scopeText; ...
                 "手法", strjoin(string({results.methods(selection.methodIndex).label}), "、"); ...
                 "学習パターンの列", strjoin(selection.groups, "、"); ...
@@ -879,8 +971,8 @@ classdef (Abstract) ResultsTab < appui.Core
 
             % 表・グラフ・比較・誤差の分布は、それぞれ画面の幅いっぱいに出す（手法の名前が切れないように）
             % 中のタブは4つのまとまり（表・グラフ／計測配置／誤差の分析／補正の比較）に分け、その中にタブを並べる
-            % （15 個を1列に並べると、矢印を押さないと見えないタブが出るため）。処理時間の内訳は、まとまりと同じ段の
-            % 5つ目のタブ。開くタブは showResultTab で選ぶ
+            % （15 個を1列に並べると、矢印を押さないと見えないタブが出るため）。分布の比較と処理時間の内訳は、まとまりと
+            % 同じ段の5つ目・6つ目のタブ。開くタブは showResultTab で選ぶ
             c.resultTabs = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.onResultCategoryChanged());
             onInner = @(~, event) app.onResultTabChanged(event);
             categoryTabs = [uitab(c.resultTabs, 'Title', '表・グラフ'), uitab(c.resultTabs, 'Title', '計測配置'), ...
@@ -997,9 +1089,15 @@ classdef (Abstract) ResultsTab < appui.Core
             label(ruleGrid, '選び方', 1, 5);
             label(ruleGrid, '上位 n', 1, 6);
             label(ruleGrid, '閾値', 1, 7);
-            c.candidateCriterion = uidropdown(ruleGrid, 'Items', {'推定誤差', 'GPR の推定の分散'}, ...
-                'ItemsData', {'error', 'variance'}, 'Enable', 'off', 'Tooltip', ['推定誤差：評価点の |計測値 − 推定値|。' ...
-                'GPR の推定の分散：推定した面のばらつき（GPR の手法だけ。計測値に依らず、点の配置で決まる）。']);
+            [criterionItems, criterionData] = deal({'推定誤差', 'Overlay 補正残差', 'GPR の推定の分散'}, ...
+                {'error', 'overlay', 'variance'});
+            if ~isPro(app)
+                [criterionItems, criterionData] = deal(criterionItems(1:2), criterionData(1:2));   % 推定の分散は Pro 版だけ
+            end
+            c.candidateCriterion = uidropdown(ruleGrid, 'Items', criterionItems, 'ItemsData', criterionData, 'Enable', 'off', ...
+                'Tooltip', ['推定誤差：評価点の |計測値 − 推定値|。Overlay 補正残差：推定値で補正した評価点の残差の大きさ' ...
+                '（「2. 面内推定の設定」の Overlay 補正の評価の式。評価で Overlay 補正の評価をしたとき）。' ...
+                'GPR の推定の分散（Pro 版）：推定した面のばらつき（GPR の手法だけ。計測値に依らず、点の配置で決まる）。']);
             place(c.candidateCriterion, 2, 1);
             c.candidateAxis = uidropdown(ruleGrid, 'Items', {'X・Y の大きさ', 'X', 'Y'}, 'ItemsData', {'xy', 'X', 'Y'}, ...
                 'Enable', 'off', 'Tooltip', 'X・Y の大きさ：推定誤差は √(X² + Y²)、分散は X + Y。');
@@ -1015,11 +1113,11 @@ classdef (Abstract) ResultsTab < appui.Core
                 'Enable', 'off', 'ValueChangedFcn', @(~, ~) app.updateCandidateModeControls(), 'Tooltip', ['上位 n：値の大きい順に ' ...
                 'n 個。閾値より大きい：場所の値が閾値より大きい場所をすべて。']);
             place(c.candidateMode, 2, 5);
-            c.candidateCount = uispinner(ruleGrid, 'Limits', [1, 1000], 'RoundFractionalValues', 'on', 'Value', 10, ...
+            c.candidateCount = uispinner(ruleGrid, 'Limits', [1, 1000], 'RoundFractionalValues', 'on', 'Value', 5, ...
                 'Enable', 'off');
             place(c.candidateCount, 2, 6);
             c.candidateThreshold = uieditfield(ruleGrid, 'numeric', 'Limits', [0, Inf], 'Value', 10, 'Enable', 'off', ...
-                'Tooltip', '推定誤差は nm、GPR の推定の分散は nm²。場所の値（集計した値）と比べます。');
+                'Tooltip', '推定誤差・Overlay 補正残差は nm、GPR の推定の分散は nm²。場所の値（集計した値）と比べます。');
             place(c.candidateThreshold, 2, 7);
             c.findCandidatesButton = uibutton(ruleGrid, 'Text', '候補を出す', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onFindMeasurementCandidates());
@@ -1171,24 +1269,34 @@ classdef (Abstract) ResultsTab < appui.Core
             c.exportEstimates = uibutton(analysisControls, 'Text', '推定値を Excel に書き出す…', ...
                 'ButtonPushedFcn', @(~, ~) app.onExportEstimates());
             place(c.exportEstimates, 2, 6);
+            place(figureOutputButtons(app, analysisControls, "analysisHistogram", "推定値と誤差の分布.png"), 1, 6);
             c.histogramGrid = uigridlayout(analysisGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
             c.histogramAxes = [uiaxes(c.histogramGrid), uiaxes(c.histogramGrid)];
             c.normalityTable = uitable(analysisGrid, 'RowName', {}, 'ColumnName', {'手法', '軸', '点数', '平均 [nm]', ...
                 '標準偏差 [nm]', '歪度', '尖度（過剰）', 'Shapiro–Wilk W', 'p 値', 'Anderson–Darling A²', 'p 値', ...
                 'Jarque–Bera', 'p 値', '判定'}, ...
                 'ColumnWidth', {150, 40, 60, 80, 105, 60, 90, 170, 70, 170, 70, 100, 70, 'auto'});
+            if ~isPro(app)
+                % 通常版の正規性検定は Shapiro–Wilk だけ（Anderson–Darling・Jarque–Bera の列は幅 0 で出さない）
+                widths = c.normalityTable.ColumnWidth;
+                widths(10:13) = {0};
+                c.normalityTable.ColumnWidth = widths;
+            end
             c.anovaTable = uitable(analysisGrid, 'RowName', {}, 'ColumnName', {'手法', '軸', '質的変数', ...
                 '水準ごとの平均残差 [nm]（点数）', 'F（一元配置）', 'p 値', 'η²', 'F（ほかの変数で調整）', 'p 値', ...
                 '判定・メモ'}, 'ColumnWidth', {150, 40, 125, 340, 100, 70, 55, 150, 70, 'auto'});
             c.analysisNote = uilabel(analysisGrid, 'WordWrap', 'on', 'Text', '', ...
                 'Tooltip', ['評価点は学習しなかった Shot の有効な Mark。選んだ Wafer の評価点をまとめて検定します。' ...
-                'Shapiro–Wilk は 3〜5000 点のときだけ計算し、判定に使います（超えるときは Anderson–Darling）。' ...
+                'Shapiro–Wilk は 3〜5000 点のときだけ計算し、判定に使います（超えるときは Anderson–Darling。' ...
+                '通常版は Shapiro–Wilk だけで、範囲外は判定しません）。' ...
                 '計算しなかったときは、表の W の欄に理由（点数など）を出します。' ...
                 '「ほかの変数で調整」は、ほかの質的変数の効果を差し引いた主効果（交互作用なし、Type II）の検定です。']);
             % 残差の箱ひげ図：「推定値と誤差の分布」で分析した残差を、質的変数の水準ごとに X・Y 別に描く（ANOVA の中身を見る）
             c.boxTab = uitab(groups(3), 'Title', '残差の箱ひげ図');
-            boxGrid = uigridlayout(c.boxTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 8, 'RowSpacing', 8);
-            boxControls = uigridlayout(boxGrid, [1, 3], 'ColumnWidth', {'fit', 260, '1x'}, 'Padding', 0);
+            boxGrid = uigridlayout(c.boxTab, [4, 1], 'RowHeight', {'fit', '1x', app.BOX_METRIC_TABLE_HEIGHT, 'fit'}, ...
+                'Padding', 8, 'RowSpacing', 8);
+            boxControls = uigridlayout(boxGrid, [1, 4], 'ColumnWidth', {'fit', 260, '1x', 'fit'}, 'Padding', 0);
+            place(figureOutputButtons(app, boxControls, "residualBox", "残差の箱ひげ図.png"), 1, 4);
             label(boxControls, '質的変数', 1, 1);
             c.boxFactor = uidropdown(boxControls, 'Items', {'—'}, 'Enable', 'off', ...
                 'ValueChangedFcn', @(~, ~) app.onDrawResidualBoxplot(), 'Tooltip', ['「推定値と誤差の分布」の ANOVA と同じ' ...
@@ -1197,9 +1305,15 @@ classdef (Abstract) ResultsTab < appui.Core
             boxAxesGrid = uigridlayout(boxGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
             c.boxAxes = [uiaxes(boxAxesGrid), uiaxes(boxAxesGrid)];
             set(c.boxAxes, 'Visible', 'off');
+            % 水準（カテゴリ）ごとの RMSE・MAE・決定係数（alignest.categoryMetrics）
+            c.boxMetricTable = uitable(boxGrid, 'RowName', {}, 'ColumnName', {'手法', '軸', '水準', '点数', 'RMSE [nm]', ...
+                'MAE [nm]', '決定係数 R²'}, 'ColumnWidth', {200, 40, 160, 60, 90, 90, 'auto'}, 'Data', {});
+            place(c.boxMetricTable, 3, 1);
             c.boxInfo = uilabel(boxGrid, 'WordWrap', 'on', 'Text', '');
+            place(c.boxInfo, 4, 1);
             c.scatterTab = uitab(groups(3), 'Title', '推定値と実測値の散布図');
-            scatterGrid = uigridlayout(c.scatterTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 8, 'RowSpacing', 8);
+            scatterGrid = uigridlayout(c.scatterTab, [4, 1], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, 'Padding', 8, ...
+                'RowSpacing', 8);
             scatterControls = uigridlayout(scatterGrid, [2, 5], 'ColumnWidth', {'1x', 150, 220, 240, 'fit'}, ...
                 'RowHeight', {'fit', 'fit'}, 'Padding', 0);
             label(scatterControls, '手法', 1, 1);
@@ -1212,15 +1326,37 @@ classdef (Abstract) ResultsTab < appui.Core
             place(c.scatterGroup, 2, 2);
             c.scatterWafer = uidropdown(scatterControls, 'Items', {'—'});
             place(c.scatterWafer, 2, 3);
-            c.scatterColor = uidropdown(scatterControls, 'Items', {'—'}, ...
+            c.scatterColor = uidropdown(scatterControls, 'Items', {'—'}, 'ValueChangedFcn', @(~, ~) app.onScatterOptionChanged(), ...
                 'Tooltip', ['点の色を分ける項目（LotID・EqpId・Operation・Scan 方向・Mark 番号・Shot 行・外周と内側' ...
                 '（「2. 面内推定の設定」の外周の半径）・象限・ファイルのその他の列）']);
             place(c.scatterColor, 2, 4);
             c.drawScatterButton = uibutton(scatterControls, 'Text', '描く', 'ButtonPushedFcn', @(~, ~) app.onDrawScatter());
             place(c.drawScatterButton, 2, 5);
-            c.scatterAxesGrid = uigridlayout(scatterGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
+            % 表示の選び方（軸の入れ替え・カテゴリごとに分ける）と、図の保存・コピー
+            scatterOptions = uigridlayout(scatterGrid, [1, 4], 'ColumnWidth', {'fit', 'fit', '1x', 'fit'}, 'Padding', 0);
+            place(scatterOptions, 2, 1);
+            redrawScatter = @(~, ~) app.onScatterOptionChanged();
+            c.scatterSwap = uicheckbox(scatterOptions, 'Text', 'X・Y 軸を入れ替える（横軸 = 推定値）', 'Value', false, ...
+                'ValueChangedFcn', redrawScatter, 'Tooltip', ['横軸を推定値、縦軸を実測値にします（回帰直線は 実測値 = a + b·推定値）。' ...
+                'r・r²・RMSE は変わりません。']);
+            place(c.scatterSwap, 1, 1);
+            c.scatterSplit = uicheckbox(scatterOptions, 'Text', 'カテゴリごとに散布図を分ける', 'Value', false, ...
+                'ValueChangedFcn', redrawScatter, 'Enable', 'off', 'Tooltip', sprintf(['色分けに質的変数（Lot・装置・Scan 方向・' ...
+                'Mark 番号など）を選んだとき、カテゴリごとに別の散布図に分けて並べます（上の段が X、下の段が Y。' ...
+                'カテゴリは %d 個まで）。'], app.SCATTER_SPLIT_MAX));
+            place(c.scatterSplit, 1, 2);
+            scatterOutputs = figureOutputButtons(app, scatterOptions, "scatter", "推定値と実測値の散布図.png");
+            place(scatterOutputs, 1, 4);
+            % 図：X・Y の2つの図（いつもの表示）か、カテゴリごとに分けた図（scatterSplitPanel。使わない方は高さ 0）
+            c.scatterArea = uigridlayout(scatterGrid, [2, 1], 'RowHeight', {'1x', 0}, 'Padding', 0, 'RowSpacing', 0);
+            place(c.scatterArea, 3, 1);
+            c.scatterAxesGrid = uigridlayout(c.scatterArea, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
+            place(c.scatterAxesGrid, 1, 1);
             c.scatterAxes = [uiaxes(c.scatterAxesGrid), uiaxes(c.scatterAxesGrid)];
+            c.scatterSplitPanel = uipanel(c.scatterArea, 'BorderType', 'none');
+            place(c.scatterSplitPanel, 2, 1);
             c.scatterInfo = uilabel(scatterGrid, 'WordWrap', 'on', 'Text', '');
+            place(c.scatterInfo, 4, 1);
             % 残差と説明変数：評価点の残差に、説明変数（座標・半径・方位角・Shot 内の位置）の傾向が残っていないかを見る
             c.residualVariableTab = uitab(groups(3), 'Title', '残差と説明変数');
             variableGrid = uigridlayout(c.residualVariableTab, [4, 1], 'RowHeight', {'fit', '1x', 118, 'fit'}, ...
@@ -1247,14 +1383,16 @@ classdef (Abstract) ResultsTab < appui.Core
             c.drawResidualVariableButton = uibutton(variableControls, 'Text', '描く', ...
                 'ButtonPushedFcn', @(~, ~) app.onDrawResidualVariables(false));
             place(c.drawResidualVariableButton, 2, 5);
+            place(figureOutputButtons(app, variableControls, "residualVariable", "残差と説明変数.png"), 1, 5);
             c.residualVariableAxesGrid = uigridlayout(variableGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
             c.residualVariableAxes = [uiaxes(c.residualVariableAxesGrid), uiaxes(c.residualVariableAxesGrid)];
             set(c.residualVariableAxes, 'Visible', 'off');
             c.residualVariableTable = uitable(variableGrid, 'RowName', {}, 'ColumnName', {'説明変数', 'X の残差：r', ...
                 'p 値', 'Y の残差：r', 'p 値', '点数'}, 'ColumnWidth', {220, 110, 90, 110, 90, 'auto'});
             c.residualVariableInfo = uilabel(variableGrid, 'WordWrap', 'on', 'Text', '');
-            % 分布の比較：Wafer 全面・学習データ・予測対象の計測値と、予測対象の実測値と推定値
-            c.distributionTab = uitab(groups(3), 'Title', '分布の比較');
+            % 分布の比較：Wafer 全面・学習データ・予測対象の計測値と、予測対象の実測値と推定値（まとまりと同じ段のタブ。
+            % 処理時間の内訳の左）
+            c.distributionTab = uitab(c.resultTabs, 'Title', '分布の比較');
             distributionGrid = uigridlayout(c.distributionTab, [4, 1], 'RowHeight', {'fit', '1.5x', '1x', 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 8);
             distributionControls = uigridlayout(distributionGrid, [2, 5], 'ColumnWidth', {'1x', 150, 220, 90, 'fit'}, ...
@@ -1275,6 +1413,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.compareDistributionsButton = uibutton(distributionControls, 'Text', '比べる', ...
                 'ButtonPushedFcn', @(~, ~) app.onCompareDistributions());
             place(c.compareDistributionsButton, 2, 5);
+            place(figureOutputButtons(app, distributionControls, "distribution", "分布の比較.png"), 1, 5);
             distributionAxesGrid = uigridlayout(distributionGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 12);
             c.distributionAxes = [uiaxes(distributionAxesGrid), uiaxes(distributionAxesGrid)];
             set(c.distributionAxes, 'Visible', 'off');
@@ -1298,7 +1437,8 @@ classdef (Abstract) ResultsTab < appui.Core
             label(timingControls, '測る回数', 1, 4);
             c.timingWafer = uidropdown(timingControls, 'Items', {'—'}, 'Enable', 'off');
             place(c.timingWafer, 2, 1);
-            c.timingPlan = uidropdown(timingControls, 'Items', {'—'}, 'Enable', 'off');
+            c.timingPlan = uilistbox(timingControls, 'Items', {'—'}, 'Multiselect', 'on', 'Enable', 'off', ...
+                'Tooltip', '測る学習パターン（Ctrl・Shift で複数。複数選ぶと、学習パターンごとの処理時間を並べて比べます）。');
             place(c.timingPlan, 2, 2);
             c.timingMethods = uilistbox(timingControls, 'Items', {}, 'Multiselect', 'on', 'Enable', 'off');
             place(c.timingMethods, 2, 3);
@@ -1317,7 +1457,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.estimatedCorrectionTab = uitab(groups(4), 'Title', '実測値と推定値の補正');
             correctionGrid = uigridlayout(c.estimatedCorrectionTab, [4, 1], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 6);
-            correctionControls = uigridlayout(correctionGrid, [2, 4], 'ColumnWidth', {'1x', 220, 220, 'fit'}, ...
+            correctionControls = uigridlayout(correctionGrid, [2, 5], 'ColumnWidth', {'1x', 220, 220, 'fit', 'fit'}, ...
                 'RowHeight', {'fit', app.ANALYSIS_METHOD_LIST_HEIGHT}, 'Padding', 0);
             label(correctionControls, '手法', 1, 1);
             label(correctionControls, '学習パターン', 1, 2);
@@ -1332,25 +1472,43 @@ classdef (Abstract) ResultsTab < appui.Core
             c.compareEstimatedCorrectionButton = uibutton(correctionControls, 'Text', '比べる', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onCompareEstimatedCorrection());
             place(c.compareEstimatedCorrectionButton, 2, 4);
+            % 図の表示：エラーバー・水平線（描いた図をすぐ描き直す）と、図の保存・コピー
+            redrawCorrection = @(~, ~) app.onEstimatedCorrectionDisplayChanged();
+            displayGrid = uigridlayout(correctionControls, [2, 2], 'ColumnWidth', {'fit', 170}, ...
+                'RowHeight', {'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 4);
+            place(displayGrid, 2, 5);
+            label(displayGrid, 'エラーバー', 1, 1);
+            c.estimatedCorrectionErrorBar = uidropdown(displayGrid, 'Items', {'なし', '±1σ（Wafer ごとの値）', ...
+                '最小〜最大（Wafer ごとの値）'}, 'ItemsData', {'none', 'sd', 'range'}, 'Value', 'none', ...
+                'ValueChangedFcn', redrawCorrection, 'Tooltip', ['棒（すべての Wafer をまとめた |平均|+3σ）に、Wafer ごとの' ...
+                '|平均|+3σ のばらつき（標準偏差、または最小〜最大）を重ねます。Wafer が2枚以上のときに描きます。']);
+            place(c.estimatedCorrectionErrorBar, 1, 2);
+            label(displayGrid, '水平線 [nm]', 2, 1);
+            c.estimatedCorrectionLines = uieditfield(displayGrid, 'text', 'Value', '', 'ValueChangedFcn', redrawCorrection, ...
+                'Placeholder', '例：2.5 3', 'Tooltip', ['棒グラフに水平線を引く値 [nm]（空白・カンマで区切って複数。空欄なら' ...
+                '引かない）。規格や目標の値と比べるときに使います（補正残差のばらつき分解の棒にも引きます）。']);
+            place(c.estimatedCorrectionLines, 2, 2);
+            % 図の保存・コピーは見出しの段の右（手法の一覧の高さの段に収まらないため）
+            place(figureOutputButtons(app, correctionControls, "estimatedCorrection", "実測値と推定値の補正.png"), 1, 5);
             c.estimatedCorrectionModel = uilabel(correctionGrid, 'WordWrap', 'on', 'FontColor', app.Palette.muted, ...
                 'UserData', "muted", 'Text', app.CORRECTION_MODEL_NOTE);
             % 図と表は中のタブで切り替える（図を4つ並べるので、表と縦に並べると図が狭くなる）
             correctionViews = uitabgroup(correctionGrid);
+            c.estimatedCorrectionViews = correctionViews;
             c.estimatedCorrectionChartTab = uitab(correctionViews, 'Title', '図');
             tableTab = uitab(correctionViews, 'Title', '表');
             c.estimatedCorrectionTable = uitable(uigridlayout(tableTab, [1, 1], 'Padding', 4), 'RowName', {}, 'Data', table());
             % 図：上がすべての点、下が推定対象の点。左が X、右が Y（実測値で補正・推定値で補正の2色の棒）
-            correctionAxesGrid = uigridlayout(c.estimatedCorrectionChartTab, [2, 2], 'Padding', 4, ...
-                'RowSpacing', 6, 'ColumnSpacing', 8);
-            c.estimatedCorrectionAxes = [uiaxes(correctionAxesGrid), uiaxes(correctionAxesGrid), ...
-                uiaxes(correctionAxesGrid), uiaxes(correctionAxesGrid)];
+            % 凡例は右の列の図だけに出し、4つの図の大きさをそろえる（ばらつき分解と同じ並び）
+            [~, c.estimatedCorrectionAxes, c.estimatedCorrectionLegendAxes] = varianceAxesLayout(app, ...
+                c.estimatedCorrectionChartTab);
             c.estimatedCorrectionInfo = uilabel(correctionGrid, 'WordWrap', 'on', 'Text', '');
             % 補正残差のばらつき分解：補正前の値と、実測値・推定値で補正した残差のばらつきを Lot 間・Wafer 間などに分けて比べる
             c.correctionVarianceTab = uitab(groups(4), 'Title', '補正残差のばらつき分解');
             varianceGrid = uigridlayout(c.correctionVarianceTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 6);
-            varianceControls = uigridlayout(varianceGrid, [1, 9], 'ColumnWidth', {'fit', 280, 'fit', 150, 'fit', 'fit', 110, ...
-                '1x', 'fit'}, 'Padding', 0);
+            varianceControls = uigridlayout(varianceGrid, [1, 11], 'ColumnWidth', {'fit', 280, 'fit', 150, 'fit', 'fit', 110, ...
+                'fit', 200, '1x', 'fit'}, 'Padding', 0);
             label(varianceControls, '手法｜学習パターン', 1, 1);
             c.correctionVarianceMethodPlan = uidropdown(varianceControls, 'Items', {'—'}, 'ItemsData', {''}, ...
                 'Enable', 'off', 'ValueChangedFcn', @(~, ~) app.onCorrectionVarianceChanged());
@@ -1370,13 +1528,20 @@ classdef (Abstract) ResultsTab < appui.Core
             c.correctionVarianceQuantity = varianceQuantityDropdown(varianceControls, ...
                 @(~, ~) app.setVarianceQuantity("correction"));
             place(c.correctionVarianceQuantity, 1, 7);
+            label(varianceControls, '分け方', 1, 8);
+            c.correctionVarianceKind = uidropdown(varianceControls, 'Items', {'Lot・Wafer・Shot 間', '成分（Shift・倍率・回転）'}, ...
+                'ItemsData', {'nested', 'components'}, 'Value', 'nested', 'Enable', 'off', ...
+                'ValueChangedFcn', @(~, ~) app.onCorrectionVarianceChanged(), 'Tooltip', ['Lot・Wafer・Shot 間：補正前の値と' ...
+                '補正した残差の分散成分。成分：「1. データ読込」のばらつき分解と同じく、Wafer ごとの全体 Shift・Wafer 倍率・' ...
+                '回転・Shot 倍率・回転の回帰係数・残留 3σ・|平均|+3σ を、補正前・実測値で補正・推定値で補正の順に並べます。']);
+            place(c.correctionVarianceKind, 1, 9);
             [outputGrid, c.correctionVarianceOutputs] = varianceOutputButtons(app, varianceControls, "correction");   % 右端
-            place(outputGrid, 1, 9);
+            place(outputGrid, 1, 11);
             c.correctionVarianceViews = uitabgroup(varianceGrid);
             c.correctionVarianceChartTab = uitab(c.correctionVarianceViews, 'Title', '図');
             varianceTableTab = uitab(c.correctionVarianceViews, 'Title', '表');
-            [c.correctionVarianceAxesGrid, c.correctionVarianceAxes, c.correctionVarianceLegendAxes] = ...
-                varianceAxesLayout(app, c.correctionVarianceChartTab);
+            [c.correctionVarianceChartGrid, c.correctionVarianceAxesGrid, c.correctionVarianceAxes, ...
+                c.correctionVarianceLegendAxes, c.correctionCoefficientAxes] = varianceChartLayout(app, c.correctionVarianceChartTab);
             c.correctionVarianceTable = uitable(uigridlayout(varianceTableTab, [1, 1], 'Padding', 4), 'RowName', {}, ...
                 'Data', table());
             c.correctionVarianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', app.CORRECTION_VARIANCE_NOTE);
@@ -1390,9 +1555,10 @@ classdef (Abstract) ResultsTab < appui.Core
             ESTIMATED_COLOR = [0.85, 0.33, 0.10];
             c = app.Controls;
             comparison = app.EstimatedCorrection;
-            for ax = c.estimatedCorrectionAxes
+            for ax = [c.estimatedCorrectionAxes, c.estimatedCorrectionLegendAxes]
                 cla(ax, 'reset');
                 legend(ax, 'off');
+                ax.Visible = 'off';
             end
             removeStyle(c.estimatedCorrectionTable);
             refreshCorrectionVariance(app);   % 補正残差のばらつき分解も同じ結果で描き直す
@@ -1416,23 +1582,41 @@ classdef (Abstract) ResultsTab < appui.Core
                 addStyle(c.estimatedCorrectionTable, uistyle('FontWeight', 'bold'), 'row', totals);
             end
             all_ = t(t.wafer == "すべての Wafer", :);
+            perWafer = t(t.wafer ~= "すべての Wafer", :);
             names = unique(all_.method + "｜" + all_.plan, 'stable');
             scopes = ["すべての点", "推定対象の点"];
             axisNames = ["X", "Y"];
+            errorKind = string(c.estimatedCorrectionErrorBar.Value);
+            lineValues = horizontalLineValues(c.estimatedCorrectionLines.Value);
             for s = 1:numel(scopes)
                 for a = 1:numel(axisNames)
                     ax = c.estimatedCorrectionAxes((s - 1) * 2 + a);
+                    ax.Visible = 'on';
                     values = nan(numel(names), 2);
+                    [low, high] = deal(nan(numel(names), 2));   % エラーバーの下・上の長さ
                     for k = 1:numel(names)
                         row = all_(all_.method + "｜" + all_.plan == names(k) & all_.scope == scopes(s) & ...
                             all_.axis == axisNames(a), :);
                         if ~isempty(row)
                             values(k, :) = [row.measured(1), row.estimated(1)];
                         end
+                        wafers = perWafer(perWafer.method + "｜" + perWafer.plan == names(k) & ...
+                            perWafer.scope == scopes(s) & perWafer.axis == axisNames(a), :);
+                        [low(k, :), high(k, :)] = errorLengths(values(k, :), [wafers.measured, wafers.estimated], ...
+                            errorKind);
                     end
                     bars = bar(ax, 1:numel(names), values, 'grouped');
                     set(bars(1), 'FaceColor', MEASURED_COLOR, 'DisplayName', '実測値で補正');
                     set(bars(2), 'FaceColor', ESTIMATED_COLOR, 'DisplayName', '推定値で補正');
+                    if errorKind ~= "none" && any(isfinite(low(:)))
+                        hold(ax, 'on');
+                        for b = 1:2
+                            errorbar(ax, bars(b).XEndPoints, values(:, b), low(:, b), high(:, b), 'k', ...
+                                'LineStyle', 'none', 'LineWidth', 1, 'CapSize', 6, 'HandleVisibility', 'off');
+                        end
+                        hold(ax, 'off');
+                    end
+                    drawHorizontalLines(ax, lineValues);
                     % 手法・学習パターンの名前は長いので、横軸は番号にして、番号の意味は図の下の説明に出す
                     xticks(ax, 1:numel(names));
                     xticklabels(ax, cellstr(string(1:numel(names))));
@@ -1442,17 +1626,40 @@ classdef (Abstract) ResultsTab < appui.Core
                     title(ax, scopes(s) + "（" + axisNames(a) + "）", 'Interpreter', 'none');
                     grid(ax, 'on');
                     box(ax, 'on');
-                    if s == 1 && a == 2
-                        legend(ax, 'Location', 'northeast', 'Interpreter', 'none', 'Box', 'off');
-                    end
                 end
             end
+            % 凡例は右の列の図だけ（図の外に出し、4つの図の大きさをそろえる）
+            legendAxes = c.estimatedCorrectionLegendAxes;
+            cla(legendAxes, 'reset');
+            hold(legendAxes, 'on');
+            items = [patch(legendAxes, NaN, NaN, MEASURED_COLOR, 'EdgeColor', 'none', 'DisplayName', '実測値で補正'), ...
+                patch(legendAxes, NaN, NaN, ESTIMATED_COLOR, 'EdgeColor', 'none', 'DisplayName', '推定値で補正')];
+            hold(legendAxes, 'off');
+            legendAxes.Visible = 'off';
+            legend(legendAxes, items, 'Location', 'west', 'Interpreter', 'none', 'Box', 'off');
             styleAxes(app, c.estimatedCorrectionAxes, app.AXES_FONT_SIZE);
             c.estimatedCorrectionModel.Text = char("補正のモデル（「2. 面内推定の設定」の Overlay 補正の評価）：" + comparison.description);
             numberText = "図の番号：" + strjoin(string(1:numel(names)) + " = " + names(:).', "、") + "。";
+            errorText = struct("none", "", "sd", "エラーバーは Wafer ごとの |平均|+3σ の ±1σ。", ...
+                "range", "エラーバーは Wafer ごとの |平均|+3σ の最小〜最大。");
+            numberText = numberText + errorText.(errorKind);
             c.estimatedCorrectionInfo.Text = char(strjoin([numberText; "すべての点：残差のある全 Mark。推定対象の点：学習に使わなかった" + ...
                 " Mark（推定値が補正に入る点）。差 = 推定値で補正した残差 − 実測値で補正した残差（正なら、推定値で補正すると" + ...
                 "残差が大きい）。補正量の差は、推定値で求めた補正量 − 実測値で求めた補正量。"; comparison.messages], " "));
+        end
+
+        function onEstimatedCorrectionDisplayChanged(app)
+            % エラーバー・水平線を変えた：比べた結果があれば描き直す（補正残差のばらつき分解の水平線も）。値が読めなければ知らせる
+            c = app.Controls;
+            try
+                horizontalLineValues(c.estimatedCorrectionLines.Value);
+            catch err
+                uialert(app.Figure, err.message, '水平線の値を読めません', 'Icon', 'warning');
+                c.estimatedCorrectionLines.Value = '';
+            end
+            if ~isempty(app.EstimatedCorrection)
+                showEstimatedCorrection(app);
+            end
         end
 
         function onCompareEstimatedCorrection(app)
@@ -1469,13 +1676,13 @@ classdef (Abstract) ResultsTab < appui.Core
             if isempty(comparison) || ~isfield(comparison, "points") || isempty(comparison.points)
                 showVarianceDecomposition(app, [], "correction");
                 setChoices(c.correctionVarianceMethodPlan, "—", {''});
-                set([c.correctionVarianceMethodPlan, c.correctionVarianceScope], 'Enable', 'off');
+                set([c.correctionVarianceMethodPlan, c.correctionVarianceScope, c.correctionVarianceKind], 'Enable', 'off');
                 c.correctionVarianceInfo.Text = app.CORRECTION_VARIANCE_NOTE;
                 return
             end
             methodPlans = unique(comparison.points.method + "｜" + comparison.points.plan, 'stable');
             setChoices(c.correctionVarianceMethodPlan, methodPlans, reshape(cellstr(methodPlans), 1, []));
-            set([c.correctionVarianceMethodPlan, c.correctionVarianceScope], 'Enable', 'on');
+            set([c.correctionVarianceMethodPlan, c.correctionVarianceScope, c.correctionVarianceKind], 'Enable', 'on');
             try
                 decomposeCorrectionVariance(app);
             catch err
@@ -1566,13 +1773,14 @@ classdef (Abstract) ResultsTab < appui.Core
             set([c.selectAllCandidatesButton, c.clearCandidatesButton], 'Enable', onOff(hasCandidates));
             if isempty(found)
                 c.candidateInfo.Text = ['手法・学習パターン・Wafer と基準・選び方（上位 n か閾値）を選んで「候補を出す」を押すと、' ...
-                    '推定誤差（GPR の推定の分散）の大きい場所を出します。「足す」にチェックを入れた候補を「必ず計測の欄に入れる」で' ...
+                    '推定誤差（Overlay 補正残差・GPR の推定の分散）の大きい場所を出します。「足す」にチェックを入れた候補を「必ず計測の欄に入れる」で' ...
                     '必ず計測する Shot・Mark に足せます。'];
                 return
             end
             t = found.table;
             unitText = ternary(found.criterion == "variance", "[nm²]", "[nm]");
-            criterionText = ternary(found.criterion == "variance", "GPR の推定の分散", "推定誤差");
+            criterionNames = struct("error", "推定誤差", "overlay", "Overlay 補正残差", "variance", "GPR の推定の分散");
+            criterionText = criterionNames.(found.criterion);
             axisText = struct("xy", "X・Y の大きさ", "X", "X", "Y", "Y");
             radius = app.Settings.data.waferRadiusMm;
             places = found.locations;
@@ -1608,8 +1816,9 @@ classdef (Abstract) ResultsTab < appui.Core
                         "閾値を下げてください。", thresholdText, found.largest, unitText));
                     return
                 end
-                c.candidateInfo.Text = char("候補がありません（" + ternary(found.criterion == "variance", ...
-                    "選んだ結果に GPR の推定の分散がありません", "評価点の推定誤差がありません") + "）。");
+                reasons = struct("error", "評価点の推定誤差がありません", "overlay", "評価点の Overlay 補正残差がありません", ...
+                    "variance", "選んだ結果に GPR の推定の分散がありません");
+                c.candidateInfo.Text = char("候補がありません（" + reasons.(found.criterion) + "）。");
                 return
             end
             if byThreshold
@@ -1624,6 +1833,11 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             c.candidateInfo.Text = char(text_ + sprintf("「足す」にチェックを入れた %d 個を、「必ず計測の欄に入れる」で" + ...
                 "必ず計測する %s に足します。", nnz(found.selected), ternary(found.level == "mark", "Mark", "shotNo")));
+        end
+
+        function choice = normalityTestChoice(app)
+            % 正規性検定：Pro 版は Shapiro–Wilk・Anderson–Darling・Jarque–Bera、通常版は Shapiro–Wilk だけ
+            choice = ternary(isPro(app), "all", "shapiroWilk");
         end
 
         function [metrics, overall] = rankingMetricChoice(app)
@@ -1838,6 +2052,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.boxFactor.Items = {'—'};
             c.boxFactor.Enable = 'off';
             c.boxInfo.Text = '';
+            c.boxMetricTable.Data = {};
             c.analysisNote.Text = '';
         end
 
@@ -2002,7 +2217,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.timingWafer.ItemsData = evaluated;
             c.timingWafer.Value = evaluated(1);
             c.timingPlan.Items = cellstr(planLabels);
-            c.timingPlan.Value = char(planLabels(end));
+            c.timingPlan.Value = cellstr(planLabels(end));
             c.timingMethods.Items = cellstr(labels);
             c.timingMethods.ItemsData = num2cell(1:numel(labels));
             c.timingMethods.Value = {order(1)};
@@ -2531,7 +2746,8 @@ classdef (Abstract) ResultsTab < appui.Core
             if height(normality) > 0 && any(~isfinite(normality.swW))
                 % Shapiro–Wilk が空欄になる理由（点数は選んだ Wafer の評価点の合計なので、Wafer を絞ると計算できることがある）
                 note = note + " Shapiro–Wilk W が「—」の行は、近似が使える 3〜5000 点の範囲外（または値がすべて同じ）" + ...
-                    "のため計算していません（W の欄に点数）。そのときは Anderson–Darling の p 値で判定します。" + ...
+                    "のため計算していません（W の欄に点数）。" + ternary(isPro(app), ...
+                    "そのときは Anderson–Darling の p 値で判定します。", "通常版はそのとき判定しません。") + ...
                     "点数は選んだ Wafer の評価点の合計なので、Wafer を1枚に絞ると計算できることがあります。";
             end
             if ~isempty(app.Analysis.messages)
@@ -2547,6 +2763,16 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             runWithAlert(app, @() app.drawResidualVariables(), "残差と説明変数の図を描けませんでした", ...
                 "手法・学習パターン・Wafer を選び直してから、もう一度「描く」を押してください。");
+        end
+
+        function onScatterOptionChanged(app)
+            % 軸の入れ替え・カテゴリごとに分ける：もう描いてあれば描き直す
+            c = app.Controls;
+            c.scatterSplit.Enable = onOff(string(c.scatterColor.Value) ~= "none" && c.scatterColor.Enable == "on");
+            if isempty(findobj(c.scatterAxes(1), 'Type', 'scatter'))
+                return
+            end
+            onDrawScatter(app);
         end
 
         function onDrawScatter(app)
@@ -2881,5 +3107,42 @@ if ~(filter.radiusMinMm >= 0) || ~(filter.radiusMaxMm > filter.radiusMinMm)
 end
 if filter.shotMode ~= "all" && isempty(filter.shotNos)
     error('alignest:pointFilter', 'shotNo で絞り込むときは、右の欄に shotNo を入れてください。');
+end
+end
+
+function levels = scatterLevels(values)
+% 散布図のカテゴリの並び（alignest.plot.estimateScatter の色の順と同じ：categorical はその順、数の名前は数の順、ほかは名前の順）
+if iscategorical(values)
+    used = string(values(:));
+    order = string(categories(values));   % 水準の順（使っていない水準は除く）
+    levels = order(ismember(order, used)).';
+    return
+end
+levels = unique(string(values)).';   % 名前の順
+numbers = str2double(levels);
+if all(isfinite(numbers))
+    [~, order] = sort(numbers);
+    levels = levels(order);
+end
+end
+
+function [low, high] = errorLengths(value, waferValues, kind)
+% エラーバーの下・上の長さ（棒の値 value から）。waferValues：Wafer ごとの値（行が Wafer、列が 実測値・推定値で補正）。
+% kind："sd"（±1 × Wafer ごとの値の標準偏差）・"range"（Wafer ごとの値の最小〜最大）。Wafer が2枚未満・"none" は NaN
+[low, high] = deal(nan(1, numel(value)));
+if kind == "none" || size(waferValues, 1) < 2
+    return
+end
+for b = 1:numel(value)
+    column = waferValues(isfinite(waferValues(:, b)), b);
+    if numel(column) < 2 || ~isfinite(value(b))
+        continue
+    end
+    if kind == "sd"
+        [low(b), high(b)] = deal(std(column));
+    else
+        low(b) = max(value(b) - min(column), 0);
+        high(b) = max(max(column) - value(b), 0);
+    end
 end
 end

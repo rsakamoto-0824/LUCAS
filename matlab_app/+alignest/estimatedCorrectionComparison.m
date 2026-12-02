@@ -19,7 +19,8 @@ function comparison = estimatedCorrectionComparison(data, results, selection, se
 %   （estimated − measured）・correctionDifference（推定値で求めた補正量 − 実測値で求めた補正量 の |平均|+3σ）[nm]
 %   comparison.points：点ごとの値（ばらつき分解に使う。alignest.correctionVarianceDecomposition）。method・plan・lot（LotID）・
 %   wafer（Wafer の名前）・scan（Scan 方向）・shot（Shot の番号）・target（推定対象の点）・actual（計測値。X・Y の2列）・
-%   measuredX・measuredY・estimatedX・estimatedY（実測値・推定値で補正した残差。段階ごとの3列）
+%   measuredX・measuredY・estimatedX・estimatedY（実測値・推定値で補正した残差。段階ごとの3列）・shotX・shotY（Shot 中心
+%   [mm]）・localX・localY（Shot 内の座標 [mm]。ばらつき分解の分け方「成分」に使う）
 %   comparison.stageNames（段階の名前）・stageUsed（その段階で足す成分があるか。無い段階は前の段階と同じ値）
 %   comparison.description：補正のモデル、comparison.messages：知らせ、comparison.cancelled：途中で止めたか
 arguments
@@ -147,7 +148,9 @@ for s = 1:numel(projectors)
 end
 values = struct("actual", actual, "measured", measured, "estimated", estimated, ...
     "target", ~alignest.trainingMarks(unit, plan), "lot", repmat(string(unit.lotId), n, 1), ...
-    "wafer", repmat(string(unit.label), n, 1), "scan", double(marks.direction(:)), "shot", double(marks.shotIndex(:)));
+    "wafer", repmat(string(unit.label), n, 1), "scan", double(marks.direction(:)), "shot", double(marks.shotIndex(:)), ...
+    "shotX", double(marks.Xmm(:)), "shotY", double(marks.Ymm(:)), "localX", double(marks.markXmm(:)), ...
+    "localY", double(marks.markYmm(:)));
 end
 
 function points = pointTable(methodLabel, planLabel, pooled)
@@ -159,8 +162,9 @@ estimated = vertcat(items.estimated);
 points = table(repmat(string(methodLabel), n, 1), repmat(string(planLabel), n, 1), vertcat(items.lot), ...
     vertcat(items.wafer), vertcat(items.scan), vertcat(items.shot), vertcat(items.target), vertcat(items.actual), ...
     squeeze3(measured(:, 1, :)), squeeze3(measured(:, 2, :)), squeeze3(estimated(:, 1, :)), squeeze3(estimated(:, 2, :)), ...
+    vertcat(items.shotX), vertcat(items.shotY), vertcat(items.localX), vertcat(items.localY), ...
     'VariableNames', ["method", "plan", "lot", "wafer", "scan", "shot", "target", "actual", "measuredX", "measuredY", ...
-    "estimatedX", "estimatedY"]);
+    "estimatedX", "estimatedY", "shotX", "shotY", "localX", "localY"]);
 end
 
 function values = squeeze3(values)

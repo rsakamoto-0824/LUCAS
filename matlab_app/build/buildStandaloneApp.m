@@ -8,8 +8,11 @@ function results = buildStandaloneApp(options)
 %       buildStandaloneApp(makeInstaller=true, runtimeDelivery="installer")
 %                                                  % インストーラーに MATLAB Runtime を入れる（ネットに出られない PC 用。数 GB になる）
 %   出力は build/output/<OS の種類>/<版>/（版は pro・standard）。Windows では画面だけのアプリ（コマンド画面を出さない）
-%   として作る。Pro 版は AlignmentEstimationApp、通常版は AlignmentEstimationAppStandard という名前の実行ファイルになる
-%   （入口は runAlignmentEstimationApp・runAlignmentEstimationAppStandard）。
+%   として作る。実行ファイル・インストーラーの名前とインストール先のフォルダは、通常版が LUCAS・LUCAS_Installer・
+%   C:\Program Files\LUCAS、Pro 版が LUCAS_Pro・LUCAS_Pro_Installer・C:\Program Files\LUCAS_Pro（日本語を含めない。
+%   インストール先に日本語があるとインストールで止まるため）。入口は runAlignmentEstimationAppStandard（通常版）・
+%   runAlignmentEstimationApp（Pro 版）。起動中の画面とアイコンは build/branding の LUCAS の画像
+%   （作り直しは build/branding/_src/make_branding.py）。
 %   使う PC には、作った MATLAB と同じ版の MATLAB Runtime（無料）が必要（インストーラーを使うと一緒に入る）。
 %   MATLAB 本体だけで動く作りなので、ほかの Toolbox は不要。
 arguments
@@ -18,14 +21,17 @@ arguments
     options.runtimeDelivery (1, 1) string {mustBeMember(options.runtimeDelivery, ["web", "installer"])} = "web"
     options.edition (1, 1) string {mustBeMember(options.edition, ["pro", "standard"])} = "pro"
 end
-APP_NAME = "AlignmentEstimationApp";
-DISPLAY_NAME = "LUCAS";
-MAIN_FILE = "runAlignmentEstimationApp.m";
+% 名前は英数字だけにする（インストール先のフォルダ名にも使う。日本語があるとインストーラーが止まる）
 if options.edition == "standard"
-    APP_NAME = APP_NAME + "Standard";
-    DISPLAY_NAME = DISPLAY_NAME + "（通常版）";
+    APP_NAME = "LUCAS";                  % 通常版：実行ファイル・インストーラー・フォルダの名前に版を入れない
     MAIN_FILE = "runAlignmentEstimationAppStandard.m";
+    SPLASH_FILE = "lucas_splash.png";
+else
+    APP_NAME = "LUCAS_Pro";              % Pro 版：名前に Pro を入れる
+    MAIN_FILE = "runAlignmentEstimationApp.m";
+    SPLASH_FILE = "lucas_pro_splash.png";
 end
+DEFAULT_PROGRAM_FILES = "C:\Program Files";   % 環境変数 ProgramFiles が無いとき
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root);
 APP_VERSION = alignest.appVersion();   % 画面の「バージョン情報…」と同じ値
@@ -38,22 +44,38 @@ if outputFolder == ""
     outputFolder = fullfile(root, "build", "output", computer('arch'), options.edition);
 end
 mainFile = fullfile(root, MAIN_FILE);
+brandingFolder = fullfile(root, "build", "branding");
+splashFile = fullfile(brandingFolder, SPLASH_FILE);   % exe を起動して画面が出るまでの画像（既定の MATLAB の画像の代わり）
+iconFile = fullfile(brandingFolder, "lucas_icon.png");
+if ~isfile(splashFile) || ~isfile(iconFile)
+    error('alignest:branding', '起動画面・アイコンの画像がありません：%s（build/branding/_src/make_branding.py で作ります）', ...
+        brandingFolder);
+end
 additionalFiles = {fullfile(root, "AlignmentEstimationApp.m"), fullfile(root, "+appui"), fullfile(root, "+alignest"), ...
     fullfile(root, "help")};   % 画面はタブごとのファイル（+appui）に分けてある
 fprintf('作成を始めます：%s（数分かかります）\n', outputFolder);
 if ispc
     results = compiler.build.standaloneWindowsApplication(mainFile, 'ExecutableName', APP_NAME, ...
-        'ExecutableVersion', APP_VERSION, 'AdditionalFiles', additionalFiles, 'OutputDir', outputFolder, 'Verbose', 'on');
+        'ExecutableVersion', APP_VERSION, 'ExecutableSplashScreen', splashFile, 'ExecutableIcon', iconFile, ...
+        'AdditionalFiles', additionalFiles, 'OutputDir', outputFolder, 'Verbose', 'on');
 else
     results = compiler.build.standaloneApplication(mainFile, 'ExecutableName', APP_NAME, ...
-        'AdditionalFiles', additionalFiles, 'OutputDir', outputFolder, 'Verbose', 'on');
+        'ExecutableIcon', iconFile, 'AdditionalFiles', additionalFiles, 'OutputDir', outputFolder, 'Verbose', 'on');
 end
 fprintf('作成しました：%s\n', strjoin(string(results.Files), newline));
 if options.makeInstaller
     installerFolder = fullfile(outputFolder, "installer");
+    installArguments = {};
+    if ispc
+        programFiles = string(getenv("ProgramFiles"));
+        if programFiles == ""
+            programFiles = DEFAULT_PROGRAM_FILES;
+        end
+        installArguments = {'DefaultInstallationDir', char(fullfile(programFiles, APP_NAME))};
+    end
     compiler.package.installer(results, 'InstallerName', APP_NAME + "_Installer", 'Version', APP_VERSION, ...
-        'ApplicationName', DISPLAY_NAME, 'RuntimeDelivery', options.runtimeDelivery, ...
-        'OutputDir', installerFolder);
+        'ApplicationName', APP_NAME, 'RuntimeDelivery', options.runtimeDelivery, ...
+        'InstallerSplash', splashFile, 'InstallerIcon', iconFile, installArguments{:}, 'OutputDir', installerFolder);
     fprintf('インストーラーを作りました：%s\n', installerFolder);
 end
 end

@@ -129,15 +129,15 @@ classdef TestShotHighOrderOutputs < matlab.unittest.TestCase
                 "regularization", "none");
             result = alignest.shotHighOrder(wafer, settings);
             data = alignest.highOrderMeasurementTable(result, wafer, "correction");
-            testCase.verifyEqual(string(data.Properties.VariableNames), ["Operation", "EqpId", "LotID", "Wafer", ...
-                "DateTime", "shotNo", "Direction", "Xmm", "Ymm", "Radius", "markNo", "markXmm", "markYmm", "measX", ...
-                "measY", "StsX", "StsY"], "Overlay 計測ルールの列の順");
-            testCase.verifyEqual(data.measX, result.points.correctionX);
-            testCase.verifyEqual(unique(data.Wafer), "W1", "評価の単位の Wafer ID");
-            testCase.verifyEqual(data.markNo, unit.marks.markNo);
+            testCase.verifyEqual(string(data.Properties.VariableNames), ["LotId", "WaferId", "Operation", "EqpId", ...
+                "DateTime", "ShotNo", "FieldPosX", "FieldPosY", "FieldPosRadius", "Direction", "MarkNo", "TargetPosX", ...
+                "TargetPosY", "MeasX", "MeasY", "StsX", "StsY"]);
+            testCase.verifyEqual(data.MeasX, result.points.correctionX);
+            testCase.verifyEqual(unique(data.WaferId), "W1", "評価の単位の Wafer ID");
+            testCase.verifyEqual(data.MarkNo, unit.marks.markNo);
             testCase.verifyEqual(data.StsX(5), -1);
             testCase.verifyEqual(nnz(data.StsX ~= 0), 1);
-            testCase.verifyEqual(data.Xmm, points.Xc);
+            testCase.verifyEqual(data.FieldPosX, points.Xc);
             % CSV：値の無いところは空欄、読み直すと同じ値
             file = [tempname, '.csv'];
             removeFile = onCleanup(@() delete(file));
@@ -148,12 +148,12 @@ classdef TestShotHighOrderOutputs < matlab.unittest.TestCase
                 "5番目の点：measX は空欄、StsX は -1・StsY は 0");
             back = alignest.readMeasurementFile(file);
             testCase.verifyEqual(height(back), n);
-            testCase.verifyEqual(back.measY, data.measY, 'AbsTol', 1e-9);
-            testCase.verifyEqual(string(back.Properties.VariableNames(1)), "Operation", "先頭の BOM は読み飛ばす");
+            testCase.verifyEqual(back.MeasY, data.MeasY, 'AbsTol', 1e-9);
+            testCase.verifyEqual(string(back.Properties.VariableNames(1)), "LotId", "先頭の BOM は読み飛ばす");
             % 単位の無い入力：Wafer は画面の名前、markNo は Shot 内の座標の組の番号
             bare = alignest.highOrderMeasurementTable(result, struct("label", "W1 (EQ1)", "points", points), "residual");
-            testCase.verifyEqual(unique(bare.Wafer), "W1 (EQ1)");
-            testCase.verifyEqual(numel(unique(bare.markNo)), size(testCase.Grid.local, 1));
+            testCase.verifyEqual(unique(bare.WaferId), "W1 (EQ1)");
+            testCase.verifyEqual(numel(unique(bare.MarkNo)), size(testCase.Grid.local, 1));
             % Shot ごとの k：Wafer 低次（0.01 × Xc）・Shot 共通（k3 はどの Shot も同じ）の順。Shot ごとに求めないので Shot 毎は
             % 空欄。合計の k1 は Wafer 成分を足した値
             shots = alignest.highOrderShotTable(result);

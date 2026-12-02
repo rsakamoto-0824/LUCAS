@@ -203,7 +203,8 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             c = app.Controls;
             app.TabGroup.SelectedTab = app.Tabs.rotation;
             app.TabGroup.SelectionChangedFcn(app.TabGroup, struct("NewValue", app.Tabs.rotation));
-            testCase.verifyEqual(string(c.rotationAssignment.ItemsData), alignest.rotationAssignments());
+            testCase.verifyEqual(string(c.rotationAssignment.ItemsData), [alignest.rotationAssignments(), "compare"], ...
+                "振り分け方と「手法を比較」");
             testCase.verifyEqual(string(c.rotationCompareAssignButton.Enable), "off", "ばらつきを求めるまで押せない");
             app.computeRotationVariability("shot", "max");
             testCase.verifyEqual(string(c.rotationCompareAssignButton.Enable), "on");
@@ -255,6 +256,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
                 'AbsTol', 1e-9, "Shot ごとの図は Shot の中で上へずらす");
             % shotNo の列が無い Excel・CSV（座標から番号を付ける）では選べず、重ねない
             raw = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.shotNo = [];
             file = [tempname, '.csv'];
             writetable(raw, file);
@@ -344,6 +346,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             % このタブで Excel・CSV を読み込み（見出しが違う列は表で選ぶ）、「1. データ読込」を使わずにばらつき・計測マップ・
             % 検証ができる。しきい値の累積 %・外周・ランダム・重ねる円を画面から使える
             raw = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw = renamevars(raw, ["measX", "measY"], ["OVL_X", "OVL_Y"]);   % 見出しから推定できない列
             raw.Thickness = 100 + 0.01 * raw.OVL_X;
             file = [tempname, '.csv'];
@@ -495,6 +498,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             % 画面：計測データ（対象の装置）→ ばらつき → 計測マップ → 検証（全計測とも）→ 条件の比較 → 書き出し
             % （Excel 取込として読み直せる）。評価の推定値・未知の座標の推定値も入力にできる
             raw = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.Thickness = 100 + 0.01 * raw.measX;   % 数値の列があっても、ばらつきは X・Y・長さ |v| だけ
             file = [tempname, '.csv'];
             writetable(raw, file);

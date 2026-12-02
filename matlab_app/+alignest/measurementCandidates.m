@@ -5,20 +5,22 @@ function candidates = measurementCandidates(estimates, criterion, level, count, 
 %   candidates = alignest.measurementCandidates(estimates, "variance", "mark", 20, axis="X", statistic="max")
 %   candidates = alignest.measurementCandidates(estimates, "error", "mark", 1, threshold=15)
 %   estimates：alignest.collectEstimates の表（評価の行を使う。学習の行は推定誤差が無いので除く）。
-%   criterion："error"（推定誤差の大きさ |計測値 − 推定値|）・"variance"（GPR の推定の分散。GPR 以外は値が無い）。
+%   criterion："error"（推定誤差の大きさ |計測値 − 推定値|）・"variance"（GPR の推定の分散。GPR 以外は値が無い）・
+%     "overlay"（Overlay 補正残差の大きさ：推定値で補正した残差 |residualEstimated|。estimates は collectEstimates の
+%     overlayPoints（Overlay 補正の評価をしたときの、Mark ごとの補正残差の表）を渡す）。
 %   level："shot"（shotNo ごとの場所）・"mark"（shotNo と markNo の組ごとの場所）。count：上位の数 n（1 以上）。
 %   options.axis："xy"（既定。推定誤差は √(X² + Y²)、分散は X + Y。X・Y のどちらかが無い点は使わない）・"X"・"Y"
 %   options.statistic："mean"（既定）・"max"：場所ごとに、その場所の点（Wafer・学習パターンのくり返し・Shot の Mark）の値を
 %     平均するか、最大を取るか
 %   options.exclude：候補にしない場所（shot は shotNo の数、mark は "shotNo-markNo" の文字。既に必ず計測・計測しないに
 %     した場所）
-%   options.threshold：閾値（推定誤差は nm、分散は nm²）。数を渡すと、場所の値（集計した値）がこれより大きい場所を
+%   options.threshold：閾値（推定誤差・Overlay 補正残差は nm、分散は nm²）。数を渡すと、場所の値（集計した値）がこれより大きい場所を
 %     すべて候補にする（count は使わない）。NaN（既定）なら上位 count。
 %   candidates：値の大きい順の表（rank・key（shot は "12"、mark は "12-3"）・shotNo・markNo（shot は NaN）・value・nPoints
 %   （使った点の数）・nWafers（Wafer の数）・x・y（場所の点の平均の座標 [mm]））。値のある場所が n より少なければその数だけ。
 arguments
     estimates table
-    criterion (1, 1) string {mustBeMember(criterion, ["error", "variance"])}
+    criterion (1, 1) string {mustBeMember(criterion, ["error", "variance", "overlay"])}
     level (1, 1) string {mustBeMember(level, ["shot", "mark"])}
     count (1, 1) double {mustBeInteger, mustBePositive}
     options.axis (1, 1) string {mustBeMember(options.axis, ["xy", "X", "Y"])} = "xy"
@@ -31,6 +33,9 @@ candidates = table(zeros(0, 1), strings(0, 1), zeros(0, 1), zeros(0, 1), zeros(0
 columns = string(estimates.Properties.VariableNames);
 if criterion == "variance" && ~all(ismember(["varianceX", "varianceY"], columns))
     return   % 推定の分散の無い表（以前の推定値の Excel など）
+end
+if criterion == "overlay" && ~all(ismember(["residualEstimatedX", "residualEstimatedY"], columns))
+    return   % Overlay 補正の評価をしていない（補正残差の無い表）
 end
 rows = estimates;
 if any(columns == "role")
@@ -81,10 +86,15 @@ candidates = table((1:numel(order)).', uniqueKeys(order), shotNo(order), markNo(
 end
 
 function value = pointValues(rows, criterion, axisName)
-% 点ごとの値：推定誤差は残差の大きさ（X・Y の大きさは √(X² + Y²)）、分散は推定の分散（X・Y の大きさは X + Y）
+% 点ごとの値：推定誤差・Overlay 補正残差は残差の大きさ（X・Y の大きさは √(X² + Y²)）、分散は推定の分散
+% （X・Y の大きさは X + Y）
 if criterion == "error"
     x = abs(rows.residualX);
     y = abs(rows.residualY);
+    combined = hypot(x, y);
+elseif criterion == "overlay"
+    x = abs(rows.residualEstimatedX);
+    y = abs(rows.residualEstimatedY);
     combined = hypot(x, y);
 else
     x = rows.varianceX;

@@ -19,6 +19,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
         function recordFiltersPersistInvalidateAndExport(testCase)
             app = testCase.App;
             raw = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.StsX(:) = 0;
             raw.StsY(:) = 0;
             raw.measX(1) = 0;
@@ -129,14 +130,14 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             app.setSettings(settings);
             testCase.verifyEmpty(app.Data);
             testCase.verifyTrue(app.Controls.shotRowParity.Value);
-            row = find(string(app.Controls.unitTable.Data(:, 1)) == "markXmm");
+            row = find(string(app.Controls.unitTable.Data(:, 1)) == "TargetPosX");   % 画面は標準の列名
             testCase.verifyEqual(string(app.Controls.unitTable.Data{row, 2}), "µm");
             testCase.verifyTrue(startsWith(string(app.Controls.unitTable.Data{row, 6}), "⚠"), ...
                 "mm の値を µm として読むと目安の外になる");
             app.applyMapping();
             testCase.verifyEqual(app.Data.coordinateUnits.markXmm, "um");
             testCase.verifyEqual(max(abs(app.Data.units(1).marks.markXmm)), ...
-                max(abs(app.RawTable.markXmm)) / 1000, 'AbsTol', 1e-12);
+                max(abs(app.RawTable.TargetPosX)) / 1000, 'AbsTol', 1e-12);
             % コールバックを通さない変更でも、古い解析データで実行しない
             app.Controls.unitTable.Data{row, 2} = 'nm';
             testCase.verifyError(@() app.runEvaluationNow(false), 'alignest:noData');
@@ -146,7 +147,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             app.applyMapping();
             app.applyMapping(); % 元の入力から変換するため、二重に倍率を掛けない
             testCase.verifyEqual(max(abs(app.Data.units(1).marks.markXmm)), ...
-                max(abs(app.RawTable.markXmm)) / 1e6, 'AbsTol', 1e-12);
+                max(abs(app.RawTable.TargetPosX)) / 1e6, 'AbsTol', 1e-12);
         end
 
         function fullWorkflow(testCase)
@@ -186,6 +187,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
         function dataMapsLayoutAndUnitSuggestion(testCase)
             app = testCase.App;
             raw = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.markXmm = raw.markXmm * 1000;  % 列名は markXmm のまま、中身を µm にする
             folder = tempname;
             mkdir(folder);
@@ -193,9 +195,9 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             file = fullfile(folder, 'input_um.csv');
             writetable(raw, file);
             app.loadFile(file);
-            row = find(string(app.Controls.unitTable.Data(:, 1)) == "markXmm");
+            row = find(string(app.Controls.unitTable.Data(:, 1)) == "TargetPosX");   % 画面は標準の列名
             testCase.verifyTrue(startsWith(string(app.Controls.unitTable.Data{row, 6}), "⚠"));
-            testCase.verifyEqual(app.suggestCoordinateUnits(), "markXmm");
+            testCase.verifyEqual(app.suggestCoordinateUnits(), "markXmm");   % 返す名前は列の対応の名前（key）
             testCase.verifyEqual(string(app.Controls.unitTable.Data{row, 2}), "µm");
             testCase.verifyEqual(string(app.Controls.unitTable.Data(:, 6)).', repmat("OK", 1, 5));
             % 「まとめて選ぶ」は全列を同じ単位にして、選択欄は「列ごとに選ぶ」に戻る
@@ -234,6 +236,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
         function directionIsAssignedFromControls(testCase)
             app = testCase.App;
             raw = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             withColumn = alignest.prepareData(raw, alignest.guessColumnMapping(raw.Properties.VariableNames));
             raw = removevars(raw, 'Direction');
             folder = tempname;
@@ -451,6 +454,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
         function factorColumnsAndLotIdFlowToResults(testCase)
             app = testCase.App;
             raw = alignest.readMeasurementFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
+            raw = legacySampleColumns(raw);   % 列の中身を以前の列名で扱う（サンプルは標準の列名）
             raw.LotID = "LOT" + extractAfter(raw.Wafer, "SIM");
             raw.Chuck = "C" + string(mod(raw.shotNo, 2));
             folder = tempname;
@@ -1075,6 +1079,12 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             testCase.verifyEqual(height(breakdown.table), 2);
             testCase.verifyEqual(size(app.Controls.timingTable.Data), [2, 9]);
             testCase.verifyEqual(numel(findobj(app.Controls.timingAxes(2), 'Type', 'bar')), 7);
+            % 学習パターンを並べて比べる（学習パターン × 手法 の行）
+            plans = string(app.Controls.timingPlan.Items(end - 1:end));
+            compared = app.measureTiming(1, plans, 1, 1);
+            testCase.verifyEqual(compared.table.planLabel, plans(:));
+            testCase.verifyTrue(all(startsWith(compared.table.methodLabel, plans(:) + "｜")));
+            testCase.verifyEqual(size(app.Controls.timingTable.Data, 1), 2);
             % マップ：Scan 方向の色の枠・同心円の区切り、条件を並べて比べる
             app.Controls.mapScanFrames.Value = true;
             app.Controls.mapRings.Value = true;

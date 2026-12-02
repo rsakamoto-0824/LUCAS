@@ -17,7 +17,10 @@ function correction = targetOverlayCorrection(unit, training, method, settings, 
 %   重なりがあっても変わらない。係数は mm の座標に直した値（単位 nm/mm^べき。1次は nm/mm = ppm）。
 %   correction.coefficients：表（axis・component・componentLabel・shotNo・term・value・unit・note）
 %   correction.points：表（source・name・shotNo・x・y・valueX・valueY・correctionX・correctionY・residualX・residualY）
-%   correction.summary：表（axis・source・n・valueMean3Sigma・residualMean3Sigma）。|平均| + 3σ [nm]
+%   correction.summary：表（axis・source・n・valueMean3Sigma・residualMean3Sigma）。|平均| + 3σ [nm]。source が
+%   「全体」・点の種類の行は、補正に使った値（学習しなかった Mark・未知の座標は推定値）− 補正量。最後の「計測値のある Mark
+%   （計測値 − 補正量）」の行は、計測値のある Mark の計測値に補正量を当てた残差（「補正の比較」の値と同じ）
+%   correction.measuredResidual：Mark ごとの 計測値 − 補正量（Mark の数 × 2。計測値の無い Mark は NaN）
 %   correction.description：補正モデルの説明、correction.messages：注意
 %   correction.markCorrection：Wafer の Mark ごとの補正量（Mark の数 × 2：X・Y。補正に使った Mark だけ値。全計測・
 %   一部計測＋面内推定の補正を、計測値のある Mark で比べるときに使う。alignest.targetCorrectionComparison）
@@ -31,6 +34,7 @@ arguments
 end
 RELATIVE_TOLERANCE = 1e-9;   % 前の項で表せる割合がこれより大きい列（ほぼ一次従属な項）は 0 にする
 SOURCE_LABELS = ["実測値（学習点）", "推定値（学習しなかった Mark）", "推定値（未知の座標）"];
+MEASURED_LABEL = "計測値のある Mark（計測値 − 補正量）";   % 「補正の比較」と同じ評価の行
 COMPONENT_NAMES = ["wafer", "shotCommon", "perShot"];
 COMPONENT_LABELS = ["Wafer 成分", "Shot 共通成分", "Shot ごとの成分"];
 AXIS_NAMES = ["X", "Y"];
@@ -122,7 +126,14 @@ correction.points = table(sourceLabel, names(rows), shotNo(rows), xy(rows, 1), x
     'VariableNames', ["source", "name", "shotNo", "x", "y", "valueX", "valueY", "correctionX", "correctionY", ...
     "residualX", "residualY", "localX", "localY"]);   % localX・localY：Shot 内の座標 [mm]（Shot スタックマップに使う）
 correction.markCorrection = corrections(1:nMarks, :);
-correction.summary = summarize(values, residuals, source, SOURCE_LABELS, AXIS_NAMES);
+% 計測値のある Mark で評価した行（計測値 − 補正量。「補正の比較」と同じ値）：学習しなかった Mark は、補正に使った推定値
+% ではなく計測値に補正量を当てる。この行で「補正値」と「補正の比較」の数値がそろう
+measured = [marks.measX(:), marks.measY(:)];
+measured(~[marks.validX(:), marks.validY(:)]) = NaN;
+measuredResidual = measured - corrections(1:nMarks, :);
+correction.summary = [summarize(values, residuals, source, SOURCE_LABELS, AXIS_NAMES); ...
+    measuredSummary(measured, measuredResidual, AXIS_NAMES, MEASURED_LABEL)];
+correction.measuredResidual = measuredResidual;
 correction.description = choice.description;
 messages = strings(0, 1);
 counts = arrayfun(@(s) nnz(source == s), 1:3);
@@ -180,4 +191,16 @@ value = NaN;
 if numel(values) >= 2
     value = abs(mean(values)) + 3 * std(values);
 end
+end
+
+function summary = measuredSummary(measured, residual, axisNames, label)
+% 計測値のある Mark：計測値と、計測値 − 補正量 の |平均| + 3σ（「補正の比較」と同じ点・同じ式）
+rows = cell(2, 1);
+for k = 1:2
+    compared = isfinite(residual(:, k));
+    rows{k} = table(axisNames(k), label, nnz(compared), meanPlus3Sigma(measured(compared, k)), ...
+        meanPlus3Sigma(residual(compared, k)), 'VariableNames', ["axis", "source", "n", "valueMean3Sigma", ...
+        "residualMean3Sigma"]);
+end
+summary = vertcat(rows{:});
 end

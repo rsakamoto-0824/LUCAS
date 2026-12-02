@@ -47,22 +47,23 @@ def main() -> None:
     frames = []
     for k in range(N_WAFERS):
         sample = generator.generate(FIRST_WAFER_ID + k)
+        # 列は標準の入力テーブルの並びと名前（MATLAB の alignest.standardColumns）
         frame = pd.DataFrame({
+            "LotId": LOT_ID,
+            "WaferId": f"SIM{k + 1:02d}",
             "Operation": OPERATION,
             "EqpId": EQUIPMENT_IDS[k],
-            "LotID": LOT_ID,
-            "Wafer": f"SIM{k + 1:02d}",
             "DateTime": f"2026/10/17 {9 + k:02d}:00:00",
-            "shotNo": marks["shotNo"].to_numpy(),
+            "ShotNo": marks["shotNo"].to_numpy(),
+            "FieldPosX": marks["Xmm"].to_numpy(),
+            "FieldPosY": marks["Ymm"].to_numpy(),
+            "FieldPosRadius": marks["Radius"].to_numpy(),
             "Direction": marks["Direction"].to_numpy(),
-            "Xmm": marks["Xmm"].to_numpy(),
-            "Ymm": marks["Ymm"].to_numpy(),
-            "Radius": marks["Radius"].to_numpy(),
-            "markNo": marks["markNo"].to_numpy(),
-            "markXmm": marks["markXmm"].to_numpy(),
-            "markYmm": marks["markYmm"].to_numpy(),
-            "measX": np.round(sample.measured[:, 0], 3),
-            "measY": np.round(sample.measured[:, 1], 3),
+            "MarkNo": marks["markNo"].to_numpy(),
+            "TargetPosX": marks["markXmm"].to_numpy(),
+            "TargetPosY": marks["markYmm"].to_numpy(),
+            "MeasX": np.round(sample.measured[:, 0], 3),
+            "MeasY": np.round(sample.measured[:, 1], 3),
             "StsX": 0,
             "StsY": 0,
         })
@@ -70,8 +71,8 @@ def main() -> None:
         for row, axis in zip(unmeasured, rng.integers(0, 2, size=N_UNMEASURED_PER_WAFER)):
             frame.loc[row, "StsX" if axis == 0 else "StsY"] = -1
         duplicates = frame.iloc[rng.choice(len(frame), size=N_DUPLICATES_PER_WAFER, replace=False)].copy()
-        duplicates["measX"] = np.round(duplicates["measX"] + rng.normal(0, DUPLICATE_NOISE_NM, len(duplicates)), 3)
-        duplicates["measY"] = np.round(duplicates["measY"] + rng.normal(0, DUPLICATE_NOISE_NM, len(duplicates)), 3)
+        duplicates["MeasX"] = np.round(duplicates["MeasX"] + rng.normal(0, DUPLICATE_NOISE_NM, len(duplicates)), 3)
+        duplicates["MeasY"] = np.round(duplicates["MeasY"] + rng.normal(0, DUPLICATE_NOISE_NM, len(duplicates)), 3)
         frames.append(pd.concat([frame, duplicates], ignore_index=True))
     table = pd.concat(frames, ignore_index=True)
     table.to_csv(OUTPUT, index=False, encoding="utf-8")

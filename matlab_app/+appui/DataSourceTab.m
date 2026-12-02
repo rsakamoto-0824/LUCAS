@@ -1,6 +1,6 @@
 classdef (Abstract) DataSourceTab < appui.Core
     %DATASOURCETAB 「1. データ読込」の入力の種類：Excel・CSV ファイルのほか、ほかのタブ（6.・7.・8.）で読み込んだ表と、
-    %   DB の SQL の結果（Pro 版。メニュー「設定」→「DB の接続…」で接続を決める。alignest.databaseQuery）。
+    %   DB の SQL の結果（Pro 版。ODBC で接続する。メニュー「設定」→「DB の接続…」で接続を決める。alignest.databaseQuery）。
     %   どの入力も、読んだ表を「② 列の対応・座標の単位」で計測データの項目に対応づけて読み込む（acceptRawTable）。
     %   DB のパスワードは設定ファイル・getpref・記録に書かず、この窓を閉じるまでメモリにだけ持つ。
 
@@ -50,14 +50,13 @@ classdef (Abstract) DataSourceTab < appui.Core
         end
 
         function setDatabaseConnection(app, options)
-            %SETDATABASECONNECTION DB の接続を決める（「設定」→「DB の接続…」と同じ。Pro 版）。名前と値の組：driverPath
-            %   （JDBC ドライバーの jar）・driverClass（ドライバーのクラス名）・url（接続 URL）・user（ユーザー名）・maxRows
+            %SETDATABASECONNECTION DB の接続を決める（「設定」→「DB の接続…」と同じ。Pro 版）。名前と値の組：dsn（ODBC の
+            %   データソース名）・connectionString（DSN の代わりの ODBC の接続文字列）・user（ユーザー名）・maxRows
             %   （読み込む行の上限）・timeoutSeconds（待ち時間の上限 [秒]）。パスワードは setDatabasePassword で別に入れる
             arguments
                 app
-                options.driverPath (1, 1) string
-                options.driverClass (1, 1) string
-                options.url (1, 1) string
+                options.dsn (1, 1) string
+                options.connectionString (1, 1) string
                 options.user (1, 1) string
                 options.maxRows (1, 1) double {mustBeInteger, mustBePositive}
                 options.timeoutSeconds (1, 1) double {mustBePositive}
@@ -79,7 +78,8 @@ classdef (Abstract) DataSourceTab < appui.Core
         function info = testDatabaseConnection(app)
             %TESTDATABASECONNECTION 今の接続で DB につながるかを確かめる（「接続を試す」と同じ）。info はかかった時間など
             requirePro(app);
-            [~, info] = alignest.databaseQuery(app.Settings.database, app.DatabasePassword, "", testOnly=true);
+            [~, info] = alignest.databaseQuery(app.Settings.database, app.DatabasePassword, "", testOnly=true, ...
+                reader=app.DatabaseReader);
         end
 
         function [raw, info] = runDataQuery(app, sql)
@@ -94,9 +94,10 @@ classdef (Abstract) DataSourceTab < appui.Core
             end
             setDataSourceControl(app, "db");
             restore = busyPointer(app);   % 画面を出していないときは描き直さない
-            [raw, info] = alignest.databaseQuery(app.Settings.database, app.DatabasePassword, string(sql));
+            [raw, info] = alignest.databaseQuery(app.Settings.database, app.DatabasePassword, string(sql), ...
+                reader=app.DatabaseReader);
             app.Settings.database.query = strtrim(string(sql));
-            acceptRawTable(app, raw, "DB：" + app.Settings.database.url, sprintf("DB の結果（%d 行）", info.rows), "", "", "db");
+            acceptRawTable(app, raw, "DB：" + databaseName(databaseSettings(app)), sprintf("DB の結果（%d 行）", info.rows), "", "", "db");
             text = sprintf('SQL の結果：%d 行・%d 列（%.1f 秒）。', info.rows, info.columns, info.seconds);
             if info.truncated
                 text = [text sprintf('⚠ 上限の %d 行で打ち切りました（「設定」→「DB の接続…」で上限を変えられます）。', ...
@@ -106,56 +107,54 @@ classdef (Abstract) DataSourceTab < appui.Core
         end
 
         function dialog = openDatabaseDialog(app)
-            %OPENDATABASEDIALOG メニュー「設定」→「DB の接続…」：JDBC ドライバー・接続 URL・ユーザー名・パスワード・行の上限・
-            %   待ち時間を入れる窓（Pro 版）。パスワードは ● で隠し、保存しない。dialog は窓と欄の構造体（自動テスト用）
+            %OPENDATABASEDIALOG メニュー「設定」→「DB の接続…」：ODBC のデータソース名（DSN）か接続文字列・ユーザー名・
+            %   パスワード・行の上限・待ち時間を入れる窓（Pro 版）。パスワードは ● で隠し、保存しない。dialog は窓と欄の
+            %   構造体（自動テスト用）
             requirePro(app);
-            db = app.Settings.database;
+            db = databaseSettings(app);
             palette = app.Palette;
             size_ = scaledPixels(app, app.DB_DIALOG_SIZE);
             owner = app.Figure.Position;
             position = [owner(1) + (owner(3) - size_(1)) / 2, owner(2) + (owner(4) - size_(2)) / 2, size_];
-            dialog.figure = uifigure('Name', 'DB の接続', 'Position', position, 'WindowStyle', 'modal', ...
+            dialog.figure = uifigure('Name', 'DB の接続（ODBC）', 'Position', position, 'WindowStyle', 'modal', ...
                 'Color', palette.background, 'Visible', 'off');
             row = scaledPixels(app, app.DB_DIALOG_ROW);
-            grid = uigridlayout(dialog.figure, [9, 3], 'ColumnWidth', {scaledPixels(app, app.DB_DIALOG_LABEL_WIDTH), '1x', ...
-                'fit'}, 'RowHeight', [repmat({row}, 1, 7), {'1x', row + 4}], 'Padding', 14, 'RowSpacing', 8, ...
+            grid = uigridlayout(dialog.figure, [8, 3], 'ColumnWidth', {scaledPixels(app, app.DB_DIALOG_LABEL_WIDTH), '1x', ...
+                'fit'}, 'RowHeight', [repmat({row}, 1, 6), {'1x', row + 4}], 'Padding', 14, 'RowSpacing', 8, ...
                 'BackgroundColor', palette.background);
-            label(grid, 'ドライバーの jar', 1, 1);
-            dialog.driverPath = uieditfield(grid, 'text', 'Value', char(db.driverPath), 'Tooltip', ['DB の JDBC ドライバー' ...
-                '（.jar。DB の会社・社内の管理者が配るもの）。空なら MATLAB の Java のクラスパスにあるドライバー。']);
-            place(dialog.driverPath, 1, 2);
-            browse = uibutton(grid, 'Text', '参照…', 'ButtonPushedFcn', @(~, ~) pickJar(dialog));
-            place(browse, 1, 3);
-            label(grid, 'クラス名', 2, 1);
-            dialog.driverClass = uieditfield(grid, 'text', 'Value', char(db.driverClass), 'Tooltip', ['例：SQL Server は ' ...
-                'com.microsoft.sqlserver.jdbc.SQLServerDriver、Oracle は oracle.jdbc.OracleDriver、PostgreSQL は org.postgresql.Driver']);
-            place(dialog.driverClass, 2, [2, 3]);
-            label(grid, '接続 URL', 3, 1);
-            dialog.url = uieditfield(grid, 'text', 'Value', char(db.url), 'Tooltip', ['例：jdbc:sqlserver://サーバー名:1433;' ...
-                'databaseName=DB名、jdbc:oracle:thin:@サーバー名:1521/サービス名、jdbc:postgresql://サーバー名:5432/DB名']);
-            place(dialog.url, 3, [2, 3]);
-            label(grid, 'ユーザー名', 4, 1);
-            dialog.user = uieditfield(grid, 'text', 'Value', char(db.user), 'Tooltip', '読むだけの権限のユーザーを使ってください。');
-            place(dialog.user, 4, [2, 3]);
-            label(grid, 'パスワード', 5, 1);
+            label(grid, 'データソース名（DSN）', 1, 1);
+            dialog.dsn = uieditfield(grid, 'text', 'Value', char(db.dsn), 'Tooltip', ['Windows の「ODBC データ ソース」' ...
+                '（64 ビット）で登録したデータソース名。登録は社内の管理者の案内に従ってください。']);
+            place(dialog.dsn, 1, [2, 3]);
+            label(grid, '接続文字列（任意）', 2, 1);
+            dialog.connectionString = uieditfield(grid, 'text', 'Value', char(db.connectionString), 'Tooltip', ['DSN を' ...
+                '登録しないときの ODBC の接続文字列（入れると DSN より優先）。例：Driver={ODBC Driver 17 for SQL Server};' ...
+                'Server=サーバー名;Database=DB名;Trusted_Connection=yes']);
+            place(dialog.connectionString, 2, [2, 3]);
+            label(grid, 'ユーザー名', 3, 1);
+            dialog.user = uieditfield(grid, 'text', 'Value', char(db.user), 'Tooltip', ['読むだけの権限のユーザーを' ...
+                '使ってください。Windows 認証なら空のまま。']);
+            place(dialog.user, 3, [2, 3]);
+            label(grid, 'パスワード', 4, 1);
             dialog.password = uihtml(grid, 'HTMLSource', app.DB_PASSWORD_HTML, 'Data', '');
-            place(dialog.password, 5, 2);
+            place(dialog.password, 4, 2);
             passwordNote = ternary(app.DatabasePassword == "", '保存しません', '入れてあります（変えるときだけ入れる）');
-            place(uilabel(grid, 'Text', passwordNote, 'FontColor', palette.muted), 5, 3);
-            label(grid, '行の上限', 6, 1);
+            place(uilabel(grid, 'Text', passwordNote, 'FontColor', palette.muted), 4, 3);
+            label(grid, '行の上限', 5, 1);
             dialog.maxRows = uieditfield(grid, 'numeric', 'Value', db.maxRows, 'Limits', [1, Inf], 'RoundFractionalValues', 'on', ...
                 'ValueDisplayFormat', '%d', 'Tooltip', 'SQL の結果をこの行まで読みます（多すぎる結果で止まらないように）。');
-            place(dialog.maxRows, 6, 2);
-            label(grid, '待ち時間 [秒]', 7, 1);
+            place(dialog.maxRows, 5, 2);
+            label(grid, '待ち時間 [秒]', 6, 1);
             dialog.timeout = uieditfield(grid, 'numeric', 'Value', db.timeoutSeconds, 'Limits', [1, 3600], ...
-                'Tooltip', 'SQL の答えをこの秒数まで待ちます。');
-            place(dialog.timeout, 7, 2);
-            dialog.status = uilabel(grid, 'Text', ['DB は読むだけで、書き換えません。パスワードは設定ファイルに保存せず、' ...
-                'この窓（アプリ）を閉じるまで覚えます。'], 'WordWrap', 'on', 'FontColor', palette.muted);
-            place(dialog.status, 8, [1, 3]);
+                'Tooltip', '接続と SQL の答えを、この秒数まで待ちます。');
+            place(dialog.timeout, 6, 2);
+            dialog.status = uilabel(grid, 'Text', ['ODBC（Windows の ODBC ドライバー）でつなぎます。DB は読むだけで、' ...
+                '書き換えません。パスワードは設定ファイルに保存せず、この窓（アプリ）を閉じるまで覚えます。'], 'WordWrap', 'on', ...
+                'FontColor', palette.muted);
+            place(dialog.status, 7, [1, 3]);
             buttons = uigridlayout(grid, [1, 4], 'ColumnWidth', {'1x', 'fit', 'fit', 'fit'}, 'Padding', 0, ...
                 'BackgroundColor', palette.background);
-            place(buttons, 9, [1, 3]);
+            place(buttons, 8, [1, 3]);
             dialog.test = uibutton(buttons, 'Text', '接続を試す', 'ButtonPushedFcn', @(~, ~) app.onTestDatabase(dialog));
             place(dialog.test, 1, 2);
             dialog.save = primaryButton(app, buttons, '保存して閉じる', @(~, ~) app.onSaveDatabase(dialog, true));
@@ -220,12 +219,13 @@ classdef (Abstract) DataSourceTab < appui.Core
             if ~isfield(c, 'dbInfo') || ~isPro(app)
                 return
             end
-            db = app.Settings.database;
-            c.dbRun.Enable = onOff(strtrim(string(db.url)) ~= "");
-            if strtrim(string(db.url)) == ""
-                c.dbInfo.Text = '「設定」→「DB の接続…」で、つなぐ DB を決めてください。';
+            db = databaseSettings(app);
+            name = databaseName(db);
+            c.dbRun.Enable = onOff(name ~= "");
+            if name == ""
+                c.dbInfo.Text = '「設定」→「DB の接続…」で、つなぐ DB（ODBC のデータソース名か接続文字列）を決めてください。';
             elseif ~startsWith(string(c.dbInfo.Text), "SQL の結果")
-                c.dbInfo.Text = char("接続：" + db.url + ternary(string(db.user) == "", "", "（" + db.user + "）") + ...
+                c.dbInfo.Text = char("接続（ODBC）：" + name + ternary(string(db.user) == "", "", "（" + db.user + "）") + ...
                     ternary(app.DatabasePassword == "", "。パスワードは未入力", "") + "。");
             end
         end
@@ -250,7 +250,7 @@ classdef (Abstract) DataSourceTab < appui.Core
             % 「接続を試す」：窓の値で DB につながるかを確かめる（設定はまだ変えない）
             [connection, password] = dialogConnection(app, dialog);
             try
-                [~, info] = alignest.databaseQuery(connection, password, "", testOnly=true);
+                [~, info] = alignest.databaseQuery(connection, password, "", testOnly=true, reader=app.DatabaseReader);
                 set(dialog.status, 'Text', sprintf('つながりました（%.1f 秒）。', info.seconds), 'FontColor', app.Palette.text);
             catch err
                 set(dialog.status, 'Text', ['⚠ ' err.message], 'FontColor', app.Palette.error);
@@ -272,10 +272,9 @@ classdef (Abstract) DataSourceTab < appui.Core
 
         function [connection, password] = dialogConnection(app, dialog)
             % 窓の欄の値（パスワードは入れ直していなければ今のもの）
-            connection = app.Settings.database;
-            connection.driverPath = strtrim(string(dialog.driverPath.Value));
-            connection.driverClass = strtrim(string(dialog.driverClass.Value));
-            connection.url = strtrim(string(dialog.url.Value));
+            connection = databaseSettings(app);
+            connection.dsn = strtrim(string(dialog.dsn.Value));
+            connection.connectionString = strtrim(string(dialog.connectionString.Value));
             connection.user = strtrim(string(dialog.user.Value));
             connection.maxRows = dialog.maxRows.Value;
             connection.timeoutSeconds = dialog.timeout.Value;
@@ -310,11 +309,21 @@ classdef (Abstract) DataSourceTab < appui.Core
     end
 end
 
-function pickJar(dialog)
-% 「参照…」：JDBC ドライバーの jar を選ぶ
-[fileName, folder] = uigetfile({'*.jar', 'JDBC ドライバー (*.jar)'}, 'JDBC ドライバーを選ぶ');
-figure(dialog.figure);
-if ~isequal(fileName, 0)
-    dialog.driverPath.Value = fullfile(folder, fileName);
+function db = databaseSettings(app)
+% 今の DB の接続（以前の設定（JDBC）で足りない項目は初期値）
+db = app.Settings.database;
+defaults = alignest.defaultSettings().database;
+for name = string(fieldnames(defaults)).'
+    if ~isfield(db, name)
+        db.(name) = defaults.(name);
+    end
+end
+end
+
+function name = databaseName(db)
+% 画面に出す接続先：DSN、無ければ接続文字列（パスワードは出さない）。どちらも無ければ ""
+name = strtrim(string(db.dsn));
+if name == "" && isfield(db, "connectionString")
+    name = regexprep(strtrim(string(db.connectionString)), '(?i)PWD\s*=\s*(\{[^}]*\}|[^;]*)', 'PWD=***');
 end
 end

@@ -616,8 +616,14 @@ classdef TestShotHighOrder < matlab.unittest.TestCase
             testCase.verifyEmpty(allchild(c.highOrderAxes2), "使わない図は中身を消す（保存・コピーしない）");
             app.drawHighOrderMap(2, "wafer", "residual", "X", "", "side");
             testCase.verifyNotEmpty(allchild(c.highOrderAxes3), "色の図も描く（点は凡例に出さないので Children には無い）");
-            % Wafer の比較：Wafer ごとの k パラメータ（Shot の端での大きさ）と残差
-            values = app.drawHighOrderWaferComparison("edge", "dx");
+            % Wafer の比較：表示は k パラメータ（今の係数）か残差の2つだけ
+            testCase.verifyEqual(string(c.highOrderWaferView.ItemsData), ["value", "residual"]);
+            values = app.drawHighOrderWaferComparison("value", "dx");
+            coefficients = result.coefficients(result.coefficients.axis == "dx" & ...
+                result.coefficients.component == "Shot 高次補正", :);
+            first = coefficients(coefficients.wafer == values.Wafer(1), :);
+            testCase.verifyEqual(values{1, 2}, mean(first.value(first.k == min(first.k))), 'AbsTol', 1e-12, ...
+                "k パラメータは今の補正の係数");
             testCase.verifyEqual(height(values), 5);
             testCase.verifyEqual(width(values), 1 + 2 * 4, "Wafer と、使う4項の値と標準偏差");
             residuals = app.drawHighOrderWaferComparison("residual", "dy", "median");

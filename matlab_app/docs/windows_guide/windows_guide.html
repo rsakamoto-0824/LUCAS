@@ -361,8 +361,9 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         <li><div>
           <strong>できたファイルを確かめる</strong>
           <p>
-            「作成しました」と表示されれば完了です。<code>build\output\win64\</code> に <code>AlignmentEstimationApp.exe</code> などが、
-            インストーラーを作った場合は <code>build\output\win64\installer\</code> に <code>AlignmentEstimationApp_Installer.exe</code> ができます。
+            「作成しました」と表示されれば完了です。<code>build\output\win64\&lt;版&gt;\</code>（版は <code>standard</code>・<code>pro</code>）に、
+            通常版は <code>LUCAS.exe</code>、Pro 版は <code>LUCAS_Pro.exe</code> が、インストーラーを作った場合はその中の <code>installer\</code> に
+            <code>LUCAS_Installer.exe</code>（Pro 版は <code>LUCAS_Pro_Installer.exe</code>）ができます。名前に日本語は入りません。
           </p>
         </div></li>
       </ol>
@@ -372,7 +373,7 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         <div>
           <h3>作った exe の性質</h3>
           <p>
-            画面だけのアプリとして作ります（黒いコマンド画面は出ません）。Toolbox は使っていないので、MATLAB 本体の Runtime だけで動きます。
+            画面だけのアプリとして作ります（黒いコマンド画面は出ません）。起動して画面が出るまでの間は、LUCAS の画像を出します。Toolbox は使っていないので、MATLAB 本体の Runtime だけで動きます。
             使う PC の MATLAB Runtime は、exe を作った MATLAB と <strong>同じ版</strong>（例：R2022b で作ったら R2022b）が必要です。
           </p>
         </div>
@@ -393,13 +394,14 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         <li><div>
           <strong>インストーラーを実行する</strong>
           <p>
-            <code>AlignmentEstimationApp_Installer.exe</code> を使う PC にコピーしてダブルクリックし、画面の指示に従ってインストール先を選びます。
+            <code>LUCAS_Installer.exe</code>（Pro 版は <code>LUCAS_Pro_Installer.exe</code>）を使う PC にコピーしてダブルクリックし、画面の指示に従ってインストール先を選びます。
+            インストール先の初期値は <code>C:\Program Files\LUCAS</code>（Pro 版は <code>C:\Program Files\LUCAS_Pro</code>）です。日本語を含むフォルダにはしないでください（インストールで止まります）。
             MATLAB Runtime が入っていなければ、一緒にインストールされます（ネットから入れる形では、インターネット接続が必要です）。
           </p>
         </div></li>
         <li><div>
           <strong>ツールを起動する</strong>
-          <p>インストール時に選んだインストール先にある <code>AlignmentEstimationApp.exe</code>（またはインストール時に作ったショートカット）から起動します。初回は画面が出るまで時間がかかることがあります。</p>
+          <p>インストール時に選んだインストール先にある <code>LUCAS.exe</code>（Pro 版は <code>LUCAS_Pro.exe</code>。またはインストール時に作ったショートカット）から起動します。初回は画面が出るまで時間がかかることがあります。</p>
         </div></li>
       </ol>
 
@@ -414,7 +416,7 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         </div></li>
         <li><div>
           <strong>exe を起動する</strong>
-          <p><code>AlignmentEstimationApp.exe</code> を任意のフォルダ（例：<code>C:\work\app</code>）にコピーしてダブルクリックします。</p>
+          <p><code>LUCAS.exe</code>（Pro 版は <code>LUCAS_Pro.exe</code>）を任意のフォルダ（例：<code>C:\work\app</code>。日本語を含まないフォルダ）にコピーしてダブルクリックします。</p>
         </div></li>
       </ol>
 

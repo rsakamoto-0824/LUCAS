@@ -291,8 +291,8 @@ classdef TestShotHighOrderLevels < matlab.unittest.TestCase
             % 書き出し：点ごとの Wafer 高次補正＋Shot 共通補正の残差
             values = app.exportHighOrderValues("points", "common");
             first = result.points(result.points.wafer == result.points.wafer(1), :);
-            mine = values(values.Wafer == values.Wafer(1), :);
-            testCase.verifyEqual(mine.measX, first.commonResidualX, 'AbsTol', 1e-12);
+            mine = values(values.WaferId == values.WaferId(1), :);   % 書き出す表は標準の入力テーブルの列名
+            testCase.verifyEqual(mine.MeasX, first.commonResidualX, 'AbsTol', 1e-12);
             % 設定ファイル
             settingsFile = [tempname, '.json'];
             alignest.saveSettings(app.Settings, settingsFile);

@@ -85,6 +85,10 @@ classdef (Abstract) Core < handle
         DatabasePassword = ""   % DB のパスワード（この窓を閉じるまでメモリにだけ持つ。設定ファイル・getpref・記録には書かない）
     end
 
+    properties (Hidden)
+        DatabaseReader = @alignest.odbcRead   % DB を ODBC で読む関数（alignest.databaseQuery の reader。自動テストで差し替える）
+    end
+
     properties (SetAccess = {?appui.Core})
         Figure
         RootGrid        % タブを入れる一番外の枠（窓が MIN_CONTENT_SIZE より小さいときにスクロールする）
@@ -574,6 +578,7 @@ classdef (Abstract) Core < handle
             refreshMapConditions(app);
             c.boxFactor.Items = {'—'};
             c.boxInfo.Text = '';
+            c.boxMetricTable.Data = {};
             cla(c.compareLayoutAxes, 'reset');
             legend(c.compareLayoutAxes, 'off');
             c.compareLayoutTable.Data = {};
@@ -637,7 +642,9 @@ classdef (Abstract) Core < handle
             % 結果一覧のまとまりを変えたとき：そのまとまりで選んであるタブを開いたときと同じく、図を描き直す
             category = app.Controls.resultTabs.SelectedTab;
             group = findobj(category, 'Type', 'uitabgroup', '-depth', 2);
-            if ~isempty(group)
+            if isempty(group)
+                onResultTabChanged(app, struct("NewValue", category));   % 中にタブの無いタブ（分布の比較など）
+            else
                 onResultTabChanged(app, struct("NewValue", group(1).SelectedTab));
             end
         end
@@ -896,21 +903,23 @@ classdef (Abstract) Core < handle
                 cla(ax, 'reset');
                 legend(ax, 'off');
             end
-            if target == "data"
-                % 分け方「成分」は回帰係数の図（3σ・分散の「縦軸」は使わない）。図はどちらかの格子だけを見せる
-                coefficients = ~isempty(result) && result.kind == "components";
-                for ax = c.coefficientAxes
-                    cla(ax, 'reset');
-                    legend(ax, 'off');
-                end
-                set(c.coefficientAxes, 'Visible', 'off');
-                c.varianceChartGrid.RowHeight = ternary(coefficients, {0, '1x'}, {'1x', 0});
-                quantityControl.Enable = onOff(~coefficients);
-                if coefficients
-                    set(axesList, 'Visible', 'off');
-                    showComponentCoefficients(app, result);
-                    return
-                end
+            % 分け方「成分」は回帰係数の図（3σ・分散の「縦軸」は使わない）。図はどちらかの格子だけを見せる
+            [coefficientAxes, chartGrid] = deal(c.coefficientAxes, c.varianceChartGrid);
+            if target ~= "data"
+                [coefficientAxes, chartGrid] = deal(c.correctionCoefficientAxes, c.correctionVarianceChartGrid);
+            end
+            coefficients = ~isempty(result) && result.kind == "components";
+            for ax = coefficientAxes
+                cla(ax, 'reset');
+                legend(ax, 'off');
+            end
+            set(coefficientAxes, 'Visible', 'off');
+            chartGrid.RowHeight = ternary(coefficients, {0, '1x'}, {'1x', 0});
+            quantityControl.Enable = onOff(~coefficients && ~isempty(result));
+            if coefficients
+                set(axesList, 'Visible', 'off');
+                showComponentCoefficients(app, result, coefficientAxes, table_);
+                return
             end
             if isempty(result)
                 set(axesList, 'Visible', 'off');
@@ -931,6 +940,17 @@ classdef (Abstract) Core < handle
                 % 凡例は右の列の図にまとめて出す（X・Y の図の大きさを同じにする）
                 alignest.plot.varianceBars(axesList(a), axesList(a + 2), result, result.axes(a), quantity=quantity, ...
                     unitLabel=result.unitLabel, showLegend=false, categoryLabels=labels, legendAxes=legendAxes);
+            end
+            if target ~= "data" && quantity == "sigma3" && isfield(c, 'estimatedCorrectionLines')
+                % 補正残差：「実測値と推定値の補正」の水平線を 3σ の図にも引く（値が読めなければ引かない）
+                try
+                    lineValues = horizontalLineValues(c.estimatedCorrectionLines.Value);
+                catch
+                    lineValues = zeros(1, 0);
+                end
+                for a = 1:nAxes
+                    drawHorizontalLines(axesList(a), lineValues);
+                end
             end
             styleAxes(app, axesList(ismember(1:4, [1:nAxes, 3:2 + nAxes])), app.AXES_FONT_SIZE);
             % 表：棒・軸ごとに、段の 3σ（縦軸が分散なら分散）・割合と全体
@@ -968,18 +988,19 @@ classdef (Abstract) Core < handle
             end
         end
 
-        function showComponentCoefficients(app, result)
+        function showComponentCoefficients(app, result, axesList, table_)
             % 「1. データ読込」の「ばらつき分解」の分け方「成分」：成分ごとの図（Wafer ごとの回帰係数。横軸は表の No.、軸ごとの
             % 線）と、Wafer × 軸 の行に成分の回帰係数を並べた表（alignest.componentCoefficients）
+            % axesList：成分ごとの図（alignest.componentCoefficients の成分の順）、table_：表
             COEFFICIENT_DIGITS = 4;   % 表の係数の有効数字
-            c = app.Controls;
             t = result.table;
             nWafers = numel(result.wafers);
             nAxes = numel(result.axes);
             nComponents = numel(result.components);
             % 単位：全体 Shift と残留（回帰残差の 3σ）は値の単位、倍率・回転は 値の単位/mm（座標は mm）
             units = repmat(result.unitLabel + "/mm", 1, nComponents);
-            units(result.components == "全体 Shift" | contains(result.components, "残留")) = result.unitLabel;
+            units(result.components == "全体 Shift" | contains(result.components, "残留") | ...
+                contains(result.components, "3σ")) = result.unitLabel;
             values = nan(nWafers, nComponents, nAxes);
             counts = zeros(nWafers, nAxes);
             for a = 1:nAxes
@@ -990,12 +1011,17 @@ classdef (Abstract) Core < handle
                 end
             end
             for k = 1:nComponents
-                alignest.plot.coefficientSeries(c.coefficientAxes(k), reshape(values(:, k, :), nWafers, nAxes), result.axes, ...
+                alignest.plot.coefficientSeries(axesList(k), reshape(values(:, k, :), nWafers, nAxes), result.axes, ...
                     result.components(k) + " [" + units(k) + "]", categories=result.waferCategories, ...
-                    showLegend=k == nComponents);
+                    showLegend=result.components(k) == "Shot 共通成分の残留 3σ");   % 凡例は右下の図だけ
             end
-            set(c.coefficientAxes(1:nComponents), 'Visible', 'on');
-            styleAxes(app, c.coefficientAxes(1:nComponents), app.AXES_FONT_SIZE);
+            set(axesList(1:nComponents), 'Visible', 'on');
+            styleAxes(app, axesList(1:nComponents), app.AXES_FONT_SIZE);
+            categoryNames = result.waferCategories;
+            if isfield(result, "categoryNames") && isfield(result, "categories")
+                [~, position] = ismember(categoryNames, result.categories);   % 補正残差：棒の長い名前
+                categoryNames(position > 0) = result.categoryNames(position(position > 0));
+            end
             % 表：Wafer ごとに軸の行を並べ、列に成分の回帰係数
             [axisIndex, waferIndex] = ndgrid(1:nAxes, 1:nWafers);
             front = table(waferIndex(:), reshape(result.wafers(waferIndex(:)), [], 1), ...
@@ -1003,6 +1029,9 @@ classdef (Abstract) Core < handle
             if isfield(result, "hasOperation") && result.hasOperation
                 front = addvars(front, reshape(result.waferCategories(waferIndex(:)), [], 1), 'Before', "Wafer", ...
                     'NewVariableNames', "Operation");
+            elseif isfield(result, "categoryNames")
+                front = addvars(front, reshape(categoryNames(waferIndex(:)), [], 1), 'Before', "Wafer", ...
+                    'NewVariableNames', "値");   % 補正残差：補正前・実測値で補正・推定値で補正
             end
             columns = cell(1, nComponents);
             for k = 1:nComponents
@@ -1010,9 +1039,9 @@ classdef (Abstract) Core < handle
                 columns{k} = round(reshape(picked, [], 1), COEFFICIENT_DIGITS, 'significant');   % Wafer が1枚でも列にする
             end
             coefficients = table(columns{:}, 'VariableNames', result.components + " [" + units + "]");
-            c.varianceTable.Data = [front, coefficients, ...
+            table_.Data = [front, coefficients, ...
                 table(reshape(counts(sub2ind(size(counts), waferIndex(:), axisIndex(:))), [], 1), 'VariableNames', "点の数")];
-            removeStyle(c.varianceTable);
+            removeStyle(table_);
         end
 
         function position = figurePosition(app)
@@ -1044,6 +1073,7 @@ classdef (Abstract) Core < handle
         function pixels = figureImage(app, figureName)
             % 保存・コピーする図の画像（高さ × 幅 × 3）。図が2つ以上なら横に並べて1枚にする（saveFigureImage の説明）
             items = figureItems(app, string(figureName));
+            showFigureTab(app, string(figureName));   % 見えていない図は大きさが決まらないので、図のあるタブを開く
             if app.Figure.Visible == "off"
                 error('alignest:hiddenFigure', '図の画像は、画面を出しているときに保存・コピーできます。');
             end
@@ -1057,9 +1087,9 @@ classdef (Abstract) Core < handle
             % Shot 高次補正のヒストグラム（3段 × X・Y）：画面と同じ3段に並べ、凡例（画面では上の行の文字）は下に足す
             histogramRows = string(figureName) == "highOrderHistogram" && numel(items) == 6;
             % ばらつき分解（Lot・Wafer・Shot 間）：画面と同じ2段（上：3σ の配分か分散、下：分散の割合）に並べ、凡例だけの図を
-            % 右に足す。成分は画面と同じ2段（上：Wafer の成分 4 つ、下：Shot 共通の成分 3 つ）
+            % 右に足す。成分は画面と同じ2段（上：Wafer の成分 4 つ、下：|平均|+3σ と Shot 共通の成分 3 つ）
             legendHandles = gobjects(1, 0);   % 凡例だけの図（cla(ax, 'reset') で Tag が消えるので、部品で見分ける）
-            for name = ["varianceLegendAxes", "correctionVarianceLegendAxes"]
+            for name = ["varianceLegendAxes", "correctionVarianceLegendAxes", "estimatedCorrectionLegendAxes"]
                 if isfield(app.Controls, name)
                     legendHandles(end + 1) = app.Controls.(name); %#ok<AGROW>
                 end
@@ -1067,8 +1097,9 @@ classdef (Abstract) Core < handle
             isLegend = arrayfun(@(item) any(item == legendHandles), items);
             legendItems = items(isLegend);
             items = items(~isLegend);
-            isVariance = any(string(figureName) == ["variance", "correctionVariance"]);
-            componentRows = isVariance && isVarianceComponents(app, figureName) && numel(items) == 7;
+            % 実測値と推定値の補正の図も、ばらつき分解と同じ 2 × 2 と凡例の並び
+            isVariance = any(string(figureName) == ["variance", "correctionVariance", "estimatedCorrection"]);
+            componentRows = isVariance && isVarianceComponents(app, figureName) && numel(items) == 8;
             varianceRows = isVariance && ~isVarianceComponents(app, figureName) && mod(numel(items), 2) == 0;
             images = cell(1, numel(items));
             for k = 1:numel(items)
@@ -1084,8 +1115,9 @@ classdef (Abstract) Core < handle
                 return
             end
             if componentRows
+                % 下の段は画面と同じく |平均|+3σ（8つ目）を左に置き、Shot 共通の成分を Wafer の成分の真下にそろえる
                 pixels = stackImages({joinImages(images(1:4), app.IMAGE_GAP_PIXELS), ...
-                    joinImages(images(5:7), app.IMAGE_GAP_PIXELS)}, app.IMAGE_GAP_PIXELS);
+                    joinImages(images([8, 5:7]), app.IMAGE_GAP_PIXELS)}, app.IMAGE_GAP_PIXELS);
                 return
             end
             if varianceRows
@@ -1112,9 +1144,32 @@ classdef (Abstract) Core < handle
             end
         end
 
+        function showFigureTab(app, figureName)
+            % 「3. 結果一覧」の誤差の分析・補正の比較の図を保存・コピーする前に、その図のタブを開く
+            c = app.Controls;
+            tabs = struct("analysisHistogram", "histogramGrid", "residualBox", "boxTab", "scatter", "scatterTab", ...
+                "residualVariable", "residualVariableTab", "distribution", "distributionTab", ...
+                "estimatedCorrection", "estimatedCorrectionTab");
+            if ~isfield(tabs, figureName) || ~isfield(c, tabs.(figureName))
+                return
+            end
+            tab = c.(tabs.(figureName));
+            if ~isa(tab, 'matlab.ui.container.Tab')
+                tab = ancestor(tab, 'uitab');
+            end
+            showResultTab(app, tab);
+            if isfield(c, 'estimatedCorrectionViews') && figureName == "estimatedCorrection"
+                c.estimatedCorrectionViews.SelectedTab = c.estimatedCorrectionChartTab;
+            end
+            drawnow;
+        end
+
         function items = figureItems(app, figureName)
             % 保存する図（saveFigureImage）：axes か、並べた図の tiledlayout
             owners = struct("chart", "results", "map", "results", "correctionVariance", "results", "target", "target", ...
+                "analysisHistogram", "results", "residualBox", "results", "scatter", "results", ...
+                "residualVariable", "results", "distribution", "results", "estimatedCorrection", "results", ...
+                "rotationField", "rotation", ...
                 "targetResidual", "target", "targetCompare", "target", ...
                 "highOrder", "highOrder", "highOrderPair", "highOrder", "highOrderHistogram", "highOrder", ...
                 "markLayoutChart", "markLayout", "markLayoutMap", "markLayout", "markLayoutShape", "markLayout");
@@ -1135,7 +1190,27 @@ classdef (Abstract) Core < handle
                         [c.varianceAxes, c.varianceLegendAxes]);
                 case "correctionVariance"
                     c.correctionVarianceViews.SelectedTab = c.correctionVarianceChartTab;   % 補正残差のばらつき分解（3. 結果一覧）
-                    items = [c.correctionVarianceAxes, c.correctionVarianceLegendAxes];
+                    items = ternary(isVarianceComponents(app, figureName), c.correctionCoefficientAxes, ...
+                        [c.correctionVarianceAxes, c.correctionVarianceLegendAxes]);
+                case "analysisHistogram"
+                    items = c.histogramAxes;   % 誤差の分析：推定値と誤差の分布のヒストグラム（X・Y）
+                case "residualBox"
+                    items = c.boxAxes;
+                case "scatter"
+                    if c.scatterArea.RowHeight{2} ~= 0   % カテゴリごとに分けた図
+                        items = findobj(c.scatterSplitPanel.Children, 'flat', 'Type', 'tiledlayout');
+                    else
+                        items = c.scatterAxes;
+                    end
+                case "residualVariable"
+                    items = c.residualVariableAxes;
+                case "distribution"
+                    items = c.distributionAxes;
+                case "estimatedCorrection"
+                    items = [c.estimatedCorrectionAxes, c.estimatedCorrectionLegendAxes];
+                case "rotationField"
+                    c.rotationOutputs.SelectedTab = c.rotationFieldTab;   % FB 検証のベクトル場（8. 計測Mapローテ）
+                    items = c.rotationFieldAxes;
                 case "map"
                     if string(c.mapView.Value) == "single"
                         items = c.mapAxes;
@@ -1147,6 +1222,9 @@ classdef (Abstract) Core < handle
                     end
                 case "target"
                     items = c.targetAxes;
+                    if isfield(c, 'targetShowKnown') && c.targetShowKnown.Value && strcmp(c.targetKnownAxes(1).Visible, 'on')
+                        items = [c.targetKnownAxes, c.targetAxes];   % 実測・既知の座標の推定値・未知の座標の推定値を並べた図
+                    end
                 case "targetResidual"
                     items = c.targetResidualAxesList;   % 並べたときは3つ（使わない図は中身が無い）
                 case "targetCompare"
@@ -1168,6 +1246,25 @@ classdef (Abstract) Core < handle
             end
         end
 
+        function [chartGrid, axesGrid, axesList, legendAxes, coefficientAxes] = varianceChartLayout(app, parent)
+            % ばらつき分解の図の枠（「1. データ読込」と「3. 結果一覧」の補正残差で共通）：上の格子が Lot・Wafer・Shot 間の図
+            % （varianceAxesLayout）、下の格子が分け方「成分」の回帰係数の図。使う方だけを見せる（もう片方は高さ 0）。
+            % 成分：上の段に Wafer の成分（全体 Shift・Wafer 倍率・回転・残留）、下の段は右に寄せて Shot 共通の成分（倍率・
+            % 回転・残留。Wafer の倍率・回転・残留の真下）と、全体 Shift の真下に Wafer ごとの |平均|+3σ
+            % （並びは alignest.componentCoefficients の成分の順）
+            chartGrid = uigridlayout(parent, [2, 1], 'RowHeight', {'1x', 0}, 'Padding', 0, 'RowSpacing', 0);
+            [axesGrid, axesList, legendAxes] = varianceAxesLayout(app, chartGrid);
+            coefficientGrid = uigridlayout(chartGrid, [2, 4], 'Padding', 4, 'ColumnSpacing', 8, 'RowSpacing', 6);
+            positions = [1, 1; 1, 2; 1, 3; 1, 4; 2, 2; 2, 3; 2, 4; 2, 1];
+            coefficientAxes = gobjects(1, size(positions, 1));
+            for k = 1:size(positions, 1)
+                coefficientAxes(k) = uiaxes(coefficientGrid);
+                coefficientAxes(k).Layout.Row = positions(k, 1);
+                coefficientAxes(k).Layout.Column = positions(k, 2);
+            end
+            set(coefficientAxes, 'Visible', 'off');
+        end
+
         function [grid, axesList, legendAxes] = varianceAxesLayout(app, parent)
             % ばらつき分解（Lot・Wafer・Shot 間）の図の並び：2 × 2（上：3σ の配分か分散、下：分散の割合。左：X、右：Y）と、
             % 右の列に凡例だけの図（凡例を図の外に出すと、凡例のある図だけ狭くなるので、4つの図の大きさをそろえるため）
@@ -1184,6 +1281,16 @@ classdef (Abstract) Core < handle
             legendAxes.Layout.Row = [1, 2];
             legendAxes.Layout.Column = 3;
             set([axesList, legendAxes], 'Visible', 'off');
+        end
+
+        function [grid, buttons] = figureOutputButtons(app, parent, figureName, defaultFileName)
+            % 図の「図を保存…」「図をコピー」のボタン（figureName は saveFigureImage の名前、defaultFileName は保存の既定の名前）
+            grid = uigridlayout(parent, [1, 2], 'ColumnWidth', {'fit', 'fit'}, 'Padding', 0, 'ColumnSpacing', 6);
+            buttons = [ ...
+                uibutton(grid, 'Text', '図を保存…', 'Tooltip', '図（凡例・色の目盛りも入れる）を PNG 画像で保存します。', ...
+                'ButtonPushedFcn', @(~, ~) app.saveFigureWithDialog(figureName, defaultFileName)), ...
+                uibutton(grid, 'Text', '図をコピー', 'Tooltip', app.COPY_TOOLTIP, ...
+                'ButtonPushedFcn', @(source, ~) app.onCopyFigure(figureName, source))];
         end
 
         function [grid, buttons] = varianceOutputButtons(app, parent, target)
@@ -1247,9 +1354,16 @@ classdef (Abstract) Core < handle
         end
 
         function yes = isVarianceComponents(app, figureName)
-            % ばらつき分解の図が、分け方「成分」（回帰係数）で描いてあるか（補正残差のばらつき分解は、いつも Lot・Wafer・Shot 間）
-            yes = string(figureName) == "variance" && ~isempty(app.DataVariance) && isfield(app.DataVariance, "kind") && ...
-                app.DataVariance.kind == "components";
+            % ばらつき分解の図（「1. データ読込」・「3. 結果一覧」の補正残差）が、分け方「成分」（回帰係数）で描いてあるか
+            switch string(figureName)
+                case "variance"
+                    result = app.DataVariance;
+                case "correctionVariance"
+                    result = app.CorrectionVariance;
+                otherwise
+                    result = [];
+            end
+            yes = ~isempty(result) && isfield(result, "kind") && result.kind == "components";
         end
 
         function saveFigureWithDialog(app, figureName, defaultName)

@@ -6,14 +6,15 @@ function choice = targetCorrectionChoice(settings)
 %     waferOrder   ：Wafer 成分（Shot 中心の座標の多項式の次数。0 = なし、1〜5）
 %     shotCommon   ：Shot 共通成分（全 Shot で同じ係数の Shot 内の補正式）："none"・"linear"（1次 k1〜k6）・"quadratic"
 %                    （2次 k1〜k12）・"asml"・"canon"・"nikon"（Shot 高次補正の式）・"custom"（カスタム k1〜k38）
-%     perShot      ：Shot ごとの成分："none"・"translation"（並進 k1・k2）・"linear"（1次 k1〜k6）
+%     perShot      ：Shot ごとの成分（Shot ごとに別の係数）：shotCommon と同じ選択肢（"none"・"linear"・"quadratic"・"asml"・
+%                    "canon"・"nikon"・"custom"）。以前の設定の "translation"（並進 k1・k2）も読める
 %     excludedTerms：使わない項（alignest.overlayTermKeys の文字："成分|dx|x のべき,y のべき"）。0次・1次の項は外さない
 %   未知の座標の推定値を足すと Shot 内の点が増えるので、「2. 面内推定の設定」の Overlay 補正（基準の補正）より高次の式で
 %   補正できる。設定が無い（以前の設定）・読めない値は初期値（alignest.defaultSettings）を使う。
 SHOT_COMMON = ["none", "linear", "quadratic", "asml", "canon", "nikon", "custom"];
 SHOT_COMMON_LABELS = ["なし", "1次", "2次", "ASML", "Canon", "Nikon", "カスタム"];
-PER_SHOT = ["none", "translation", "linear"];
-PER_SHOT_LABELS = ["なし", "並進", "1次"];
+PER_SHOT = [SHOT_COMMON, "translation"];   % Shot 共通成分と同じ選択肢（並進は以前の設定）
+PER_SHOT_LABELS = [SHOT_COMMON_LABELS, "並進"];
 MAX_WAFER_ORDER = 5;
 defaults = alignest.defaultSettings().targetCorrection;
 source = defaults;
@@ -47,7 +48,7 @@ choice.perShot = perShot;
 choice.perShotTerms = [];
 choice.excludedTerms = reshape(string(source.excludedTerms), 1, []);
 choice.enabled = waferOrder > 0 || shotCommon ~= "none" || perShot ~= "none";
-choice.modelName = "「5. 未知の座標の推定」の補正のモデル";
+choice.modelName = "「5. 未知の座標の推定」の補正モデル";
 parts = strings(1, 0);
 if waferOrder > 0
     parts(end + 1) = sprintf("Wafer 成分 %d次", waferOrder);

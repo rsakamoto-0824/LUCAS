@@ -111,6 +111,26 @@ classdef TestEdition < matlab.unittest.TestCase
             testCase.verifyEqual(string(pro.Controls.degradationXAxis.ItemsData), ["shots", "marks", "error"], ...
                 "Pro 版は推定誤差 RMSE も。横軸の初期値は計測 Shot 数");
             testCase.verifyEqual(app.Controls.waferRankingTab.Title, 'Waferベスト/ワースト');
+            % Pro 版だけ：質的変数の交互作用のタブ、計測を足す場所の GPR の推定の分散、Anderson–Darling・Jarque–Bera、
+            % 計測マップを評価に使うボタン
+            c = app.Controls;
+            testCase.verifyEmpty(c.interactionTab.Parent, "通常版は質的変数の交互作用のタブを出さない");
+            testCase.verifyEqual(pro.Controls.interactionTab.Parent, pro.Controls.dataTabs);
+            testCase.verifyError(@() app.analyzeFactorInteractions(), 'alignest:proOnly');
+            testCase.verifyEqual(string(c.candidateCriterion.ItemsData), ["error", "overlay"]);
+            testCase.verifyEqual(string(pro.Controls.candidateCriterion.ItemsData), ["error", "overlay", "variance"]);
+            testCase.verifyEqual(c.candidateCount.Value, 5, "上位 n の初期値は 5");
+            testCase.verifyError(@() app.findMeasurementCandidates(criterion="variance"), 'alignest:edition');
+            analysis = app.analyzeResiduals(1, results.groups(1), 0);   % すべての Wafer（5000 点を超える）
+            testCase.verifyTrue(all(isnan(analysis.normality.adP)) && all(isnan(analysis.normality.jbP)), ...
+                "通常版の正規性検定は Shapiro–Wilk だけ");
+            testCase.verifyTrue(all(startsWith(analysis.normality.judgement(~isfinite(analysis.normality.swP)), ...
+                "判定できない")), "Shapiro–Wilk の範囲外は判定しない（Anderson–Darling を使わない）");
+            evaluated = alignest.evaluatedUnits(results);
+            one = app.analyzeResiduals(1, results.groups(1), evaluated(1));   % 1枚（5000 点以下）
+            testCase.verifyEqual(unique(one.normality.basis), "Shapiro–Wilk");
+            testCase.verifyEqual(c.normalityTable.ColumnWidth(10:13), {0, 0, 0, 0});
+            testCase.verifyEqual(string(c.rotationUseForEvaluation.Visible), "off");
             testCase.verifyError(@() AlignmentEstimationApp(false, false, "lite"), 'alignest:edition');
         end
     end

@@ -49,7 +49,7 @@ for k = 1:numel(scenarios)
     scenario = scenarios(k);
     correction = alignest.targetOverlayCorrection(unit, scenario.training, method, settings, scenario.targets, ...
         scenario.choice);
-    residual = measured - correction.markCorrection;
+    residual = correction.measuredResidual;   % 計測値 − 補正量（「補正値」の「計測値のある Mark」の行と同じ）
     targetCount = height(scenario.targets);
     if targetCount > 0 && any(string(scenario.targets.Properties.VariableNames) == "outsideWafer")
         targetCount = nnz(~scenario.targets.outsideWafer);
