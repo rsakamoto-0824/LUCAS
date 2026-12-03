@@ -68,16 +68,22 @@ classdef (Abstract) SettingsTab < appui.Core
                 error('alignest:edition', '「Excel 取込」は Pro 版の機能です。');
             end
             layouts = alignest.readLayoutPlans(filePath, sheetName);
-            controlsToSettings(app);
-            app.Settings.sampling.layoutPlans = layouts.lines;
-            app.Settings.sampling.layoutFile = layouts.file;
-            app.Settings.sampling.method = unique([reshape(string(app.Settings.sampling.method), 1, []), "excel"], 'stable');
-            settingsToControls(app);
-            refreshRunSummary(app);
+            applyLayoutPlans(app, layouts, layouts.file);
         end
     end
 
     methods (Access = {?appui.Core})
+        function applyLayoutPlans(app, layouts, source)
+            % 「Excel 取込」の学習パターン layouts（alignest.readLayoutPlans）を設定 sampling.layoutPlans に入れ、選び方に
+            % 「Excel 取込」を足す。source は取り込み元の名前（ファイル名、または alignest.rotationLayoutSource）
+            controlsToSettings(app);
+            app.Settings.sampling.layoutPlans = layouts.lines;
+            app.Settings.sampling.layoutFile = string(source);
+            app.Settings.sampling.method = unique([reshape(string(app.Settings.sampling.method), 1, []), "excel"], 'stable');
+            settingsToControls(app);
+            refreshRunSummary(app);
+        end
+
         % ================= 2. 面内推定の設定 =================
         function buildSettingsTab(app)
             % 上：評価を始めるボタン・設定の保存（いつも見える）と、これから計算する組み合わせ。下：中のタブ
@@ -200,13 +206,17 @@ classdef (Abstract) SettingsTab < appui.Core
                 'ValueChangedFcn', onChange);
             place(c.randomRepeats, 1, 2);
             s.RowHeight{10} = 0;
-            label(s, 'Excel 取込', 11, 1);
+            layoutTitle = label(s, 'Excel 取込', 11, 1);
             c.loadLayouts = uibutton(s, 'Text', 'Excel ファイルを読み込む…', 'ButtonPushedFcn', @(~, ~) app.onLoadLayouts(), ...
                 'Tooltip', ['1行目が見出しの表。shotNo の列（Mark 単位なら markNo の列も）と、名前を見出しにした列を並べます。' ...
                 '1・0 だけの列はパターン（1 を計測する）、1・2・3… の列は優先順（1 = 必ず計測、その次から順に。0 = 計測' ...
                 'しない）で、学習 Shot 数ごとに先頭から使います。計測マップの「Excel に書き出す…」のファイルもそのまま読めます。' ...
                 '選び方の「Excel 取込」も選びます。']);
             place(c.loadLayouts, 11, 2);
+            if ~isPro(app)   % 通常版は Excel ファイルを読まない（「8. 計測Mapローテ」の「面内推定の評価に使う」で取り込む）
+                layoutTitle.Text = '取り込んだ計測マップ';
+                c.loadLayouts.Visible = 'off';
+            end
             c.layoutPlanInfo = uitextarea(s, 'Editable', 'off', 'Value', {'まだ読み込んでいません'});
             place(c.layoutPlanInfo, 12, [1, 2]);
             s.RowHeight{12} = 90;
@@ -1413,7 +1423,10 @@ classdef (Abstract) SettingsTab < appui.Core
             % （alignest.editionSettings と同じ）
             [methods, names] = alignest.samplingUnitMethods(unit);
             if ~isPro(app)
-                keep = ismember(methods, alignest.standardSamplingMethods());
+                % 「8. 計測Mapローテ」の計測マップを取り込んだときだけ、その学習パターン（Excel 取込）も選べる
+                [source, fromRotation] = alignest.rotationLayoutSource(app.Settings.sampling);
+                keep = ismember(methods, [alignest.standardSamplingMethods(), repmat("excel", 1, fromRotation)]);
+                names(methods == "excel") = source;
                 [methods, names] = deal(methods(keep), names(keep));
             end
         end

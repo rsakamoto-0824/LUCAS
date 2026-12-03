@@ -107,11 +107,29 @@ classdef TestResultsRotationAdditions < matlab.unittest.TestCase
             testCase.verifyTrue(contains(string(c.rotationMapInfo.Text), "手法を比較"));
             % FB 検証のベクトル場：実測値・補正値・残差（残差 = 実測値 − 補正値）
             app.runRotationFeedback(splitKind="count", splitValue=3);
-            for view = ["wafer", "stack", "grid"]
-                summary = app.drawRotationFeedbackFields([], view);
-                testCase.verifyEqual(height(summary), 3);
-                testCase.verifyEqual(string(c.rotationFieldAxes(3).Visible), "on");
+            % 図（Wafer 上・Shot を重ねる・1つの Shot）× 表示（ベクトル・X・Y・グリッド）。以前の view = "grid" も描ける
+            testCase.verifyEqual(string(c.rotationFieldView.ItemsData), ["wafer", "stack", "shot"]);
+            testCase.verifyEqual(string(c.rotationFieldMode.ItemsData), ["vector", "X", "Y", "grid"]);
+            for view = ["wafer", "stack", "shot"]
+                for mode = ["vector", "X", "Y", "grid"]
+                    label = view + "・" + mode;
+                    summary = app.drawRotationFeedbackFields([], view, mode);
+                    testCase.verifyEqual(height(summary), 3, label);
+                    for k = 1:3
+                        drawn = findall(c.rotationFieldAxes(k), 'Type', 'scatter', '-or', 'Type', 'quiver', '-or', ...
+                            'Type', 'line', '-or', 'Type', 'patch');   % 色の点は凡例に出さない（HandleVisibility off）
+                        testCase.verifyNotEmpty(drawn, label + " の図 " + k);
+                    end
+                    testCase.verifyEqual(string(c.rotationFieldShot.Enable), string(ternaryOnOff(view == "shot")), label);
+                end
             end
+            shots = [c.rotationFieldShot.ItemsData{:}];
+            summary = app.drawRotationFeedbackFields([], "shot", "vector", shots(end));
+            testCase.verifyEqual(c.rotationFieldShot.Value, shots(end));
+            testCase.verifyLessThan(max(summary.n), height(app.RotationRun.points), "1つの Shot の点だけ");
+            app.drawRotationFeedbackFields([], "grid");
+            testCase.verifyEqual(string(c.rotationFieldMode.Value), "grid");
+            testCase.verifyEqual(string(c.rotationFieldView.Value), "wafer");
             wafer = string(c.rotationFieldWafer.Value);
             points = app.RotationRun.points(string(app.RotationRun.points.wafer) == wafer, :);
             testCase.verifyEqual(points.residualX, points.valueX - points.correctionX, 'AbsTol', 1e-12);
@@ -137,4 +155,11 @@ settings.methods = alignest.recommendedMethods("none");
 settings.methods.polynomial.enabled = true;
 app.setSettings(settings);
 app.runEvaluationNow(false);
+end
+
+function state = ternaryOnOff(value)
+state = 'off';
+if value
+    state = 'on';
+end
 end

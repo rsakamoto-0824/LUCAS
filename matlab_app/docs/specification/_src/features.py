@@ -41,6 +41,9 @@ SECTIONS = [
                 F("DB（SQL）", "JDBC で DB につなぎ、SQL の結果を計測データの表にする。DB は読むだけ（読み取り専用）、行の上限で打ち切る。"
                   "接続は「設定」→「DB の接続…」。", "SQL の欄、「SQL を実行」", "② 列の対応の表、行・列の数",
                   "runDataQuery, databaseQuery, databaseDriver", "Pro"),
+                F("SQL を大きな窓で編集", "SQL を別の窓の広い欄（等幅の文字）で書く。予約語・関数・文字列・数値・注釈を色分けした SQL を"
+                  "書くたびに下に出す。書いた SQL は元の欄にも入り、窓からも実行できる。", "「大きな窓で編集…」、窓の「SQL を実行」",
+                  "色分けした SQL", "openSqlEditor, sqlHighlightHtml", "Pro"),
                 F("①の欄を畳む", "①の欄を畳んで下のタブを広くする（畳んでいる間は読み込んだ表の名前を出す）。", "「▲ 畳む」「▼ 開く」",
                   "①の欄", "setPanelCollapsed(\"data\")"),
                 F("座標の定義", "Shot 中心＋Shot 内の位置（初期値）か、Wafer 上の絶対座標だけ。絶対座標では shotNo・"
@@ -64,6 +67,9 @@ SECTIONS = [
                 F("列の対応", "ファイルの列を標準の項目（Operation・EqpId・LotID・Wafer・DateTime・shotNo・Direction・"
                   "Xmm・Ymm・Radius・markNo・markXmm・markYmm・measX・measY・StsX・StsY）に対応づける。名前から自動で推定し、"
                   "プルダウンで選び直せる。", "列の対応の表", "対応づけた列", "guessColumnMapping, standardColumns"),
+                F("読み込んだ表のプレビュー", "読み込んだ表の先頭 10 行と、列の対応の表の「値の例」（選んだ列の先頭の値 3 つ）を出す。"
+                  "対応で選んだ列は太字、列の対応の表で選んだ行の列は色付きにして、その列まで横に動かす。",
+                  "列の対応の表の行の選択", "読み込んだ表、値の例", "refreshRawPreview, previewTableCells"),
                 F("座標の単位", "座標の列ごとに入力の単位（mm・µm・nm・m）を選ぶ。値の大きさが目安から外れると ⚠ と合いそうな単位を出す。",
                   "座標の単位の表、「値の大きさから単位を推定」「まとめて選ぶ」", "変換後の値 [mm] と確認の結果",
                   "coordinateUnits, checkCoordinateUnits"),
@@ -455,7 +461,7 @@ SECTIONS = [
                   "入力、「Excel・CSV を読み込む…」、対象", "—", "setRotationInput, rotationColumns"),
             ]),
             ("② ばらつき", [
-                F("ばらつきを求める", "同じ Shot・Mark の Wafer 間の 3σ（X・Y・長さ |v|）。Shot ごとは Mark の最大か平均（ボタンは青緑）。",
+                F("ばらつきを求める", "同じ Shot・Mark の Wafer 間の 3σ（X・Y・長さ |v|）。Shot ごとは Mark の最大か平均（ボタンは ② の欄の下。青）。",
                   "単位、Shot ごとの集計、「ばらつきを求める」",
                   "ばらつきの表と図", "markVariability"),
                 F("3σ の分布・半径と指標", "3σ の分布か、半径に対する 3σ と累積 [%] の線・累積率の半径を描く。", "図の種類、累積を重ねる、累積率",
@@ -465,7 +471,7 @@ SECTIONS = [
                 F("優先度", "X・Y・|v| の 3σ のしきい値（値か累積 %）で優先度を分ける。外周の半径以上・指定した Shot は優先度 1。",
                   "指標、しきい値、優先度 1 の外周・Shot", "優先度", "rotationMaps"),
                 F("計測マップを作る", "優先度 1 は毎回、最も低い優先度は M 枚に 1 回計測するマップを作る（振り分けは I 最適・D 最適・ポアソンディスク・"
-                  "ランダム・表の順。ボタンは青）。",
+                  "ランダム・表の順。ボタンは ③ の欄の下。青）。",
                   "計測マップの数、振り分け、「計測マップを作る」", "計測マップの図と表", "rotationMaps, rotationCriterionExchange"),
                 F("振り分けの比較", "5 つの振り分けを、マップ間の KL・全体との KL・最大の空白・I 基準・D 基準で比べる。", "「比べる」",
                   "比較の表と棒", "compareRotationAssignments, rotationMapMetrics"),
@@ -473,7 +479,13 @@ SECTIONS = [
             ]),
             ("④ FB の検証", [
                 F("検証する", "Wafer を日時・LotID・読み込みの順に並べて FB 側と検証側に分け、FB 側の補正値（2. の Overlay 補正か 6. の Shot 高次補正）を"
-                  "検証側に当てた補正残差を求める。", "並べ方、分け方、Lot 数、補正のモデル、「検証する」", "補正残差", "feedbackSimulation"),
+                  "検証側に当てた補正残差を求める（ボタンは ④ の欄の下）。", "並べ方、分け方、Lot 数、補正のモデル、「検証する」", "補正残差", "feedbackSimulation"),
+                F("FB 検証のベクトル場", "検証側の Wafer の実測値・補正値・補正残差を並べて描く。図（Wafer 上・Shot を重ねる・1つの Shot）と"
+                  "表示（ベクトル・X・Y の色・グリッド）を「6.」のマップと同じく選ぶ。倍率と色の範囲は3つの図でそろえる。",
+                  "検証側の Wafer、図、表示、Shot", "3つの図、点の数と |平均|+3σ", "drawRotationFeedbackFields"),
+                F("計測マップを評価に使う", "選んだ計測マップを「2.」の計測点の選び方の学習パターン（マップごとに1つ）にする。"
+                  "Pro 版は「Excel 取込」、通常版は「8. 計測Mapローテの計測マップ」として出る。", "「面内推定の評価に使う」",
+                  "「2.」の計測点の選び方", "useRotationMapsForEvaluation, applyLayoutPlans, rotationLayoutSource"),
                 F("条件の比較", "検証した条件と結果（計測率・補正残差）を表に足し、選んだ条件を並べて描く。全計測とも比べられる。",
                   "全計測とも比べる、条件の選択", "比較の表と図", "compareRotationConditions"),
                 F("計測マップを書き出す", "計測マップ・ばらつき・説明のシートを書く（「2.」の Excel 取込で読める）。", "「計測マップを書き出す…」",
@@ -513,13 +525,16 @@ SECTIONS = [
                   "「図を画像で保存…」「図をコピー」", "PNG（150 dpi）、クリップボード", "saveFigureImage, copyFigureImage"),
                 F("ヘルプ", "別の窓でヘルプを開く。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を切り替える。", "メニュー「ヘルプ」",
                   "ヘルプの窓", "openHelp, help/help.html", "Pro"),
+                F("一覧の高さを変える", "Wafer・手法・条件など複数選べる一覧の高さを、下の端のドラッグか右クリックのメニュー"
+                  "（広げる・狭める・元の高さに戻す）で変える（40〜600 px）。", "一覧の下の端のドラッグ、一覧の右クリック",
+                  "一覧の高さ", "setListHeight, registerResizableLists"),
                 F("タブを初めて開いたときに作る", "3〜8 のタブは初めて開いたときに中身を作る（起動を速くするため）。", "タブのクリック",
                   "「タブを準備しています」", "ensureTab, finishBuiltTab"),
                 F("タブと機能名の色", "ライトモード・ダークモードとも、画面上部のタブ見出しと Home の機能名を黒で表示する。",
                   "—", "タブの見出し・Home のボタン", "startApp, buildHomeTab"),
                 F("通常版と Pro 版", "通常版は RT モデル・計測点の選び方（Sobol 列・ポアソンディスク・Excel 取込・Mark 単位）・GPR の質的変数の"
-                  "6つの扱い方（通常版は加法カーネル）・Overlay の式・ダークモード・凡例の位置・一部の指標と横軸・ヘルプを使わない。"
-                  "Pro 版の設定を読むと使える設定に直して知らせる。",
+                  "6つの扱い方（通常版は加法カーネル）・Overlay の式・ダークモード・凡例の位置・一部の指標と横軸・ヘルプを使わない"
+                  "（Excel 取込のうち、8. の計測マップから取り込んだ学習パターンは使える）。Pro 版の設定を読むと使える設定に直して知らせる。",
                   "runAlignmentEstimationAppStandard・runAlignmentEstimationApp", "窓の名前・Home の「Pro 版」（Pro 版だけ）",
                   "editionSettings"),
             ]),

@@ -133,7 +133,7 @@ classdef TestEdition < matlab.unittest.TestCase
             one = app.analyzeResiduals(1, results.groups(1), evaluated(1));   % 1枚（5000 点以下）
             testCase.verifyEqual(unique(one.normality.basis), "Shapiro–Wilk");
             testCase.verifyEqual(c.normalityTable.ColumnWidth(10:13), {0, 0, 0, 0});
-            testCase.verifyEqual(string(c.rotationUseForEvaluation.Visible), "off");
+            testCase.verifyEqual(string(c.rotationUseForEvaluation.Visible), "on", "通常版も計測マップを評価に使える");
             testCase.verifyError(@() AlignmentEstimationApp(false, false, "lite"), 'alignest:edition');
         end
     end

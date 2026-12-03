@@ -164,9 +164,89 @@ classdef (Abstract) DataSourceTab < appui.Core
             set(findall(dialog.figure, '-property', 'FontSize'), 'FontSize', scaledPixels(app, app.FONT_SIZE));
             dialog.figure.Visible = app.Figure.Visible;   % 画面を出さない自動テストでは窓も出さない
         end
+
+        function editor = openSqlEditor(app)
+            %OPENSQLEDITOR 「大きな窓で編集…」：SQL を別の窓の広い欄で書く（Pro 版）。上は書く欄（等幅の文字）、下は予約語・
+            %   関数・文字列・数値・注釈を色分けした SQL（alignest.sqlHighlightHtml。書くたびに変わる）。書いた SQL は
+            %   「1. データ読込」の SQL の欄にも入る。開いていれば前に出す。editor は窓と欄の構造体（自動テスト用）
+            requirePro(app);
+            if ~isempty(app.SqlEditor) && isvalid(app.SqlEditor.figure)
+                editor = app.SqlEditor;
+                figure(editor.figure);
+                return
+            end
+            palette = app.Palette;
+            size_ = scaledPixels(app, app.SQL_EDITOR_SIZE);
+            owner = app.Figure.Position;
+            position = [owner(1) + (owner(3) - size_(1)) / 2, owner(2) + (owner(4) - size_(2)) / 2, size_];
+            editor.figure = uifigure('Name', 'SQL の編集（DB）', 'Position', position, 'Color', palette.background, ...
+                'Visible', 'off', 'CloseRequestFcn', @(~, ~) app.closeSqlEditor());
+            grid = uigridlayout(editor.figure, [5, 1], 'RowHeight', {'fit', '1.3x', 'fit', '1x', 'fit'}, 'Padding', 12, ...
+                'RowSpacing', 6, 'BackgroundColor', palette.background);
+            hint = uilabel(grid, 'WordWrap', 'on', 'FontColor', palette.muted, 'Text', ['結果の列が計測データの列になり' ...
+                'ます（列の対応は「② 列の対応」で選びます）。DB は読むだけで、書き換えません。書いた SQL は' ...
+                '「1. データ読込」の SQL の欄にも入ります。']);
+            place(hint, 1, 1);
+            editor.text = uitextarea(grid, 'Value', app.Controls.dbQuery.Value, 'FontName', app.SQL_EDITOR_FONT, ...
+                'ValueChangingFcn', @(~, event) app.onSqlEditorChanging(event.Value), ...
+                'ValueChangedFcn', @(source, ~) app.onSqlEditorChanging(source.Value));
+            place(editor.text, 2, 1);
+            previewTitle = uilabel(grid, 'Text', '色分けした SQL（予約語：青・関数：紫・文字列：赤・数値：茶・注釈：灰色）', ...
+                'FontWeight', 'bold');
+            place(previewTitle, 3, 1);
+            editor.preview = uihtml(grid, 'HTMLSource', '');
+            place(editor.preview, 4, 1);
+            buttons = uigridlayout(grid, [1, 4], 'ColumnWidth', {'1x', 'fit', 'fit', 'fit'}, 'Padding', 0, ...
+                'BackgroundColor', palette.background);
+            place(buttons, 5, 1);
+            editor.status = uilabel(buttons, 'Text', '', 'WordWrap', 'on', 'FontColor', palette.muted);
+            place(editor.status, 1, 1);
+            editor.run = primaryButton(app, buttons, 'SQL を実行', @(~, ~) app.onRunSqlEditor());
+            place(editor.run, 1, 2);
+            editor.close = uibutton(buttons, 'Text', '閉じる', 'ButtonPushedFcn', @(~, ~) app.closeSqlEditor());
+            place(editor.close, 1, 4);
+            set(findall(editor.figure, '-property', 'FontSize'), 'FontSize', scaledPixels(app, app.FONT_SIZE));
+            app.SqlEditor = editor;
+            updateSqlPreview(app);
+            editor.figure.Visible = app.Figure.Visible;   % 画面を出さない自動テストでは窓も出さない
+        end
     end
 
     methods (Access = {?appui.Core})
+        function onSqlEditorChanging(app, value)
+            % SQL の窓で書いている：「1. データ読込」の SQL の欄に写し、色分けを書き直す
+            app.Controls.dbQuery.Value = cellstr(value);
+            updateSqlPreview(app);
+        end
+
+        function updateSqlPreview(app)
+            % SQL の窓の下の色分けした SQL（alignest.sqlHighlightHtml）を、今の SQL・画面の色・文字の大きさにする
+            editor = app.SqlEditor;
+            if isempty(editor) || ~isvalid(editor.figure)
+                return
+            end
+            editor.preview.HTMLSource = char(alignest.sqlHighlightHtml(string(editor.text.Value), ...
+                theme=app.Theme, fontSize=scaledPixels(app, app.FONT_SIZE)));
+        end
+
+        function onRunSqlEditor(app)
+            % SQL の窓の「SQL を実行」：「1. データ読込」の「SQL を実行」と同じ（結果の行・列の数を窓にも出す）
+            editor = app.SqlEditor;
+            onSqlEditorChanging(app, editor.text.Value);
+            onRunDataQuery(app);
+            if isvalid(editor.figure)
+                editor.status.Text = app.Controls.dbInfo.Text;
+            end
+        end
+
+        function closeSqlEditor(app)
+            % SQL の窓を閉じる（書いた SQL は「1. データ読込」の欄に入っている）
+            if ~isempty(app.SqlEditor) && isvalid(app.SqlEditor.figure)
+                delete(app.SqlEditor.figure);
+            end
+            app.SqlEditor = [];
+        end
+
         function onDataSourceChanged(app)
             % 入力の種類を変えた：ボタンの文字・押せるか、DB の SQL の欄を出すかを合わせる
             c = app.Controls;
@@ -175,7 +255,7 @@ classdef (Abstract) DataSourceTab < appui.Core
             heights = c.dataFileGrid.RowHeight;
             heights{6} = ternary(isDb, 'fit', 0);
             c.dataFileGrid.RowHeight = heights;
-            set([c.dbQuery, c.dbRun, c.dbInfo], 'Visible', onOff(isDb));
+            set([c.dbQuery, c.dbRun, c.dbEditor, c.dbInfo], 'Visible', onOff(isDb));
             c.chooseFile.Visible = onOff(~isDb);
             if source == "file"
                 set(c.chooseFile, 'Text', 'ファイルを選ぶ…', 'Enable', 'on', 'Tooltip', 'Excel（.xlsx など）か CSV を選びます。');

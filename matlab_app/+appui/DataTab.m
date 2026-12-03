@@ -623,16 +623,20 @@ classdef (Abstract) DataTab < appui.Core
             place(c.dataOutlierSigma, 1, 4);
 
             % DB の SQL（入力が「DB（SQL）」のとき。Pro 版だけ）
-            sqlGrid = uigridlayout(fileGrid, [2, 2], 'ColumnWidth', {'1x', 'fit'}, 'RowHeight', {app.DB_SQL_HEIGHT, 'fit'}, ...
-                'Padding', 0, 'RowSpacing', 4);
+            sqlGrid = uigridlayout(fileGrid, [2, 3], 'ColumnWidth', {'1x', 'fit', 'fit'}, ...
+                'RowHeight', {app.DB_SQL_HEIGHT, 'fit'}, 'Padding', 0, 'RowSpacing', 4);
             place(sqlGrid, 6, [1, 5]);
             c.dbQuery = uitextarea(sqlGrid, 'Value', {char(app.Settings.database.query)}, 'Tooltip', ['結果の列が計測データの' ...
                 '列になります（列の対応は ② で選びます）。DB は読むだけで、書き換えません。']);
             place(c.dbQuery, 1, 1);
             c.dbRun = uibutton(sqlGrid, 'Text', 'SQL を実行', 'ButtonPushedFcn', @(~, ~) app.onRunDataQuery());
             place(c.dbRun, 1, 2);
+            c.dbEditor = uibutton(sqlGrid, 'Text', '大きな窓で編集…', 'ButtonPushedFcn', @(~, ~) app.openSqlEditor(), ...
+                'Tooltip', ['SQL を別の窓の広い欄で書きます。予約語（SELECT・FROM・WHERE など）・関数・文字列・注釈を' ...
+                '色分けして下に見せます。書いた SQL はこの欄にも入ります。']);
+            place(c.dbEditor, 1, 3);
             c.dbInfo = uilabel(sqlGrid, 'Text', '', 'WordWrap', 'on', 'FontColor', app.Palette.muted, 'UserData', "muted");
-            place(c.dbInfo, 2, [1, 2]);
+            place(c.dbInfo, 2, [1, 3]);
 
             c.dataTabs = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.redrawShownResizedCharts());
             place(c.dataTabs, 3, 1);
@@ -643,16 +647,29 @@ classdef (Abstract) DataTab < appui.Core
             c.applyMapping.Enable = 'off';
             c.applyMapping.Tooltip = '「② 列の対応・座標の単位」と、上の「①」の条件で読み込みます。';
             place(c.applyMapping, 1, 2);
-            lower = uigridlayout(c.mappingTab, [1, 2], 'ColumnWidth', {'1x', '1.1x'}, 'Padding', 8, 'ColumnSpacing', 12);
+            % 上：列の対応と座標の単位・読み込み結果、下：読み込んだ表の先頭の行（列に入っている値を見て対応を選ぶ）
+            lower = uigridlayout(c.mappingTab, [2, 2], 'ColumnWidth', {'1x', '1.1x'}, 'RowHeight', {'1.5x', '1x'}, ...
+                'Padding', 8, 'ColumnSpacing', 12, 'RowSpacing', 8);
             mappingPanel = uipanel(lower, 'Title', '列の対応');
+            place(mappingPanel, 1, 1);
             mappingGrid = uigridlayout(mappingPanel, [2, 1], 'RowHeight', {'1x', 'fit'}, 'Padding', 10);
-            c.mapping = uitable(mappingGrid, 'ColumnName', {'標準の項目', '意味', '必須', 'ファイルの列'}, ...
-                'ColumnEditable', [false, false, false, true], 'RowName', {}, 'ColumnWidth', {100, 'auto', 50, 150}, ...
-                'CellEditCallback', @(~, event) app.onMappingEdited(event));
+            c.mapping = uitable(mappingGrid, 'ColumnName', {'標準の項目', '意味', '必須', 'ファイルの列', ...
+                sprintf('値の例（先頭 %d 行）', app.MAPPING_SAMPLE_COUNT)}, ...
+                'ColumnEditable', [false, false, false, true, false], 'RowName', {}, ...
+                'ColumnWidth', {100, 'auto', 50, 150, 150}, 'CellEditCallback', @(~, event) app.onMappingEdited(event), ...
+                'CellSelectionCallback', @(~, event) app.onMappingSelected(event), ...
+                'Tooltip', '行を選ぶと、下の「読み込んだ表」でその項目に選んだ列に色が付きます。');
             c.mappingStatus = uilabel(mappingGrid, 'WordWrap', 'on', ...
                 'Text', '「ファイルを選ぶ…」で計測データを読み込んでください。');
+            c.rawPreviewPanel = uipanel(lower, 'Title', '読み込んだ表');
+            place(c.rawPreviewPanel, 2, [1, 2]);
+            rawPreviewGrid = uigridlayout(c.rawPreviewPanel, [1, 1], 'Padding', 6);
+            c.rawPreview = uitable(rawPreviewGrid, 'RowName', 'numbered', 'Data', cell(0, 0), ...
+                'Tooltip', ['読み込んだ表の先頭の行です（列の対応で選んだ列は太字、上の表で選んだ項目の列は色付き）。' ...
+                '列に入っている値を見て、上の「ファイルの列」を選んでください。']);
 
             right = uigridlayout(lower, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 0, 'RowSpacing', 12);
+            place(right, 1, 2);
             unitPanel = uipanel(right, 'Title', '座標の単位');
             unitGrid = uigridlayout(unitPanel, [4, 3], 'RowHeight', {'fit', 'fit', 150, 'fit'}, ...
                 'ColumnWidth', {'fit', 170, '1x'}, 'Padding', 8, 'RowSpacing', 4);
@@ -983,7 +1000,7 @@ classdef (Abstract) DataTab < appui.Core
             columns = alignest.standardColumns(string(fieldOr(app.Settings.data, "coordinateMode", "shotMark")), ...
                 string(fieldOr(app.Settings.data, "valueColumn", "")));
             options = [app.NONE_LABEL, string(app.RawTable.Properties.VariableNames)];
-            data = cell(numel(columns), 4);
+            data = cell(numel(columns), 5);
             for k = 1:numel(columns)
                 data{k, 1} = columns(k).name;
                 data{k, 2} = columns(k).meaning;
@@ -993,9 +1010,70 @@ classdef (Abstract) DataTab < appui.Core
                     value = app.NONE_LABEL;
                 end
                 data{k, 4} = char(value);
+                data{k, 5} = mappingSampleText(app, value);
             end
             app.Controls.mapping.Data = data;
-            app.Controls.mapping.ColumnFormat = {'char', 'char', 'char', cellstr(options)};
+            app.Controls.mapping.ColumnFormat = {'char', 'char', 'char', cellstr(options), 'char'};
+            refreshRawPreview(app);
+        end
+
+        function text = mappingSampleText(app, columnName)
+            % 列の対応の表の「値の例」：読み込んだ表の列 columnName の先頭の値（空の値は飛ばす）を「, 」で並べる
+            text = '';
+            columnName = string(columnName);
+            if isempty(app.RawTable) || columnName == app.NONE_LABEL || ...
+                    ~any(string(app.RawTable.Properties.VariableNames) == columnName)
+                return
+            end
+            cells = alignest.previewTableCells(app.RawTable(:, char(columnName)), app.RAW_PREVIEW_ROW_COUNT);
+            values = string(cells);
+            values = values(strlength(values) > 0);
+            text = char(strjoin(values(1:min(end, app.MAPPING_SAMPLE_COUNT)), ", "));
+        end
+
+        function refreshRawPreview(app)
+            % 「② 列の対応」の下の「読み込んだ表」：先頭 RAW_PREVIEW_ROW_COUNT 行を出す
+            c = app.Controls;
+            if isempty(app.RawTable) || width(app.RawTable) == 0
+                c.rawPreview.Data = cell(0, 0);
+                c.rawPreview.ColumnName = {};
+                c.rawPreviewPanel.Title = '読み込んだ表';
+                return
+            end
+            removeStyle(c.rawPreview);
+            c.rawPreview.ColumnName = app.RawTable.Properties.VariableNames;
+            c.rawPreview.Data = alignest.previewTableCells(app.RawTable, app.RAW_PREVIEW_ROW_COUNT);
+            c.rawPreviewPanel.Title = sprintf('読み込んだ表の先頭 %d 行（全 %d 行・%d 列。列の対応で選んだ列は太字）', ...
+                size(c.rawPreview.Data, 1), height(app.RawTable), width(app.RawTable));
+            styleRawPreview(app, []);
+        end
+
+        function styleRawPreview(app, selectedRow)
+            % 「読み込んだ表」の列の見た目：列の対応で選んだ列は太字、列の対応の表で選んだ行（selectedRow）の列は色付きにして
+            % その列まで横にスクロールする
+            c = app.Controls;
+            removeStyle(c.rawPreview);
+            if isempty(app.RawTable) || isempty(c.rawPreview.Data) || isempty(c.mapping.Data)
+                return
+            end
+            names = string(app.RawTable.Properties.VariableNames);
+            chosen = string(c.mapping.Data(:, 4));
+            mapped = find(ismember(names, chosen(chosen ~= app.NONE_LABEL)));
+            if ~isempty(mapped)
+                addStyle(c.rawPreview, uistyle('FontWeight', 'bold'), 'column', mapped);
+            end
+            if isempty(selectedRow) || selectedRow > numel(chosen)
+                return
+            end
+            column = find(names == chosen(selectedRow), 1);
+            if ~isempty(column)
+                addStyle(c.rawPreview, uistyle('BackgroundColor', app.Palette.best), 'column', column);
+                try
+                    scroll(c.rawPreview, 'column', column);
+                catch
+                    % 横にスクロールできない版では、色だけ付ける
+                end
+            end
         end
 
         function fillUnitTable(app)
@@ -1051,9 +1129,24 @@ classdef (Abstract) DataTab < appui.Core
                 "outlierMethod", string(c.dataOutlierMethod.Value)));
         end
 
-        function onMappingEdited(app, ~)
+        function onMappingEdited(app, event)
+            % 選んだ列の「値の例」と「読み込んだ表」の色を合わせる
+            row = [];
+            if nargin >= 2 && ~isempty(event)   % 画面の編集（Indices に編集したセル）
+                row = event.Indices(1);
+                app.Controls.mapping.Data{row, 5} = mappingSampleText(app, app.Controls.mapping.Data{row, 4});
+            end
+            styleRawPreview(app, row);
             fillUnitTable(app);  % 対応づける列が変わると、単位の確認に使う値も変わる
             invalidatePreparedData(app);
+        end
+
+        function onMappingSelected(app, event)
+            % 列の対応の表で行を選ぶと、その項目に選んだ列を「読み込んだ表」で色付きにする
+            if isempty(event.Indices)
+                return
+            end
+            styleRawPreview(app, event.Indices(1, 1));
         end
 
         function onUnitEdited(app)

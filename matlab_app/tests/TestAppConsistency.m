@@ -106,11 +106,14 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(string(c.targetAxes.Visible), "off");
             testCase.verifyNotEmpty(findobj(c.targetAxes, 'Tag', 'placeholder'));
             testCase.verifyNotEmpty(findobj(c.rotationSpreadAxes(1), 'Tag', 'placeholder'));
-            % ローテーション：段のボタンは見出しの右（見出しと同じ小さな格子の2列目）
-            for button = [c.rotationComputeVariability, c.rotationMakeMaps, c.rotationRunButton]
-                testCase.verifyEqual(button.Layout.Column, 2);
-                testCase.verifyEqual(button.Parent.ColumnWidth, {'1x', 'fit'});
+            % ローテーション：段のボタンは ②〜④ の入力欄の下（左の欄の6・9・12行目）。②・③ のボタンは同じ色
+            rows = [6, 9, 12];
+            buttons = [c.rotationComputeVariability, c.rotationMakeMaps, c.rotationRunButton];
+            for k = 1:3
+                testCase.verifyEqual(buttons(k).Parent, c.rotationComputeVariability.Parent);
+                testCase.verifyEqual(buttons(k).Layout.Row, rows(k));
             end
+            testCase.verifyEqual(c.rotationComputeVariability.BackgroundColor, c.rotationMakeMaps.BackgroundColor);
         end
 
         function mapHeaderKeepsMethodWide(testCase)
