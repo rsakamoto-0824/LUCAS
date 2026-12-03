@@ -182,8 +182,10 @@ SECTIONS = [
                 F("TPS（薄板スプライン）", "平滑化を GCV で選ぶ・なし・log10 λ を指定（複数で比べる）× 質的変数なし／Backfitting。",
                   "平滑化、Backfitting", "TPS の手法", "models.tpsFitPredict, models.spatialBackfit"),
                 F("RBF", "ガウス型の動径基底関数＋1 次多項式。広がりと平滑化は GCV。", "チェック", "RBF の手法", "models.rbfFitPredict"),
-                F("Kriging・Universal Kriging", "バリオグラム（linear・gaussian・power・exponential・spherical）× 質的変数なし／Backfitting。",
-                  "バリオグラム", "Kriging の手法", "models.krigingFitPredict, models.krigingFitVariogram"),
+                F("Kriging・Universal Kriging", "バリオグラム（linear・gaussian・power・exponential・spherical）× 質的変数なし／Backfitting。"
+                  "経験バリオグラム・当てはめ・推定は PyKrige 1.7.3 と同じ計算（条件のとても悪い連立方程式だけナゲットを足して安定化）。",
+                  "バリオグラム", "Kriging の手法",
+                  "models.krigingFitPredict, models.krigingFitVariogram, optim.leastSquaresTrf"),
                 F("GAM", "形状関数（P-spline・ガウス過程回帰）を項ごとに選び、λ は REML。質的変数あり／なし。", "形状関数、カーネル",
                   "GAM の手法", "models.gamFitPredict, models.gamShapeFit"),
                 F("XY 多項式", "次数を指定する多項式。", "次数", "多項式の手法", "models.polynomialFitPredict"),

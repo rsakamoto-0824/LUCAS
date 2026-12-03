@@ -24,8 +24,13 @@
 
 - GPR・GAM の最適化：SciPy の L-BFGS-B の代わりに、上下限に張り付いた変数を固定して残りを L-BFGS で動かす簡略版。
   照合では到達した尤度・REML 基準は同じ（差は丸め誤差〜2e−4）。
-- Kriging のバリオグラムの当てはめ：soft_l1 損失の局所解を避けるため、PyKrige の初期値に加えて形のパラメータを変えた初期値からも解き、
-  最も良い解を使う（照合 96 件中 1 件で Python の信頼領域法と別の局所解に止まったため）。結果は Python と同じかより良い当てはめ。
+- Kriging のバリオグラムの当てはめ（2026-12-03 に変更）：PyKrige 1.7.3 と同じ点別予測にするため、SciPy の least_squares
+  （信頼領域反射法・soft_l1・前進差分・ftol = xtol = gtol = 1e-8）を MATLAB に移した `alignest.optim.leastSquaresTrf` で、
+  PyKrige と同じ1つの初期値から解く。以前は初期値を複数試して損失の最も小さい解を選んでいたが、PyKrige と別の局所解
+  （べき指数が上限の 1.999 など）を選び、真値の RMSE が悪くなる例があった（20 Shot・XYR・power の Universal で 6.50 nm、PyKrige 2.82 nm）。
+  Universal の経験バリオグラムも PyKrige と同じく計測値そのもので求める（以前はドリフトを除いた残差）。連立方程式も PyKrige と同じ形・
+  通常の逆行列で解き、条件がとても悪いとき（逆条件数 < 1e-10）だけナゲットに γ の最大値の 1e-6 倍を足す（以前は常に足していた）。
+  照合は `matlab_app/tests/TestPyKrigeReference.m`（基準値は `tests/reference/make_pykrige_reference.py`）。
 - 制約付き I 最適：交換法の初期配置の数の初期値を 30 → 10 にした（計算時間のため。画面で変えられる）。基準値の差は ±0.2% 以内。
 - 質的変数の水準は、学習点にある水準から決める（Python 版は全水準を固定）。学習点に無い Mark 番号の評価点は効果 0（平均）とする。
 

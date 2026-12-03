@@ -671,7 +671,7 @@
 平均 m(z) は定数（質的変数を固定効果にするときは効果コードを加える）。カーネルの長さスケール ℓ・σ<sub>f</sub>・σ<sub>n</sub>・τ は、対数周辺尤度を最大にして求める。説明変数 z は (x, y) または (x, y, r)。</td></tr>
 <tr><td class="term">TPS（薄板スプライン）</td><td><div class="formula">f(z) = c<sub>0</sub> + c<sup>T</sup>z + Σ<sub>i</sub> w<sub>i</sub> φ(‖z − z<sub>i</sub>‖)、  φ(r) = r<sup>2</sup> log r</div>平滑化の強さ λ は、一般化交差検証（GCV）で選ぶ、なし（λ を固有値の平均の 10<sup>−12</sup> 倍にして学習点を通る面）、指定した log10 λ（固有値の平均に対する倍率）から選ぶ。</td></tr>
 <tr><td class="term">RBF（ガウス型）</td><td><div class="formula">f(z) = c<sub>0</sub> + c<sup>T</sup>z + Σ<sub>i</sub> w<sub>i</sub> exp(−‖z − z<sub>i</sub>‖<sup>2</sup> / (2ℓ<sup>2</sup>))</div>ℓ は候補（0.05〜1.6）から、λ とともに GCV で選ぶ。</td></tr>
-<tr><td class="term">Kriging（通常・Universal）</td><td>バリオグラム γ(d)（下の表）を経験バリオグラムに当てはめ、重み付きの線形予測をする。通常は平均（ドリフト）が定数、Universal はドリフトを説明変数の1次式 [1, z]（z = (x, y) または (x, y, r)）にし、ドリフトを除いた残差で経験バリオグラムを求める。</td></tr>
+<tr><td class="term">Kriging（通常・Universal）</td><td>バリオグラム γ(d)（下の表）を経験バリオグラムに当てはめ、重み付きの線形予測をする。通常は平均（ドリフト）が定数、Universal はドリフトを説明変数の1次式 [1, z]（z = (x, y) または (x, y, r)）にする。経験バリオグラムは通常・Universal とも計測値そのもので求め、当てはめと推定は PyKrige 1.7.3 と同じ計算（初期値・上下限・soft_l1 損失・SciPy の信頼領域法・連立方程式の形）。学習点と同じ座標では計測値をそのまま返す（exact_values）。連立方程式の条件がとても悪いとき（逆条件数 &lt; 1e-10。ナゲットが 0 に近い gaussian など）だけ、ナゲットに小さな値を足して解き直し、結果の「ハイパーパラメータ」に <code>krigingJitter_X</code> などで足した値を出す。</td></tr>
 <tr><td class="term">GAM（一般化加法モデル）</td><td><div class="formula">y = β<sub>0</sub> + s(x, y) [+ s(r)] + 質的変数の効果 + ε</div>形状関数 s はスプライン（3次 B スプライン＋2階差分の罰則、P-spline）かガウス過程回帰（節点での低ランク近似、下の「GAM のガウス過程」）。罰則の強さと長さスケールは REML で選ぶ。</td></tr>
 <tr><td class="term">XY 多項式</td><td><div class="formula">f(x, y) = Σ<sub>a + b ≤ N</sub> c<sub>ab</sub> x<sup>a</sup> y<sup>b</sup></div>最小二乗（特異値分解の擬似逆行列、相対の打ち切り 10<sup>−10</sup>）。</td></tr>
 <tr><td class="term">RT モデル（次数 K）</td><td>変位を半径方向 R と接線方向 T に分け、R = ρ·M(x, y)、T = ρ·Θ(x, y)。局所倍率 M・局所回転 Θ を Zernike 多項式（動径次数 n ≤ K）で展開し、並進2項・非対称倍率・直交度の4項を加える。X・Y を同時に当てはめる。</td></tr>
@@ -732,7 +732,7 @@ K<sub>y</sub> = K + σ<sub>n</sub><sup>2</sup> I　（K：学習点どうしの�
 <tr><td class="term">Kriging：exponential</td><td><div class="formula">γ(d) = c·(1 − exp(−d / (a/3))) + c<sub>0</sub></div></td></tr>
 <tr><td class="term">Kriging：spherical</td><td><div class="formula">γ(d) = c·(3d/(2a) − d<sup>3</sup>/(2a<sup>3</sup>)) + c<sub>0</sub>（d ≤ a）、 c + c<sub>0</sub>（d &gt; a）</div></td></tr>
 </table>
-<p class="note">c：シル（psill）、a：レンジ、c<sub>0</sub>：ナゲット。PyKrige の既定と同じ式。</p>
+<p class="note">c：部分シル（psill = シル − ナゲット）、a：レンジ、c<sub>0</sub>：ナゲット。PyKrige 1.7.3 の既定と同じ式。</p>
 
 <h2 id="zernike">Fringe Zernike 多項式</h2>
 <p>単位円（ρ = r/R ≤ 1、θ = 偏角）で直交する多項式。RMS で正規化した実数値の Zernike 多項式を使う：
