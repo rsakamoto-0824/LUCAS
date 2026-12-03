@@ -497,7 +497,7 @@ classdef (Abstract) DataTab < appui.Core
                 end
                 text = parts + "。Wafer ごとの回帰係数：全体 Shift・Wafer 倍率・Wafer 回転（Shot ごとの n 点の平均を Shot 中心の" + ...
                     "座標に当てはめる）と、Shot 倍率・Shot 回転（それを除いた値を Shot 内の座標に当てはめる）。上の段は Wafer、" + ...
-                    "下の段は Shot の成分で、残留はそれぞれの回帰残差の 3σ。倍率・回転の単位は " + result.unitLabel + "/mm。式はヘルプ。";
+                    "下の段は Shot の成分で、残留はそれぞれの回帰残差の 3σ。倍率・回転の単位は " + result.unitLabel + "/mm。" + helpReference(isPro(app), "式はヘルプ。");
             else
                 if result.hasOperation
                     parts = parts + "、Operation ごとの棒";
@@ -845,7 +845,7 @@ classdef (Abstract) DataTab < appui.Core
                 'Tooltip', ['Lot・Wafer・Shot 間：Lot 間・Wafer 間・Shot 間・その他（Shot 内）の分散成分（入れ子の分散分析。' ...
                 '足すと全体の分散）。成分：Wafer ごとの全体 Shift・Wafer 倍率・Wafer 回転（Shot ごとの n 点の平均で求める）と、' ...
                 'それを除いた値で求める Shot 倍率・Shot 回転の回帰係数（X・Y それぞれ）と、それぞれの回帰の残差の 3σ' ...
-                '（Wafer 成分・Shot 共通成分の残留）。式はヘルプ。']);
+                '（Wafer 成分・Shot 共通成分の残留）。' helpReference(isPro(app), '式はヘルプ。')]);
             place(c.varianceKind, 1, 5);
             label(varianceControls, '縦軸', 1, 6);
             c.varianceQuantity = varianceQuantityDropdown(varianceControls, @(~, ~) app.setVarianceQuantity("data"));

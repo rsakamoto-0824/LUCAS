@@ -3,9 +3,10 @@ function [settings, changes] = editionSettings(settings, edition)
 %   [settings, changes] = alignest.editionSettings(settings, edition)
 %   edition："standard"（通常版）・"pro"（Pro 版）。通常版で使えるのは次のとおり（ほかの設定・タブは Pro 版と同じ）。
 %   - 比べる手法：RT モデル以外のすべて（GPR・TPS・RBF・Kriging・Universal Kriging・GAM・XY 多項式・Fringe Zernike。
-%     RT モデルは使わない）
-%   - 計測点の選び方：Shot 単位の I 最適・ランダム（D 最適・Sobol 列・ポアソンディスク・Excel 取込・Mark 単位は使わない。
-%     Mark 単位の選び方は同じアルゴリズムの Shot 単位にする。残らなければ I 最適）
+%     RT モデルは使わない）。GPR の質的変数の扱いは「使わない」と「加法カーネル」だけ（ほかの扱い方を選んでいれば
+%     加法カーネルにする）
+%   - 計測点の選び方：Shot 単位の I 最適・D 最適・ランダム（alignest.standardSamplingMethods。Sobol 列・ポアソンディスク・
+%     Excel 取込・Mark 単位は使わない。Mark 単位の選び方は同じアルゴリズムの Shot 単位にする。残らなければ I 最適）
 %   - Overlay 補正の成分：組み込みの式だけ（「式を入力」は使わない。Wafer 成分は次数、Shot 共通成分は「なし」、
 %     Shot ごとの成分は「1次」にする）
 %   changes：直した項目の説明（設定を読み込んだときの知らせに使う。直すものが無ければ空）。
@@ -13,7 +14,8 @@ arguments
     settings struct
     edition (1, 1) string {mustBeMember(edition, ["standard", "pro"])}
 end
-STANDARD_SAMPLING = ["ioptimal", "random"];
+STANDARD_SAMPLING = alignest.standardSamplingMethods();
+STANDARD_GPR_FACTOR_MODES = ["none", "additive"];   % 通常版の GPR の質的変数の扱い（使わない・加法カーネル）
 changes = strings(0, 1);
 if edition == "pro"
     return
@@ -29,11 +31,28 @@ for k = 1:size(proMethods, 1)
         dropped(end + 1) = proMethods{k, 1}; %#ok<AGROW>
     end
 end
-settings.methods = methods;
 if ~isempty(dropped)
-    changes(end + 1) = "比べる手法：" + strjoin(dropped, "・") + "（通常版は RT モデルを使わない）";
+    changes(end + 1) = "比べる手法：" + strjoin(dropped, "・") + "（RT モデルは Pro 版の手法）";
 end
-% 計測点の選び方（Shot 単位の I 最適・ランダム）
+% GPR の質的変数の扱い：使わない・加法カーネルだけ（同時推定・Backfitting・交互作用は加法カーネルにする）
+if isfield(methods, "gpr") && isfield(methods.gpr, "factorModes")
+    modes = reshape(string(methods.gpr.factorModes), 1, []);
+    kept = modes(ismember(modes, STANDARD_GPR_FACTOR_MODES));
+    if any(~ismember(modes, STANDARD_GPR_FACTOR_MODES))
+        kept = unique([kept, "additive"], 'stable');
+        [~, labels] = alignest.models.gprFactorModes();
+        [~, position] = ismember(modes(~ismember(modes, STANDARD_GPR_FACTOR_MODES)), alignest.models.gprFactorModes());
+        if ~isfield(methods.gpr, "enabled") || methods.gpr.enabled   % 使わない GPR の設定は黙って直す
+            changes(end + 1) = "GPR の質的変数の扱い：" + strjoin(labels(position), "・") + " → 加法カーネル";
+        end
+    end
+    if isempty(kept)
+        kept = "none";
+    end
+    methods.gpr.factorModes = kept;
+end
+settings.methods = methods;
+% 計測点の選び方（Shot 単位の I 最適・D 最適・ランダム）
 sampling = settings.sampling;
 chosen = alignest.convertSamplingMethods(string(sampling.method), "shot");   % Mark 単位は同じアルゴリズムの Shot 単位
 if isfield(sampling, "unit") && string(sampling.unit) == "mark"
@@ -48,7 +67,7 @@ if isempty(kept)
 end
 if ~isempty(removedMethods)
     [~, position] = ismember(removedMethods, shotMethods);
-    changes(end + 1) = "計測点の選び方：" + strjoin(names(position), "・") + "（通常版は I 最適・ランダム）";
+    changes(end + 1) = "計測点の選び方：" + strjoin(names(position), "・") + "（使えるのは I 最適・D 最適・ランダム）";
 end
 sampling.unit = "shot";
 sampling.method = kept;
@@ -77,7 +96,7 @@ if isfield(settings, "overlay")
     end
     settings.overlay = overlay;
     if ~isempty(formulas)
-        changes(end + 1) = "Overlay 補正の式：" + strjoin(formulas, "・") + "（通常版は組み込みの式）";
+        changes(end + 1) = "Overlay 補正の式：" + strjoin(formulas, "・") + "（組み込みの式にする）";
     end
 end
 end

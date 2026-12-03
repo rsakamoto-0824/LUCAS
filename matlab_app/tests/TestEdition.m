@@ -32,20 +32,22 @@ classdef TestEdition < matlab.unittest.TestCase
             testCase.verifyTrue(all([m.gpr.enabled, m.tps.enabled, m.polynomial.enabled, m.rbf.enabled, m.kriging.ordinary, ...
                 m.kriging.universal, m.gam.enabled, m.zernike.enabled]), "RT モデル以外の手法はそのまま");
             testCase.verifyEqual(m.gpr.kernels, settings.methods.gpr.kernels);
-            testCase.verifyEqual(standard.sampling.method, ["ioptimal", "random"]);
+            testCase.verifyEqual(standard.sampling.method, ["ioptimal", "doptimal", "random"]);
             testCase.verifyEqual(standard.sampling.unit, "shot");
             testCase.verifyEmpty(standard.sampling.layoutPlans);
             testCase.verifyFalse(standard.overlay.waferUseFormula);
             testCase.verifyEqual([standard.overlay.shotCommon, standard.overlay.perShot], ["none", "linear"]);
-            testCase.verifyEqual(numel(changes), 3, "手法（RT モデル）・計測点の選び方・Overlay の式");
+            testCase.verifyEqual(numel(changes), 4, "手法（RT モデル）・GPR の質的変数・計測点の選び方・Overlay の式");
             testCase.verifyTrue(contains(changes(1), "RT モデル") && ~contains(changes(1), "RBF"));
-            testCase.verifyTrue(contains(changes(2), "D 最適") && contains(changes(2), "Excel 取込"));
+            testCase.verifyTrue(contains(changes(2), "加法カーネル"));
+            testCase.verifyTrue(contains(changes(3), "Excel 取込") && ~contains(extractBefore(changes(3), "（"), "D 最適"), ...
+                "D 最適は通常版でも使える（外した選び方に入らない）");
             testCase.verifyEqual(alignest.editionSettings(standard, "standard"), standard, "直した設定はそのまま");
             % Mark 単位は同じアルゴリズムの Shot 単位にし、残らなければ I 最適
             settings.sampling.unit = "mark";
             settings.sampling.method = ["markrandom", "markd"];
             [standard, changes] = alignest.editionSettings(settings, "standard");
-            testCase.verifyEqual(standard.sampling.method, "random");
+            testCase.verifyEqual(sort(standard.sampling.method), ["doptimal", "random"]);
             testCase.verifyTrue(any(contains(changes, "Mark 単位 → Shot 単位")));
             settings.sampling.method = "sobol";
             testCase.verifyEqual(alignest.editionSettings(settings, "standard").sampling.method, "ioptimal");
@@ -60,7 +62,8 @@ classdef TestEdition < matlab.unittest.TestCase
             cleanup = onCleanup(@() delete(app));
             testCase.verifyEqual(app.Edition, "standard");
             testCase.verifyEqual(pro.Edition, "pro", "版を指定しなければ Pro 版");
-            testCase.verifyTrue(contains(string(app.Figure.Name), "通常版"));
+            testCase.verifyEqual(string(app.Figure.Name), "LUCAS", "通常版は版の名前を出さない");
+            testCase.verifyEqual(string(pro.Figure.Name), "LUCAS（Pro 版）");
             c = app.Controls;
             testCase.verifyFalse(any(isfield(c, ["rt", "rtOrders", "rtError"])), "RT モデルの欄は作らない");
             testCase.verifyTrue(all(isfield(c, ["rbf", "gam", "gamShapeChecks", "ordinaryKriging", "universalKriging", ...
@@ -73,7 +76,7 @@ classdef TestEdition < matlab.unittest.TestCase
             testCase.verifyError(@() app.setLegendLocation("northeast"), 'alignest:edition');
             testCase.verifyLessThan(numel(findall(app.Tabs.settings)), numel(findall(pro.Tabs.settings)), ...
                 "設定のタブの部品が少ない（起動が速い）");
-            testCase.verifyEqual(string(c.samplingMethod.ItemsData), ["ioptimal", "random"]);
+            testCase.verifyEqual(string(c.samplingMethod.ItemsData), ["ioptimal", "doptimal", "random"]);
             testCase.verifyEqual(string(c.samplingUnit.ItemsData), "shot");
             for item = [c.overlayWafer, c.overlayShotCommon, c.overlayPerShot]
                 testCase.verifyFalse(any(strcmp(item.Items, '式を入力')), "Overlay の式は Pro 版だけ");

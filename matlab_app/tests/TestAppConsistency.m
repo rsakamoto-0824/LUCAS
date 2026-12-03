@@ -121,7 +121,10 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(c.mapShotFrames.Parent, c.mapScanFrames.Parent);
             testCase.verifyEqual(c.saveMap.Parent, c.mapShotFrames.Parent);
             testCase.verifyNotEqual(c.saveMap.Parent, c.mapMethod.Parent);
-            testCase.verifyEqual(numel(c.mapMethod.Parent.ColumnWidth), 9);
+            testCase.verifyEqual(numel(c.mapMethod.Parent.ColumnWidth), 11, "図・Shot の欄も上の行");
+            testCase.verifyEqual(c.mapView.Parent, c.mapMethod.Parent);
+            testCase.verifyEqual(c.mapShot.Parent, c.mapMethod.Parent);
+            testCase.verifyEqual(c.mapMethod.Parent.ColumnWidth{3}, '2x', "手法の欄は広い");
         end
 
         function progressWindowGrowsWithMessage(testCase)

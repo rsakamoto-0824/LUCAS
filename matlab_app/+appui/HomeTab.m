@@ -83,17 +83,19 @@ classdef (Abstract) HomeTab < appui.Core
             footer = uigridlayout(flow, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'Padding', 0);
             place(footer, 3, 1);
             info = versionInfo(app);
-            app.Controls.homeVersion = uilabel(footer, 'Text', char(info.edition + "　バージョン " + info.version), ...
+            app.Controls.homeVersion = uilabel(footer, 'Text', char(strtrim(info.edition + "　バージョン " + info.version)), ...
                 'FontColor', app.Palette.muted, 'UserData', "muted");
             place(app.Controls.homeVersion, 1, 1);
-            place(uibutton(footer, 'Text', 'ヘルプ（機能編・技術編）を開く', 'ButtonPushedFcn', @(~, ~) app.openHelp()), 1, 3);
+            if isPro(app)   % ヘルプは Pro 版だけ
+                place(uibutton(footer, 'Text', 'ヘルプ（機能編・技術編）を開く', 'ButtonPushedFcn', @(~, ~) app.openHelp()), 1, 3);
+            end
             place(uilabel(grid, 'Text', ''), 4, 1);   % 下の余り（空の行に何も置かないと、余りが上の行の間に配られるため）
         end
 
         function info = versionInfo(app)
             % バージョン情報（アプリのバージョンは alignest.appVersion）
             info.version = alignest.appVersion();
-            info.edition = ternary(isPro(app), "Pro 版", "通常版");
+            info.edition = ternary(isPro(app), "Pro 版", "");   % 版は Pro 版だけ出す（通常版は版を出さない）
             % スタンドアローン版は MATLAB Runtime の版（MATLAB の中で動かしているときは MATLAB の版）
             release = string(version('-release'));
             info.runtime = ternary(isdeployed, "MATLAB Runtime", "MATLAB");

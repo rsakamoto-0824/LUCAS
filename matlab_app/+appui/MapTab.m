@@ -1,11 +1,14 @@
 classdef (Abstract) MapTab < appui.Core
-    %MAPTAB 「4. Waferごとのマップ」タブ：1つの条件の計測値・推定値・残差、条件を並べて比べる図、Shot スタックマップ。
+    %MAPTAB 「4. Waferごとのマップ」タブ：1つの条件の計測値・推定値・残差（または Overlay 補正の3つ）を、Wafer 上・
+    %   Shot を重ねて・1つの Shot で描く（表示はベクトル・X・Y の色・グリッド。「6. Shot高次補正」のマップと同じ選び方）。
     %   AlignmentEstimationApp（画面の本体）の一部。画面の部品は Controls、データ・結果は Core のプロパティに持つ。
     %   ほかのタブの関数も同じように呼べる（どれも AlignmentEstimationApp の関数になる）。
 
     methods
-        function showMap(app, unitIndex, planLabel, methodIndex, displayMode, content)
+        function showMap(app, unitIndex, planLabel, methodIndex, displayMode, content, view, shotNo)
             %SHOWMAP 選んだ Wafer・学習パターン・手法の計測値・推定値・残差（content = "overlay" なら補正残差）を描く。
+            %   displayMode："vector"・"X"・"Y"・"grid"、view："wafer"（Wafer 上）・"stack"（Shot を重ねる）・"shot"（1つの
+            %   Shot）、shotNo：1つの Shot の番号。省略すると画面の選択のまま。
             ensureTab(app, "map");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             c = app.Controls;
             if nargin >= 6
@@ -19,47 +22,14 @@ classdef (Abstract) MapTab < appui.Core
             if nargin >= 5
                 c.mapMode.Value = char(displayMode);
             end
-            c.mapView.Value = 'single';
-            drawMap(app);
-        end
-
-        function conditions = addMapCondition(app, optionIndex, planLabel, methodIndex)
-            %ADDMAPCONDITION 「4. Waferごとのマップ」の並べて比べる一覧に、条件（Wafer・平均 × 学習パターン × 手法）を足して
-            %   並べて描く（並べ方を「一覧の条件を並べて比べる」にする）。引数を省くと画面の選択。同じ条件は足さない。
-            ensureTab(app, "map");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
-            c = app.Controls;
-            if isempty(app.Results)
-                error('alignest:noResults', '先に「2. 面内推定の設定」で評価してください。');
+            if nargin >= 7
+                c.mapView.Value = char(view);
             end
-            if nargin >= 2
-                c.mapWafer.Value = optionIndex;
-                c.mapPlan.Value = char(planLabel);
-                c.mapMethod.Value = methodIndex;
+            if nargin >= 8
+                drawMap(app, shotNo);
+            else
+                drawMap(app);
             end
-            option = c.mapWafer.UserData(c.mapWafer.Value);
-            condition = struct("option", c.mapWafer.Value, "plan", string(c.mapPlan.Value), "method", c.mapMethod.Value, ...
-                "label", option.label + "｜" + string(c.mapPlan.Value) + "｜" + app.Results.methods(c.mapMethod.Value).label);
-            known = arrayfun(@(item) item.option == condition.option && item.plan == condition.plan && ...
-                item.method == condition.method, app.MapConditions);
-            if ~any(known)
-                if numel(app.MapConditions) >= app.MAX_COMPARE_PANELS
-                    error('alignest:mapCompare', '並べて比べる条件は %d までです。「選んだ条件を外す」で減らしてから追加してください。', ...
-                        app.MAX_COMPARE_PANELS);
-                end
-                app.MapConditions(end + 1) = condition;
-            end
-            refreshMapConditions(app);
-            c.mapView.Value = 'compare';
-            drawMap(app);
-            conditions = app.MapConditions;
-        end
-
-        function removeMapConditions(app, indices)
-            %REMOVEMAPCONDITIONS 並べて比べる一覧から条件（一覧の何番目か）を外して描き直す。
-            ensureTab(app, "map");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
-            app.MapConditions(indices) = [];
-            refreshMapConditions(app);
-            drawMap(app);
         end
     end
 
@@ -68,19 +38,21 @@ classdef (Abstract) MapTab < appui.Core
         function buildMapTab(app)
             grid = uigridlayout(app.Tabs.map, [5, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 12, ...
                 'RowSpacing', 8);
-            % 「Shot の枠」は下の行、「図を画像で保存…」は右の列に置く（この行に置くと、狭い窓で手法・図の内容の欄が詰まるため）
-            controls = uigridlayout(grid, [2, 9], 'ColumnWidth', {170, 140, '2x', '1x', 110, 110, 80, 70, 80}, ...
+            % 「Shot の枠」は下の行、「図を画像で保存…」は下の行の右に置く（この行に置くと、狭い窓で手法・図の内容の欄が詰まるため）
+            controls = uigridlayout(grid, [2, 11], 'ColumnWidth', {170, 140, '2x', '1x', 120, 110, 90, 100, 80, 70, 80}, ...
                 'Padding', 0, 'RowHeight', {'fit', 'fit'});
-            arrayfun(@(column) registerResponsiveColumn(app, controls, column), [1, 2, 5, 6, 7, 9]);
+            arrayfun(@(column) registerResponsiveColumn(app, controls, column), [1, 2, 5, 6, 7, 8, 9, 11]);
             label(controls, 'Wafer・平均', 1, 1);
             label(controls, '学習パターン', 1, 2);
             label(controls, '手法', 1, 3);
             label(controls, '図の内容', 1, 4);
-            label(controls, '点の形', 1, 8);
-            label(controls, '共分散楕円', 1, 9);
-            label(controls, '表示', 1, 5);
-            label(controls, '矢印の倍率', 1, 6);
-            label(controls, '点の大きさ', 1, 7);
+            label(controls, '図', 1, 5);
+            label(controls, '表示', 1, 6);
+            label(controls, 'Shot', 1, 7);
+            label(controls, '矢印の倍率', 1, 8);
+            label(controls, '点の大きさ', 1, 9);
+            label(controls, '点の形', 1, 10);
+            label(controls, '共分散楕円', 1, 11);
             onChange = @(~, ~) app.drawMap();
             c.mapWafer = uidropdown(controls, 'Items', {'—'}, 'ValueChangedFcn', onChange);
             place(c.mapWafer, 2, 1);
@@ -94,25 +66,38 @@ classdef (Abstract) MapTab < appui.Core
                 '補正を求めて実際の値に当てた残差）、推定による変化（両者の差）。補正モデルは「2. 面内推定の設定」で選びます。'], ...
                 'ValueChangedFcn', onChange);
             place(c.mapContent, 2, 4);
-            c.mapMode = uidropdown(controls, 'Items', {'ベクトル', 'X（色）', 'Y（色）'}, ...
-                'ItemsData', {'vector', 'X', 'Y'}, 'ValueChangedFcn', onChange);
-            place(c.mapMode, 2, 5);
+            c.mapView = uidropdown(controls, 'Items', {'Wafer 上', 'Shot を重ねる', '1つの Shot'}, ...
+                'ItemsData', {'wafer', 'stack', 'shot'}, 'ValueChangedFcn', onChange, ...
+                'Tooltip', ['Shot を重ねる：評価点を Shot 内の座標で1つの Shot に重ね、Mark の位置ごとの平均を濃い矢印（色の図は' ...
+                '黒い枠の四角）で描きます（平均を選ぶと、その Wafer すべての Shot を重ねる）。1つの Shot：右の「Shot」で選んだ' ...
+                'Shot だけを描きます。']);
+            place(c.mapView, 2, 5);
+            c.mapMode = uidropdown(controls, 'Items', {'ベクトル', 'X（色）', 'Y（色）', 'グリッド'}, ...
+                'ItemsData', {'vector', 'X', 'Y', 'grid'}, 'ValueChangedFcn', onChange, 'Tooltip', ['グリッド：値の分だけ' ...
+                'Shot の枠のグリッドを変形させて描きます（Shot ごとに点の値を内挿。3点以上で面を決められない Shot は描きません）。' ...
+                '変位の倍率は「矢印の倍率」の欄（空欄なら自動）。']);
+            place(c.mapMode, 2, 6);
+            c.mapShot = uidropdown(controls, 'Items', {'—'}, 'ItemsData', {0}, 'Enable', 'off', 'ValueChangedFcn', onChange, ...
+                'Tooltip', '「図」を「1つの Shot」にしたときに描く Shot。');
+            place(c.mapShot, 2, 7);
             c.mapScale = uieditfield(controls, 'text', 'Value', '', 'Placeholder', '自動', 'ValueChangedFcn', onChange, ...
-                'Tooltip', '矢印の倍率（空欄なら、値の大きさから自動で決める）。');
-            place(c.mapScale, 2, 6);
+                'Tooltip', '矢印の倍率 [mm/nm]（グリッドでは変位の倍率。空欄なら、値の大きさから自動で決める）。');
+            place(c.mapScale, 2, 8);
             c.mapMarkerSize = markerSizeSpinner(app, controls, onChange);
-            place(c.mapMarkerSize, 2, 7);
+            place(c.mapMarkerSize, 2, 9);
             c.mapMarkerShape = markerShapeDropdown(controls, onChange);
-            place(c.mapMarkerShape, 2, 8);
+            place(c.mapMarkerShape, 2, 10);
             c.mapEllipse = ellipseDropdown(controls, onChange);
-            place(c.mapEllipse, 2, 9);
+            c.mapEllipse.Tooltip = ['Wafer 上の図（平均）：座標ごとの Wafer 間のばらつき。Shot を重ねる図：Mark の位置ごとの Shot 間の' ...
+                'ばらつき。共分散楕円を、矢印の先に矢印と同じ倍率で描きます（色は X・Y の相関係数の絶対値 |r|）。'];
+            place(c.mapEllipse, 2, 11);
             % 図に重ねるもの：Shot の枠・Scan 方向の色の Shot の枠・同心円の制約の区切りと、「ベクトルを描かない（楕円だけ）」
             % （上の行の右に置くと、手法・図の内容の欄が狭くなるため）
             extras = uigridlayout(grid, [1, 9], 'ColumnWidth', {'fit', 'fit', 'fit', 'fit', 'fit', 'fit', '1x', 'fit', 'fit'}, ...
                 'Padding', 0);   % 右端は図の保存・コピー（ほかのタブと同じく図の右上）
             c.mapShotFrames = uicheckbox(extras, 'Text', 'Shot の枠', 'Value', true, 'ValueChangedFcn', onChange);
             c.mapShotNumbers = uicheckbox(extras, 'Text', 'Shot 番号', 'Value', false, 'ValueChangedFcn', onChange, ...
-                'Tooltip', 'Shot 中心に shotNo を重ねて描きます。');
+                'Tooltip', 'Wafer 上の図で、Shot 中心に shotNo を重ねて描きます。');
             c.mapScanFrames = uicheckbox(extras, 'Text', 'Shot の枠を Scan 方向で色分け', ...
                 'ValueChangedFcn', onChange, 'Tooltip', ['Shot の枠を Scan 方向の色で描き、枠の左上に ▲（上向き）・' ...
                 '▼（下向き）を付けます。Scan 方向が無い Shot は灰色の枠です。色と、Scan 方向 1・2 のどちらが上向きかは' ...
@@ -122,7 +107,7 @@ classdef (Abstract) MapTab < appui.Core
                 '橙の一点鎖線で描きます。']);
             c.mapEllipseOnly = ellipseOnlyCheckbox(extras, onChange);
             c.mapVariance = uicheckbox(extras, 'Text', '推定の分散を並べる（GPR）', 'Value', false, ...
-                'ValueChangedFcn', onChange, 'Tooltip', ['GPR の手法で「1つの条件」を描くとき、計測値・推定値・残差の右に、' ...
+                'ValueChangedFcn', onChange, 'Tooltip', ['GPR の手法で Wafer 上の図を描くとき、計測値・推定値・残差の右に、' ...
                 '推定の分散（予測分散。計測のばらつきは含めない）の色の図を並べます。X（色）なら X の分散、Y（色）なら Y の' ...
                 '分散、ベクトルなら X と Y の分散の和です。']);
             c.mapExtrasInfo = uilabel(extras, 'Text', '', 'FontColor', app.Palette.muted);
@@ -130,118 +115,91 @@ classdef (Abstract) MapTab < appui.Core
             c.copyMap = uibutton(extras, 'Text', '図をコピー', 'Tooltip', app.COPY_TOOLTIP, ...
                 'ButtonPushedFcn', @(source, ~) app.onCopyFigure("map", source));
             c.filterMap = buildFilterControls(app, grid, "map");
-            % 図（1つの条件の3枚、または並べて比べる図）と、並べて比べる条件の一覧
-            body = uigridlayout(grid, [1, 2], 'ColumnWidth', {'1x', 300}, 'Padding', 0, 'ColumnSpacing', 10);
-            registerResponsiveColumn(app, body, 2);
-            c.mapPanel = uipanel(body, 'BorderType', 'none');
-            c.mapStack = uigridlayout(c.mapPanel, [2, 1], 'RowHeight', {'1x', 0}, 'Padding', 0, 'RowSpacing', 0);
-            axesGrid = uigridlayout(c.mapStack, [1, 4], 'ColumnWidth', {'1x', '1x', '1x', 0}, 'Padding', 0, ...
+            % 図：計測値・推定値・残差（または Overlay 補正の3つ）と、推定の分散（GPR。Wafer 上の図のとき）
+            c.mapPanel = uipanel(grid, 'BorderType', 'none');
+            axesGrid = uigridlayout(c.mapPanel, [1, 4], 'ColumnWidth', {'1x', '1x', '1x', 0}, 'Padding', 0, ...
                 'ColumnSpacing', 8);
             c.mapAxes = [uiaxes(axesGrid), uiaxes(axesGrid), uiaxes(axesGrid)];
             c.mapVarianceAxes = uiaxes(axesGrid, 'Visible', 'off');   % 推定の分散（GPR。「推定の分散を並べる」のとき）
-            c.comparePanel = uipanel(c.mapStack, 'BorderType', 'none');
-            c.compareAxes = gobjects(1, 0);
-            side = uigridlayout(body, [12, 1], 'RowHeight', {'fit', 'fit', 'fit', 'fit', 0, 0, 0, 'fit', '1x', ...
-                'fit', 'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 4);
-            c.mapSide = side;   % Shot スタックマップの欄は、並べ方がスタックマップのときだけ出す（drawMap）
-            label(side, '並べ方', 1, 1);
-            c.mapView = uidropdown(side, 'Items', {'1つの条件', '一覧の条件を並べて比べる', ...
-                'Shot スタックマップ'}, 'ItemsData', {'single', 'compare', 'stack'}, ...
-                'ValueChangedFcn', onChange, 'Tooltip', ['Shot スタックマップ：上で選んだ条件の評価点を、Shot 内の座標' ...
-                '（markXmm・markYmm）で1つの Shot に重ねて描きます（Shot ごとの値と、Mark の位置ごとの平均）。' ...
-                '平均を選ぶと、その Wafer すべての Shot を重ねます。']);
-            place(c.mapView, 2, 1);
-            label(side, '並べて比べる値・スタックする値', 3, 1);
-            c.mapCompareValue = uidropdown(side, 'Items', {'計測値', '推定値', '残差'}, 'ItemsData', {1, 2, 3}, 'Value', 3, ...
-                'ValueChangedFcn', onChange, 'Tooltip', ['並べた図・Shot スタックマップはすべて同じ値の種類で、矢印の倍率と' ...
-                '色の範囲をそろえて描きます（上の「図の内容」が Overlay 補正なら、補正した残差・推定による変化）。']);
-            place(c.mapCompareValue, 4, 1);
-            label(side, 'Shot スタックマップの分け方', 5, 1);
-            c.mapStackBy = uidropdown(side, 'Items', {'すべての Shot を1つに重ねる', 'Scan 方向ごと', 'Shot 行の偶奇ごと', ...
-                'Scan 方向 × 行の偶奇ごと'}, 'ItemsData', {'all', 'scan', 'row', 'scanRow'}, 'ValueChangedFcn', onChange, ...
-                'Tooltip', ['Shot スタックマップを、Scan 方向（1・2）や Shot 行の奇数・偶数ごとに分けて重ねます' ...
-                '（Scan 方向 × 行の偶奇は 4 枚）。']);
-            place(c.mapStackBy, 6, 1);
-            c.mapStackAll = uicheckbox(side, 'Text', '計測値・推定値・残差を並べる', 'ValueChangedFcn', onChange, ...
-                'Tooltip', ['Shot スタックマップを、計測値・推定値・残差（Overlay 補正なら2つの補正残差・推定による変化）の' ...
-                '3列に並べて描きます（分け方の組ごとに1段。矢印の倍率と色の範囲はそろえる）。']);
-            place(c.mapStackAll, 7, 1);
-            label(side, '比べる条件', 8, 1);
-            c.mapConditions = uilistbox(side, 'Items', {}, 'Multiselect', 'on');
-            place(c.mapConditions, 9, 1);
-            c.mapAddCondition = uibutton(side, 'Text', '上の条件を一覧に追加', ...
-                'ButtonPushedFcn', @(~, ~) app.onAddMapCondition(), 'Tooltip', ['上で選んだ Wafer・平均、学習パターン、手法を' ...
-                '一覧に足して、並べて描きます（Wafer どうし、手法どうし、学習パターンどうしを比べられます）。']);
-            place(c.mapAddCondition, 10, 1);
-            c.mapRemoveCondition = uibutton(side, 'Text', '選んだ条件を外す', ...
-                'ButtonPushedFcn', @(~, ~) app.removeMapConditions(cell2mat(app.Controls.mapConditions.Value)));
-            place(c.mapRemoveCondition, 11, 1);
-            c.mapClearConditions = uibutton(side, 'Text', '一覧を空にする', ...
-                'ButtonPushedFcn', @(~, ~) app.removeMapConditions(1:numel(app.MapConditions)));
-            place(c.mapClearConditions, 12, 1);
-            showRows(side, 3:7, false);   % 「1つの条件」では使わない欄（drawMap で並べ方に合わせて出す）
-            set([c.mapWafer, c.mapPlan, c.mapMethod, c.mapContent, c.mapMode, c.mapScale, c.mapMarkerSize, ...
-                c.mapMarkerShape, c.mapEllipse, c.mapEllipseOnly, c.mapShotFrames, c.saveMap, c.copyMap, c.mapScanFrames, c.mapRings, ...
-                c.mapView, c.mapCompareValue, c.mapConditions, c.mapAddCondition, c.mapRemoveCondition, ...
-                c.mapClearConditions, c.mapStackBy, c.mapStackAll], 'Enable', 'off');
+            set([c.mapWafer, c.mapPlan, c.mapMethod, c.mapContent, c.mapView, c.mapMode, c.mapScale, c.mapMarkerSize, ...
+                c.mapMarkerShape, c.mapEllipse, c.mapEllipseOnly, c.mapShotFrames, c.saveMap, c.copyMap, c.mapScanFrames, ...
+                c.mapRings], 'Enable', 'off');
             c.mapInfo = uilabel(grid, 'WordWrap', 'on', 'Text', '「2. 面内推定の設定」で評価すると、ここに Wafer ごとの図が出ます。');
             app.Controls = mergeStruct(app.Controls, c);
         end
 
-        function drawMap(app)
-            % 「4. Waferごとのマップ」を描く：1つの条件の 計測値・推定値・残差（または Overlay 補正の3つ）を並べるか、
-            % 一覧の条件を同じ値の種類で並べて比べる
+        function drawMap(app, shotNo)
+            % 「4. Waferごとのマップ」を描く：1つの条件の 計測値・推定値・残差（または Overlay 補正の3つ）を、「図」の選択
+            % （Wafer 上・Shot を重ねる・1つの Shot）と「表示」（ベクトル・X・Y・グリッド）で3つ並べる。shotNo（省略可）は
+            % 1つの Shot の番号
             if isempty(app.Results) || (isImportedResults(app.Results) && isempty(app.ImportedEstimates))
                 return
             end
             c = app.Controls;
             spec = resultSpec(app);
-            setModeChoices(c.mapMode, spec);
+            imported = isImportedResults(app.Results);
+            setModeChoices(c.mapMode, spec, false, true);
             if spec.scalar
                 setChoices(c.mapContent, "推定", {'estimate'});
-                set([c.mapEllipse, c.mapEllipseOnly], 'Enable', 'off');   % 楕円は X・Y の2成分が要る
                 c.mapEllipse.Value = 0;
             end
             content = string(c.mapContent.Value);
             overlayContent = content == "overlay";
-            names = ternary(overlayContent, ["実測値で補正した残差", "推定値で補正した残差", "推定による変化"], ...
-                ["計測値", "推定値", "残差"]);
-            if ~isequal(string(c.mapCompareValue.Items), names)
-                c.mapCompareValue.Items = cellstr(names);   % ItemsData（1〜3）と選んだ番号はそのまま
-            end
+            view = string(c.mapView.Value);
+            mode = string(c.mapMode.Value);
+            onWafer = view == "wafer" && mode ~= "grid";   % Shot の枠・同心円の区切り・推定の分散を重ねられる図
             rings = activeZoneEdges(app.Results.settings);
-            c.mapRings.Enable = onOff(~isempty(rings));
+            c.mapRings.Enable = onOff(~isempty(rings) && onWafer);
             c.mapExtrasInfo.Text = ternary(isempty(rings), "（この評価では同心円の制約を使っていません）", ...
                 "区切り：" + strjoin(string(rings), "・") + " mm");
-            view = string(c.mapView.Value);
-            c.mapStack.RowHeight = ternary(view ~= "single", {0, '1x'}, {'1x', 0});
-            % 高さ 0 にしまった側の図は中身（カラーバー・凡例を含む）を消して隠す。大きさ 0 の図にカラーバー・凡例が
-            % 残ると、画面に出すときに「SceneNode の状態にエラー…'UnitPosition'…有限でなければなりません」の警告が出る
-            if view == "single"
-                delete(c.comparePanel.Children);
-                app.Controls.compareAxes = gobjects(1, 0);
-                set(c.mapAxes, 'Visible', 'on');
-            else
-                for ax = [c.mapAxes, c.mapVarianceAxes]
-                    cla(ax, 'reset');
-                    ax.Visible = 'off';
-                end
-            end
-            showRows(c.mapSide, [3, 4], view ~= "single");   % 並べて比べる値・スタックする値
-            showRows(c.mapSide, 5:7, view == "stack");        % Shot スタックマップの分け方
-            if view == "compare"
-                drawComparison(app);
-                return
-            elseif view == "stack"
-                drawShotStack(app);
-                return
-            end
+            set([c.mapShotFrames, c.mapScanFrames], 'Enable', onOff(onWafer && ~imported));   % 読み込んだ推定値には Shot 中心が無い
+            c.mapShotNumbers.Enable = onOff(view == "wafer" && ~imported);
+            c.mapVariance.Enable = onOff(onWafer);
+            c.mapEllipse.Enable = onOff(~spec.scalar && mode ~= "grid");   % 楕円は X・Y の2成分が要る
+            c.mapEllipseOnly.Enable = onOff(~spec.scalar && onWafer);
+            c.mapMarkerShape.Enable = onOff(onWafer);
             f = mapFields(app, c.mapWafer.Value, string(c.mapPlan.Value), c.mapMethod.Value, content);
-            if ~f.ok
-                c.mapInfo.Text = f.message;
-                arrayfun(@(ax) cla(ax), c.mapAxes);
+            % 1つの Shot：今の条件の評価点のある Shot を選択肢にする
+            numbers = unique(f.stack.shotNo(isfinite(f.stack.shotNo)));
+            if isempty(numbers)
+                setChoices(c.mapShot, "—", {0});
+            else
+                setChoices(c.mapShot, "Shot " + string(numbers(:)), num2cell(numbers(:)));
+            end
+            if nargin >= 2 && any(numbers == shotNo)
+                c.mapShot.Value = shotNo;
+            end
+            c.mapShot.Enable = onOff(view == "shot" && ~isempty(numbers));
+            if ~f.ok || ((view ~= "wafer" || mode == "grid") && isempty(f.stack.local))
+                message = f.message;
+                if f.ok
+                    message = "⚠ Shot を重ねる図・1つの Shot・グリッドは、このセッションで評価した結果で描けます" + ...
+                        "（Excel から読み込んだ推定値には Shot 内の座標が無いため）。";
+                end
+                c.mapInfo.Text = message;
+                c.mapInfo.Tooltip = '';
+                clearMapAxes(app, 1:3);
+                hideVariancePanel(app);
                 return
             end
+            clearMapAxes(app, 1:3);   % 図の種類（Wafer 上・Shot を重ねる・グリッド）が変わっても前の凡例・カラーバーを残さない
+            if mode == "grid"
+                hideVariancePanel(app);
+                info = f.info + "｜" + drawMapGrid(app, f, view, overlayContent);
+            elseif view ~= "wafer"
+                hideVariancePanel(app);
+                info = f.info + "｜" + drawMapStack(app, f, view, overlayContent);
+            else
+                info = f.info + drawWaferPanels(app, f, overlayContent);
+            end
+            c.mapInfo.Text = regexprep(info, "（shotNo：[^）]*）", "");   % 学習 Shot の番号の並びは長いので、文字に乗せたときだけ出す
+            c.mapInfo.Tooltip = char(info);
+        end
+
+        function note = drawWaferPanels(app, f, overlayContent)
+            % Wafer 上の3つの図（ベクトル・X・Y の色）と、推定の分散（GPR）の図。note は図の下の説明に足す文
+            c = app.Controls;
+            spec = resultSpec(app);
             [scale, limit, magnitudes] = mapScales(app, f.values, 1 + overlayContent, overlayContent);
             ranges = repmat({[NaN, NaN]}, 1, 3);
             limits = repmat(limit, 1, 3);
@@ -253,9 +211,127 @@ classdef (Abstract) MapTab < appui.Core
             for k = 1:3
                 drawMapPanel(app, c.mapAxes(k), f, k, scale(k), limits(k), magnitudes(k), f.titles(k), true, ranges{k});
             end
-            info = f.info + drawVariancePanel(app, f, overlayContent);
-            c.mapInfo.Text = regexprep(info, "（shotNo：[^）]*）", "");   % 学習 Shot の番号の並びは長いので、文字に乗せたときだけ出す
-            c.mapInfo.Tooltip = char(info);
+            note = drawVariancePanel(app, f, overlayContent);
+        end
+
+        function note = drawMapStack(app, f, view, overlayContent)
+            % Shot を重ねる図（1つの Shot なら、その Shot の点だけ）：評価点を Shot 内の座標で1つの Shot に重ね、Mark の
+            % 位置ごとの平均を描く（alignest.plot.shotStackMap）。矢印の倍率と色の範囲は3つの図でそろえる（Overlay 補正の
+            % 推定による変化は値が小さいので、矢印の倍率は自分の値で決める）。note は図の下の説明に足す文
+            c = app.Controls;
+            spec = resultSpec(app);
+            mode = string(c.mapMode.Value);
+            if spec.scalar
+                mode = "X";
+            end
+            rows = true(size(f.stack.local, 1), 1);
+            if view == "shot"
+                rows = f.stack.shotNo == c.mapShot.Value;
+            end
+            values = cellfun(@(v) v(rows, :), f.stack.values, 'UniformOutput', false);
+            reference = values{1 + overlayContent};
+            column = 1 + (mode == "Y");
+            limit = absoluteLimit(reference(:, column));
+            scales = repmat(mapScaleValue(app), 1, 3);
+            if scales(1) <= 0
+                scales(:) = stackScale(reference, f.sizeMm);
+                if overlayContent
+                    scales(3) = stackScale(values{3}, f.sizeMm);
+                end
+            end
+            colorTitle = "";
+            if spec.scalar
+                colorTitle = spec.name + " [" + spec.unit + "]";
+            end
+            ellipseSigma = ternary(mode == "vector", c.mapEllipse.Value, 0);
+            suffix = ternary(view == "shot", sprintf("（Shot %d）", c.mapShot.Value), "（Shot を重ねる）");
+            texts = strings(1, 3);
+            for k = 1:3
+                range = [NaN, NaN];
+                panelLimit = limit;
+                if spec.scalar && k < 3
+                    range = valueRange([values{1}(:, 1); values{2}(:, 1)]);
+                elseif spec.scalar
+                    panelLimit = absoluteLimit(values{3}(:, 1));   % 1変数の残差は 0 を中心に自分の範囲
+                end
+                ax = c.mapAxes(k);
+                positions = alignest.plot.shotStackMap(ax, f.stack.local(rows, :), values{k}, mode=mode, ...
+                    shotSizeMm=f.sizeMm, scaleMmPerNm=scales(k), colorLimit=panelLimit, colorRange=range, ...
+                    colorTitle=colorTitle, titleText=insertTitleSuffix(f.titles(k), suffix), ...
+                    markerSize=c.mapMarkerSize.Value, showLegend=k == 1, ellipseSigma=ellipseSigma);
+                styleAxes(app, ax, app.AXES_FONT_SIZE);
+                texts(k) = sprintf("%s：%d 点・Mark の位置 %d", extractBefore(f.titles(k) + "（", "（"), ...
+                    nnz(any(isfinite(values{k}), 2)), height(positions));
+            end
+            note = ternary(view == "shot", sprintf("Shot %d", c.mapShot.Value), "Shot を重ねる") + "：" + ...
+                strjoin(texts, "、") + sprintf("（矢印の倍率 %.3g mm/nm）", scales(1));
+        end
+
+        function note = drawMapGrid(app, f, view, overlayContent)
+            % グリッド：値の分だけ Shot の枠のグリッドを変形させて描く（alignest.plot.shotGridMap）。値は Shot ごとに点の値を
+            % 内挿する（shotValuesAt。平均の図では、Wafer をまたいで同じ Shot・同じ位置の点を平均）。Wafer 上なら各 Shot の
+            % 位置に、Shot を重ねる図ならすべての Shot を1つに重ねて平均のグリッドを濃い線で描く。変位の倍率は3つの図で
+            % そろえる（Overlay 補正の推定による変化は自分の値で決める）。note は図の下の説明に足す文
+            c = app.Controls;
+            points = table(f.stack.shotNo, f.stack.local(:, 1), f.stack.local(:, 2), ...
+                'VariableNames', {'shotNo', 'localX', 'localY'});
+            shots = table(f.shotNos(:), f.centers(:, 1), f.centers(:, 2), 'VariableNames', {'shotNo', 'Xc', 'Yc'});
+            suffix = "（グリッド）";
+            if view == "shot"
+                shots = shots(shots.shotNo == c.mapShot.Value, :);
+                suffix = sprintf("（グリッド・Shot %d）", c.mapShot.Value);
+            elseif view == "stack"
+                suffix = "（グリッド・Shot を重ねる）";
+            end
+            scale = mapScaleValue(app);   % 0 = 自動（1つ目の図で決めて、ほかの図もそろえる）
+            texts = strings(1, 3);
+            for k = 1:3
+                ax = c.mapAxes(k);
+                panelValues = f.stack.values{k};
+                displacement = @(local) shotValuesAt(points, panelValues, shots, local);
+                panelScale = scale;
+                if overlayContent && k == 3 && mapScaleValue(app) <= 0
+                    panelScale = 0;   % 推定による変化は値が小さいので、自分の値で倍率を決める
+                end
+                summary = alignest.plot.shotGridMap(ax, [shots.Xc, shots.Yc], f.sizeMm, displacement, ...
+                    stack=view ~= "wafer", titleText=insertTitleSuffix(f.titles(k), suffix), ...
+                    waferRadiusMm=app.Results.settings.data.waferRadiusMm, scaleMmPerNm=panelScale);
+                if k == 1 && scale <= 0
+                    scale = summary.scaleMmPerNm;
+                end
+                if k > 1
+                    legend(ax, 'off');
+                end
+                if view == "wafer" && c.mapShotNumbers.Value
+                    hold(ax, 'on');
+                    alignest.plot.shotNumbers(ax, [shots.Xc, shots.Yc], shots.shotNo);
+                    hold(ax, 'off');
+                end
+                styleAxes(app, ax, app.AXES_FONT_SIZE);
+                texts(k) = sprintf("%s：%d Shot、変位の最大 %.3f nm（1 nm = %.3g mm）", ...
+                    extractBefore(f.titles(k) + "（", "（"), summary.n, summary.maxNm, summary.scaleMmPerNm);
+            end
+            note = "グリッド（Shot ごとに点の値を内挿。3点以上で面を決められない Shot は描きません）：" + strjoin(texts, "、");
+        end
+
+        function clearMapAxes(app, indices)
+            % マップの図の中身（凡例・カラーバーを含む）を消す
+            for ax = app.Controls.mapAxes(indices)
+                cla(ax, 'reset');
+                legend(ax, 'off');
+                colorbar(ax, 'off');
+                ax.Visible = 'on';
+            end
+        end
+
+        function hideVariancePanel(app)
+            % 推定の分散（GPR）の図を消して、列を閉じる
+            ax = app.Controls.mapVarianceAxes;
+            cla(ax, 'reset');
+            delete(ax.Colorbar);
+            legend(ax, 'off');
+            ax.Visible = 'off';
+            ax.Parent.ColumnWidth = {'1x', '1x', '1x', 0};
         end
 
         function note = drawVariancePanel(app, f, overlayContent)
@@ -269,11 +345,7 @@ classdef (Abstract) MapTab < appui.Core
             hasVariance = ~isempty(f.variance) && any(isfinite(f.variance(:)));
             show = c.mapVariance.Value && ~overlayContent && method.family == "GPR" && hasVariance;
             if ~show
-                cla(ax, 'reset');
-                delete(ax.Colorbar);
-                legend(ax, 'off');
-                ax.Visible = 'off';
-                axesGrid.ColumnWidth = {'1x', '1x', '1x', 0};
+                hideVariancePanel(app);
                 if c.mapVariance.Value && ~overlayContent
                     note = ternary(method.family == "GPR", "（推定の分散は、このセッションで評価した GPR の結果で描けます）", ...
                         "（推定の分散は GPR の手法だけです）");
@@ -350,167 +422,6 @@ classdef (Abstract) MapTab < appui.Core
             end
         end
 
-        function drawComparison(app)
-            % 一覧の条件を、選んだ値の種類で並べて描く（矢印の倍率・色の範囲・矢印の色の範囲はすべての図で共通）
-            c = app.Controls;
-            delete(c.comparePanel.Children);
-            app.Controls.compareAxes = gobjects(1, 0);
-            conditions = app.MapConditions;
-            if isempty(conditions)
-                c.mapInfo.Text = "比べる条件がありません。「上の条件を一覧に追加」で足してください。";
-                return
-            end
-            content = string(c.mapContent.Value);
-            valueIndex = c.mapCompareValue.Value;
-            spec = resultSpec(app);
-            nPanels = min(numel(conditions), app.MAX_COMPARE_PANELS);
-            fieldsList = cell(1, nPanels);
-            lines = strings(nPanels, 1);
-            for k = 1:nPanels
-                fieldsList{k} = mapFields(app, conditions(k).option, conditions(k).plan, conditions(k).method, content);
-                lines(k) = conditions(k).label + "：" + ternary(fieldsList{k}.ok, sprintf("RMSE（%s）%.3f %s", ...
-                    spec.combinedLabel, fieldsList{k}.rmse, spec.unit), fieldsList{k}.message);
-            end
-            usable = cellfun(@(f) f.ok, fieldsList);
-            if ~any(usable)
-                c.mapInfo.Text = strjoin(lines, "　／　");
-                return
-            end
-            values = cellfun(@(f) f.values, fieldsList(usable), 'UniformOutput', false);
-            stacked = cell2mat(cellfun(@(v) v{valueIndex}, values(:), 'UniformOutput', false));
-            [scale, limit] = mapScales(app, {stacked, stacked, stacked}, 1, false);
-            magnitude = max([0; hypot(stacked(:, 1), stacked(:, 2))], [], 'omitnan');
-            range = [NaN, NaN];
-            if spec.scalar && valueIndex < 3
-                range = valueRange(stacked(:, 1));   % 1変数の計測値・推定値は値の範囲（すべての図で共通）
-            end
-            [nRows, nColumns] = tileShape(c.comparePanel, nPanels);
-            layout = tiledlayout(c.comparePanel, nRows, nColumns, 'TileSpacing', 'compact', 'Padding', 'compact');
-            axesList = gobjects(1, nPanels);
-            for k = 1:nPanels
-                ax = nexttile(layout);
-                axesList(k) = ax;
-                f = fieldsList{k};
-                if ~f.ok
-                    title(ax, conditions(k).label + newline + "（描けません）", 'Interpreter', 'none');
-                    axis(ax, 'off');
-                    styleAxes(app, ax, app.SMALL_AXES_FONT_SIZE);
-                    continue
-                end
-                titleText = conditions(k).label + newline + f.titles(valueIndex) + sprintf("（RMSE %.3f %s）", f.rmse, ...
-                    spec.unit);
-                drawMapPanel(app, ax, f, valueIndex, scale(1), limit, magnitude, titleText, false, range);
-                styleAxes(app, ax, app.SMALL_AXES_FONT_SIZE);
-                if ~isempty(ax.Colorbar)
-                    % 色の目盛りの名前は横に書く（並べた図では上に書くと題名と重なる）
-                    ax.Colorbar.Label.String = ax.Colorbar.Title.String;
-                    ax.Colorbar.Title.String = '';
-                end
-            end
-            app.Controls.compareAxes = axesList;
-            header = sprintf("並べて比べる：%s（%d 条件。矢印の倍率・色の範囲は共通。灰色の四角は学習に使った Mark）", ...
-                string(c.mapCompareValue.Items{valueIndex}), nPanels);
-            if numel(conditions) > nPanels
-                header = header + sprintf("。一覧の %d 条件のうち、はじめの %d 条件を描きました", numel(conditions), nPanels);
-            end
-            c.mapInfo.Text = header + "｜" + strjoin(lines, "　／　") + filterNote(app);
-        end
-
-        function summary = drawShotStack(app)
-            % Shot スタックマップ：上で選んだ条件の評価点を、Shot 内の座標で1つの Shot に重ねて描く（分け方は画面の選択）。
-            % 図は Scan 方向・Shot 行の偶奇ごとに並べ、矢印の倍率と色の範囲はすべての図で共通にする。「計測値・推定値・
-            % 残差を並べる」なら、3つの値を列に、分け方の組を段にして並べる（矢印の倍率・色の範囲は計測値に合わせる）。
-            c = app.Controls;
-            delete(c.comparePanel.Children);
-            app.Controls.compareAxes = gobjects(1, 0);
-            summary = {};
-            content = string(c.mapContent.Value);
-            f = mapFields(app, c.mapWafer.Value, string(c.mapPlan.Value), c.mapMethod.Value, content);
-            if ~f.ok
-                c.mapInfo.Text = f.message;
-                return
-            end
-            if isempty(f.stack.local)
-                c.mapInfo.Text = "⚠ Shot スタックマップは、このセッションで評価した結果で描けます（Excel から読み込んだ" + ...
-                    "推定値には Shot 内の座標が無いため）。";
-                return
-            end
-            valueNames = string(c.mapCompareValue.Items);
-            valueIndices = c.mapCompareValue.Value;
-            if c.mapStackAll.Value
-                valueIndices = 1:3;
-            end
-            reference = f.stack.values{valueIndices(1)};   % 1つの値ならその値に合わせる
-            if numel(valueIndices) > 1
-                reference = f.stack.values{1 + (content == "overlay")};   % 3つ並べるときは「5. マップ」の3枚の図と同じ基準
-            end
-            [groups, names] = stackGroups(f.stack, string(c.mapStackBy.Value), scanStyle(app));
-            spec = resultSpec(app);
-            mode = string(c.mapMode.Value);
-            if spec.scalar
-                mode = "X";
-            end
-            scale = mapScaleValue(app);
-            if scale <= 0
-                % Shot の短い辺の 18% の矢印が、基準の値の大きさの95%点になる倍率（図をまたいで共通）
-                scale = alignest.plot.vectorScale(reference) * min(f.sizeMm) * 0.18 / 12;
-            end
-            column = 1 + (mode == "Y");
-            limit = absoluteLimit(reference(:, column));
-            colorTitle = "";
-            if spec.scalar
-                colorTitle = spec.name + " [" + spec.unit + "]";
-            end
-            nGroups = numel(groups);
-            nValues = numel(valueIndices);
-            if nValues > 1
-                layout = tiledlayout(c.comparePanel, nGroups, nValues, 'TileSpacing', 'compact', 'Padding', 'compact');
-            else
-                [nRows, nColumns] = tileShape(c.comparePanel, nGroups);
-                layout = tiledlayout(c.comparePanel, nRows, nColumns, 'TileSpacing', 'compact', 'Padding', 'compact');
-            end
-            axesList = gobjects(1, nGroups * nValues);
-            counts = zeros(1, nGroups);
-            summary = cell(nGroups, nValues);
-            for g = 1:nGroups
-                rows = groups{g};
-                counts(g) = nnz(rows);
-                for v = 1:nValues
-                    index = valueIndices(v);
-                    values = f.stack.values{index};
-                    range = [NaN, NaN];
-                    panelLimit = limit;
-                    if spec.scalar && index < 3
-                        range = valueRange([f.stack.values{1}(:, 1); f.stack.values{2}(:, 1)]);
-                    elseif spec.scalar
-                        panelLimit = absoluteLimit(values(:, 1));   % 1変数の残差は 0 を中心に自分の範囲
-                    end
-                    ax = nexttile(layout);
-                    axesList((g - 1) * nValues + v) = ax;
-                    titleText = names(g) + sprintf("（%d 点）", counts(g));
-                    if nValues > 1
-                        titleText = names(g) + "｜" + valueNames(index);
-                    end
-                    summary{g, v} = alignest.plot.shotStackMap(ax, f.stack.local(rows, :), values(rows, :), mode=mode, ...
-                        shotSizeMm=f.sizeMm, scaleMmPerNm=scale, colorLimit=panelLimit, colorRange=range, ...
-                        colorTitle=colorTitle, titleText=titleText, markerSize=c.mapMarkerSize.Value, ...
-                        showLegend=g == 1 && v == 1);
-                    styleAxes(app, ax, ternary(nGroups * nValues > 1, app.SMALL_AXES_FONT_SIZE, app.AXES_FONT_SIZE));
-                end
-            end
-            app.Controls.compareAxes = axesList;
-            option = c.mapWafer.UserData(c.mapWafer.Value);
-            valueText = strjoin(valueNames(valueIndices), "・");
-            c.mapInfo.Text = sprintf('Shot スタックマップ：%s｜%s｜%s｜%s（%s）。倍率と色の範囲は %s に合わせる。', option.label, ...
-                string(c.mapPlan.Value), app.Results.methods(c.mapMethod.Value).label, valueText, ...
-                strjoin(names + " " + counts + " 点", "・"), ternary(numel(valueIndices) > 1, ...
-                valueNames(1 + (content == "overlay")), valueNames(valueIndices(1)))) + filterNote(app);
-            if nGroups * nValues > app.MAX_STACK_PANELS_NOTICE
-                c.mapInfo.Text = c.mapInfo.Text + sprintf("（図が %d 枚と多いので、分け方を減らすと大きく見られます）", ...
-                    nGroups * nValues);
-            end
-        end
-
         function drawMapPanel(app, ax, f, k, scale, limit, magnitude, titleText, showLegend, colorRange)
             % マップの1枚（mapFields の k 番目の値）を描く。Shot の枠・Scan 方向の色・同心円の区切りは画面の選択に従う。
             % colorRange（省略可）：1変数の計測値・推定値の色の範囲 [最小, 最大]（alignest.plot.waferMap）
@@ -578,7 +489,7 @@ classdef (Abstract) MapTab < appui.Core
                 "covariance", {repmat({zeros(0, 3)}, 1, 3)}, "titles", strings(1, 3), "trainPoints", zeros(0, 2), ...
                 "outlierPoints", zeros(0, 2), "centers", zeros(0, 2), "sizeMm", [NaN, NaN], "directions", zeros(0, 1), ...
                 "isGroup", option.isGroup, "rmse", NaN, "info", "", "variance", zeros(0, 2), "stack", struct("local", zeros(0, 2), ...
-                "values", {cell(1, 3)}, "direction", zeros(0, 1), "parity", zeros(0, 1)));
+                "values", {cell(1, 3)}, "shotNo", zeros(0, 1)));
             overlayContent = string(content) == "overlay";
             if overlayContent && option.isGroup
                 f.titles = ["実測値で補正した残差の平均", "推定値で補正した残差の平均", "推定による変化の平均"];
@@ -616,7 +527,7 @@ classdef (Abstract) MapTab < appui.Core
             pointsList = cell(1, 0);
             panelValues = {cell(1, 0), cell(1, 0), cell(1, 0)};
             varianceList = cell(1, 0);   % 推定の分散（GPR の評価点。ほかの手法・Overlay 補正は NaN）
-            stackParts = cell(3, 0);   % Shot スタックマップ用：Shot 内の座標・Scan 方向・Shot 行の偶奇（点ごと）
+            stackParts = cell(2, 0);   % Shot を重ねる図・グリッド用：Shot 内の座標・shotNo（点ごと）
             firstUnit = [];
             skipped = 0;
             for u = option.unitIndex
@@ -677,12 +588,7 @@ classdef (Abstract) MapTab < appui.Core
                     end
                 end
                 varianceList{end + 1} = varianceValues(usable, :); %#ok<AGROW>
-                direction = nan(nnz(usable), 1);
-                if unit.hasDirection
-                    direction = marks.direction(usable);
-                end
-                stackParts(:, end + 1) = {[marks.markXmm(usable), marks.markYmm(usable)]; direction; ...
-                    marks.shotRowParity(usable)}; %#ok<AGROW>
+                stackParts(:, end + 1) = {[marks.markXmm(usable), marks.markYmm(usable)]; marks.shotNo(usable)}; %#ok<AGROW>
                 if isempty(firstUnit)
                     % 学習 Shot の四角・異常値の × は最初の Wafer の位置（平均の図でも）
                     firstUnit = unit;
@@ -714,7 +620,7 @@ classdef (Abstract) MapTab < appui.Core
             f.sizeMm = firstUnit.shotSizeMm;
             f.stack = struct("local", vertcat(stackParts{1, :}), "values", ...
                 {cellfun(@(parts) vertcat(parts{:}), panelValues, 'UniformOutput', false)}, ...
-                "direction", vertcat(stackParts{2, :}), "parity", vertcat(stackParts{3, :}));
+                "shotNo", vertcat(stackParts{2, :}));
             f.directions = nan(numel(shots.Xmm), 1);
             if firstUnit.hasDirection
                 f.directions = shots.direction;
@@ -868,15 +774,6 @@ classdef (Abstract) MapTab < appui.Core
             f.ok = true;
         end
 
-        function refreshMapConditions(app)
-            % 並べて比べる条件の一覧を画面に出す
-            c = app.Controls;
-            conditions = app.MapConditions;
-            c.mapConditions.Items = cellstr(string({conditions.label}));
-            c.mapConditions.ItemsData = num2cell(1:numel(conditions));
-            c.mapConditions.Value = {};
-        end
-
         function f = addWorstValues(app, f, rows)
             % マップの3枚目（残差・推定による変化）の点の大きさ |v| のワースト値と 95%値を題名に、X・Y 別の値と
             % （平均の図では）Wafer ごとの RMSE のワースト値・95%値を説明に足す（結果一覧の集計と同じ PERCENTILE.INC）
@@ -915,11 +812,6 @@ classdef (Abstract) MapTab < appui.Core
                 f.info = f.info + sprintf("｜Wafer ごとの RMSE（X・Y）：ワースト値 %.3f nm、95%%値 %.3f nm", ...
                     max(rows.RMSE_XY, [], 'omitnan'), alignest.stats.percentile(rows.RMSE_XY, app.WORST_PERCENT));
             end
-        end
-
-        function onAddMapCondition(app)
-            runWithAlert(app, @() app.addMapCondition(), "条件を追加できませんでした", ...
-                "Wafer・平均、学習パターン、手法を選び直してください。");
         end
 
         function out = cachedEstimate(app, u, planIndex, m)
@@ -968,44 +860,6 @@ end
 limits = [top, top, 0];
 end
 
-function [groups, names] = stackGroups(stack, by, style)
-% Shot スタックマップの分け方：点の選択（論理ベクトルの cell）と図の名前。点の無い組は描かない
-n = size(stack.local, 1);
-direction = stack.direction;
-parity = stack.parity;
-scanMasks = {direction == 1, direction == 2, ~ismember(direction, [1, 2])};
-scanNames = [style.names, "Scan 方向なし"];
-rowMasks = {parity == 1, parity == 2, ~ismember(parity, [1, 2])};
-rowNames = ["奇数行", "偶数行", "行が不明"];
-switch by
-    case "scan"
-        groups = scanMasks;
-        names = scanNames;
-    case "row"
-        groups = rowMasks;
-        names = rowNames;
-    case "scanRow"
-        groups = cell(1, 0);
-        names = strings(1, 0);
-        for s = 1:numel(scanMasks)
-            for r = 1:numel(rowMasks)
-                groups{end + 1} = scanMasks{s} & rowMasks{r}; %#ok<AGROW>
-                names(end + 1) = scanNames(s) + "・" + rowNames(r); %#ok<AGROW>
-            end
-        end
-    otherwise
-        groups = {true(n, 1)};
-        names = "すべての Shot";
-end
-used = cellfun(@any, groups);
-groups = groups(used);
-names = names(used);
-if isempty(groups)
-    groups = {true(n, 1)};
-    names = "すべての Shot";
-end
-end
-
 function rows = rowsOf(table_, option, planLabel, methodIndex)
 % マップの条件（Wafer・平均 × 学習パターン × 手法）の、結果の表の行
 rows = table_(ismember(table_.unitIndex, option.unitIndex) & table_.plan == planLabel & ...
@@ -1018,4 +872,16 @@ limit = max(abs(values(isfinite(values))), [], 'all');
 if isempty(limit) || limit <= 0
     limit = 1;
 end
+end
+
+function scale = stackScale(values, shotSizeMm)
+% Shot を重ねる図の矢印の倍率：Shot の短い辺の 18% の矢印が、値の大きさの95%点になる倍率（図をまたいで共通）
+scale = alignest.plot.vectorScale(values) * min(shotSizeMm) * 0.18 / 12;
+end
+
+function titleText = insertTitleSuffix(titleText, suffix)
+% 題名の1行目の後ろに図の種類（「（Shot を重ねる）」など）を足す（2行目のワースト値などはそのまま）
+parts = split(string(titleText), newline);
+parts(1) = parts(1) + suffix;
+titleText = strjoin(parts, newline);
 end

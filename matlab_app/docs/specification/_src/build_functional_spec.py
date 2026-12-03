@@ -296,7 +296,7 @@ def build(output: Path, reference: Path):
 
     # 18 共通の機能
     slide = deck.body("03　機能（タブごと）", "共通の機能 ― メニュー・図・ヘルプ・設定ファイル")
-    items = [("表示の設定", "文字の大きさ（12〜20 pt）、Scan 方向の向きと色、画面の大きさに合わせる。Pro 版はライト・ダークと"
+    items = [("表示の設定", "文字の大きさ（12〜20 pt）、Scan 方向の向きと色。Pro 版はライト・ダークと"
                        "凡例の位置も。タブ見出しと Home の機能名は黒。Home の各ボタンにアイコンを表示。"),
              ("乱数の種", "計測点の選び方と Mark 配置最適化で共通の 1 つの種。同じ種なら同じ結果（評価の結果が変わる設定）。"),
              ("図の保存・コピー", "凡例・色の目盛りも入れた PNG を保存、同じ画像をクリップボードへ。PowerPoint・Teams・メールに貼れる。"),
@@ -314,14 +314,15 @@ def build(output: Path, reference: Path):
     slide = deck.body("04　版と非機能", "通常版と Pro 版 ― 通常版で使わない機能")
     rows = [["設定・機能", "通常版", "Pro 版"],
             ["比べる手法", "RT モデル以外のすべて（GPR・TPS・RBF・Kriging・GAM・XY 多項式・Fringe Zernike）", "すべて（RT モデルも）"],
-            ["計測点の選び方", "Shot 単位の I 最適・ランダム", "すべて（D 最適・Sobol 列・ポアソンディスク・Excel 取込・Mark 単位も）"],
+            ["計測点の選び方", "Shot 単位の I 最適・D 最適・ランダム", "すべて（Sobol 列・ポアソンディスク・Excel 取込・Mark 単位も）"],
+            ["GPR の質的変数・ヘルプ", "質的変数なし・加法カーネル（プルダウン）、ヘルプは無い", "6つの扱い方、ヘルプ（機能編・技術編）"],
             ["Overlay 補正の成分", "組み込みの式（Wafer 成分の次数・1 次）", "「式を入力」も"],
             ["指標・横軸", "Waferベスト/ワーストは R² だけ、補正の悪化は計測 Shot 数・Mark の数", "すべて（RMSE 以降の指標、推定誤差 RMSE の横軸も）"],
             ["表示", "ライトモード、図ごとの既定の凡例の位置", "ダークモード、凡例の位置の変更も"],
             ["データの入力", "Excel・CSV ファイル、ほかのタブで読み込んだ表", "DB の SQL の結果も（設定 → DB の接続…）"]]
     table(slide, CONTENT_LEFT, 1.45, [2.4, 5.6, 4.13], rows, size=11.5, header_size=12.5, row_h=0.46, bold_first=True)
     items = [("起動", "MATLAB：runAlignmentEstimationAppStandard（通常版）・runAlignmentEstimationApp（Pro 版）。"
-                    "通常版の窓の名前に「（通常版）」が付く。"),
+                    "Pro 版の窓の名前・Home に「Pro 版」と出す（通常版は出さない）。"),
              ("設定の読み込み", "通常版で Pro 版の設定・既定の設定ファイルを読むと、使えない設定を使える設定に直して知らせる。"),
              ("配布", "buildStandaloneApp(edition=\"standard\") で通常版の exe（AlignmentEstimationAppStandard）を作る。")]
     for index, (heading, body) in enumerate(items):

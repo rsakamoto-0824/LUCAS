@@ -725,7 +725,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             c.markOptMaker = uidropdown(modelGrid, 'Items', app.HIGH_ORDER_MAKER_LABELS, ...
                 'ItemsData', app.HIGH_ORDER_MAKER_NAMES, 'ValueChangedFcn', onSetting, 'Tooltip', ['Overlay 計測' ...
                 'ルールの Shot 高次補正の式（「6. Shot高次補正」と同じ）。カスタム：k1〜k38 から使う項を右の「使う項と VIF」で' ...
-                '選びます。1次：k1〜k6、2次：k1〜k12。「6. Shot高次補正」で保存した項の組み合わせも選べます。式は「ヘルプ」。']);
+                '選びます。1次：k1〜k6、2次：k1〜k12。「6. Shot高次補正」で保存した項の組み合わせも選べます。' helpReference(isPro(app), '式は「ヘルプ」。')]);
             place(c.markOptMaker, 1, 2);
             label(modelGrid, 'VIF のしきい値', 1, 3);
             c.markOptVifThreshold = uieditfield(modelGrid, 'numeric', 'Limits', [1, Inf], 'LowerLimitInclusive', 'off', ...
@@ -1457,7 +1457,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                 end
                 lines = [lines; reshape(study.messages, [], 1)];
                 lines(end + 1, 1) = sprintf("配置は I(S) = Σ trace(M_S⁻¹ W) で選びました（dx %d 項・dy %d 項。" + ...
-                    "式は「ヘルプ」、使った項は Excel の「説明」シート）。", study.nTerms(1), study.nTerms(2));
+                    helpReference(isPro(app), "式は「ヘルプ」、") + "使った項は Excel の「説明」シート）。", study.nTerms(1), study.nTerms(2));
             end
             c.markOptMessage.Value = cellstr(lines);
         end

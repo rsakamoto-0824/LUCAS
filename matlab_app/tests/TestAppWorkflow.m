@@ -1085,26 +1085,24 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             testCase.verifyEqual(compared.table.planLabel, plans(:));
             testCase.verifyTrue(all(startsWith(compared.table.methodLabel, plans(:) + "｜")));
             testCase.verifyEqual(size(app.Controls.timingTable.Data, 1), 2);
-            % マップ：Scan 方向の色の枠・同心円の区切り、条件を並べて比べる
+            % マップ：Scan 方向の色の枠・同心円の区切り。Shot を重ねる図・1つの Shot・グリッド
             app.Controls.mapScanFrames.Value = true;
             app.Controls.mapRings.Value = true;
             app.showMap(1, "I最適 15 Shot", 1, "X", "estimate");
             names = string(get(findobj(app.Controls.mapAxes(1), '-regexp', 'DisplayName', '.+'), 'DisplayName'));
             testCase.verifyTrue(all(ismember(["Scan 1（▲ 上）", "Scan 2（▼ 下）", "同心円の区切り"], names)));
-            app.addMapCondition(1, "I最適 15 Shot", 1);
-            app.addMapCondition(2, "I最適 15 Shot", 1);
+            testCase.verifyFalse(any(isfield(app.Controls, ["mapConditions", "mapStackBy", "mapCompareValue"])), ...
+                "並べて比べる一覧・スタックの分け方（右の欄）は廃止");
             group = find(string(app.Controls.mapWafer.Items) == "平均：全 Wafer（5 枚）");
-            conditions = app.addMapCondition(group, "I最適 20 Shot", 3);
-            testCase.verifyEqual(numel(conditions), 3);
-            testCase.verifyEqual(string(app.Controls.mapView.Value), "compare");
-            testCase.verifyEqual(numel(app.Controls.compareAxes), 3);
-            testCase.verifyTrue(startsWith(app.Controls.mapInfo.Text, "並べて比べる：残差（3 条件"));
-            limits = arrayfun(@(ax) ax.CLim, app.Controls.compareAxes, 'UniformOutput', false);
-            testCase.verifyEqual(limits{1}, limits{3}, "色の範囲は共通");
-            app.removeMapConditions(2);
-            testCase.verifyEqual(numel(app.Controls.compareAxes), 2);
-            app.showMap(1, "I最適 15 Shot", 1, "vector", "estimate");
-            testCase.verifyEqual(string(app.Controls.mapView.Value), "single");
+            app.showMap(group, "I最適 20 Shot", 1, "X", "estimate", "stack");
+            testCase.verifySubstring(strjoin(string(app.Controls.mapAxes(1).Title.String), newline), "（Shot を重ねる）");
+            testCase.verifyEqual(app.Controls.mapAxes(1).CLim, app.Controls.mapAxes(2).CLim, "色の範囲は計測値・推定値でそろえる");
+            testCase.verifyEqual(string(app.Controls.mapVarianceAxes.Visible), "off");
+            app.showMap(group, "I最適 20 Shot", 1, "grid", "estimate", "wafer");
+            testCase.verifyNotEmpty(findall(app.Controls.mapAxes(3), 'Type', 'line'), "グリッドの線");
+            testCase.verifySubstring(string(app.Controls.mapInfo.Text), "グリッド");
+            app.showMap(1, "I最適 15 Shot", 1, "vector", "estimate", "wafer");
+            testCase.verifyEqual(string(app.Controls.mapView.Value), "wafer");
         end
 
         function selectionComparisonThemeHelpAndMarkMap(testCase)

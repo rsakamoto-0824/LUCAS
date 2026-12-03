@@ -19,8 +19,6 @@ classdef (Abstract) Core < handle
         LEGEND_MAX_COLUMNS = 4          % 凡例を図の上・下に移したときの列の数の上限
         FIGURE_SIZE = [1440, 900]          % 画面がこれより小さいときは画面に合わせて縮める
         SCREEN_MARGIN = 40
-        MIN_FIGURE_SIZE = [800, 600]       % 窓の大きさの下限（画面がこれより小さいときは画面の大きさ）
-        SCREEN_CHECK_SECONDS = 1           % 窓が別の画面（モニター）に移ったかを調べる間隔 [秒]
         RESIZE_SETTLE_SECONDS = 0.5        % 窓の大きさがこの間変わらなければ、変え終えたとみなして図を描き直す [秒]
         CORRECTION_VARIANCE_NOTE = ['「計算する」で、「実測値と推定値の補正」の手法・学習パターン・Wafer の補正前の値と補正した残差を' ...
             '求め、ばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて並べます（Wafer が複数のとき、補正で Wafer 間の' ...
@@ -47,7 +45,6 @@ classdef (Abstract) Core < handle
         ANALYSIS_METHOD_LIST_HEIGHT = 66   % 「推定値と誤差の分布」の手法の一覧の高さ [px]（3行ほど見える）
         RESIDUAL_CORRELATION_NOTICE = 0.3  % 「残差と説明変数」で、残差との相関 |r| がこれ以上の説明変数を色付きにする
         INTERACTION_TREND_ORDER = 3     % 「質的変数の交互作用」で Wafer ごとに除く面内の傾向（XY 多項式）の次数の初期値
-        MAX_STACK_PANELS_NOTICE = 6     % Shot スタックマップの図がこれより多いときは、分け方を減らすよう知らせる
         DEFAULT_MARKER_SIZE = 30        % 色で描く Wafer マップの点の大きさの初期値（scatter の面積 [ポイント²]）
         MARKER_SIZE_LIMITS = [1, 400]
         UNIT_CHOICES = {'mm', 'µm', 'nm', 'm'}  % 座標の入力単位の選択肢（µm は内部では um として扱う）
@@ -65,7 +62,6 @@ classdef (Abstract) Core < handle
         COPY_NOTICE_SECONDS = 2         % 「図をコピー」の後、ボタンに「コピーしました」と出しておく時間 [秒]
         COPY_TOOLTIP = 'PowerPoint・Teams・メールなどに貼り付けられるように、保存と同じ画像をクリップボードにコピーします。'
         MAX_MEASURE_PANELS = 6          % 計測マップを並べる数の上限（Wafer × 学習パターン）
-        MAX_COMPARE_PANELS = 6          % Wafer ごとのマップで並べて比べる条件の数の上限
         TIMING_REPEAT_LIMITS = [1, 10]  % 処理時間の内訳を測る回数の範囲
         TARGET_GRID_PITCH_MM = 10       % 「格子で置く」の間隔の初期値 [mm]
         TARGET_GRID_RADIUS_MM = 140     % 「格子で置く」の半径の初期値 [mm]（有効半径 150 mm の少し内側）
@@ -115,12 +111,10 @@ classdef (Abstract) Core < handle
         DefaultsSource = ""     % 初期設定に重ねた既定の設定ファイル（alignest.siteDefaults。無ければ ""）
         BaseResults = []        % 絞り込む前の評価の結果（Results は絞り込みの条件で指標を計算し直したもの）
         ResultFilter            % 評価点の絞り込みの条件（alignest.defaultPointFilter と同じ形）
-        MapConditions = struct("option", {}, "plan", {}, "method", {}, "label", {})  % マップで並べて比べる条件
         Timing = []             % 「処理時間の内訳」で最後に測った結果（alignest.timingBreakdown）
         Theme = "light"         % 画面の色：light（ライトモード）・dark（ダークモード）。setTheme で変える
         TargetRun = []          % 「5. 未知の座標の推定」で最後に推定した結果（estimateTargets）
         Interactions = []       % 「質的変数の交互作用」で最後に調べた結果（alignest.factorInteractions）
-        ScreenTimer = []        % 窓が別の画面（モニター）に移ったかを調べるタイマー（画面を出すときだけ）
         ResizeTimer = []        % 窓の大きさを変え終えたかを待つタイマー（画面を出すときだけ。scheduleChartRefresh）
         ResizedCharts = strings(1, 0)  % まだ描き直していない図（RESIZE_CHARTS の名前。開いたときに描き直す）：窓の大きさを変えたあとの図と、
                                        % 画面を出しているときにデータを読み込んだ直後の、見えていない「1. データ読込」の図
@@ -129,7 +123,6 @@ classdef (Abstract) Core < handle
         ThemeHiddenTables = gobjects(1, 0)      % ダークモードで中身が空なのでしまった表（中身が入るか、ライトモードで戻す）
         Edition = "pro"                % 版："pro"（Pro 版。すべての設定）・"standard"（通常版。RT モデル・計測点の選び方・
                                        % Overlay の式・表示・指標を絞る。alignest.editionSettings）
-        CurrentMonitor = 0      % 窓の中心がある画面の番号（get(groot, 'MonitorPositions') の行）
         ResponsiveColumns = struct("grid", {}, "column", {}, "width", {})  % 窓の幅に合わせて狭める欄（registerResponsiveColumn）
         TargetSelection = zeros(0, 1)  % 推定する点の表で選んでいる行（「選んだ行を削除」で使う）
         FontSize = 16           % 画面の文字の大きさ [pt]。setFontSize で変える（FONT_SIZE との比を図・表・決まった幅の欄にも掛ける）
@@ -197,7 +190,7 @@ classdef (Abstract) Core < handle
         end
 
         function delete(app)
-            for watcher = {app.ScreenTimer, app.ResizeTimer}
+            for watcher = {app.ResizeTimer}
                 if ~isempty(watcher{1}) && isvalid(watcher{1})
                     stop(watcher{1});
                     delete(watcher{1});
@@ -276,7 +269,8 @@ classdef (Abstract) Core < handle
             app.Settings = alignest.editionSettings(app.Settings, app.Edition);   % 通常版で使えない既定の設定は直す
             app.ResultFilter = alignest.defaultPointFilter();
             app.MapCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
-            app.Figure = uifigure('Name', app.APP_TITLE + ternary(isPro(app), "", "（通常版）"), 'Position', figurePosition(app), ...
+            % 窓の名前：Pro 版だけ版を付ける（通常版は版を付けない）
+            app.Figure = uifigure('Name', app.APP_TITLE + ternary(isPro(app), "（Pro 版）", ""), 'Position', figurePosition(app), ...
                 'Visible', matlab.lang.OnOffSwitchState(visible), 'CloseRequestFcn', @(~, ~) delete(app));
             root = uigridlayout(app.Figure, [1, 1], 'Padding', 8, 'Scrollable', 'on');
             app.RootGrid = root;
@@ -344,8 +338,6 @@ classdef (Abstract) Core < handle
             uimenu(scanMenu, 'Text', '既定の向きと色に戻す', 'Separator', 'on', 'MenuSelectedFcn', ...
                 @(~, ~) app.resetScanStyle());
             uimenu(scanMenu, 'Text', '（図の印と色だけ。推定の結果は変わりません）', 'Enable', 'off');
-            uimenu(viewMenu, 'Text', '画面の大きさに合わせる', 'Separator', 'on', ...
-                'MenuSelectedFcn', @(~, ~) app.fitToScreen(true));
             % 乱数の種（計測点の選び方と Mark 配置の最適化で共通。設定 sampling.seed。結果が変わる設定）
             app.Controls.randomSeedItem = uimenu(viewMenu, 'Text', '乱数の種…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.onPickRandomSeed());
@@ -354,8 +346,10 @@ classdef (Abstract) Core < handle
                 'MenuSelectedFcn', @(~, ~) app.openDatabaseDialog(), 'Visible', onOff(isPro(app)));
             app.Controls.versionItem = uimenu(viewMenu, 'Text', 'バージョン情報…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.showVersionInfo());
-            % ヘルプは「設定」の右隣のメニューから別の窓で開く（機能編・技術編）
-            app.Controls.helpMenu = uimenu(app.Figure, 'Text', 'ヘルプ', 'MenuSelectedFcn', @(~, ~) app.openHelp());
+            % ヘルプは「設定」の右隣のメニューから別の窓で開く（機能編・技術編。Pro 版だけ）
+            if isPro(app)
+                app.Controls.helpMenu = uimenu(app.Figure, 'Text', 'ヘルプ', 'MenuSelectedFcn', @(~, ~) app.openHelp());
+            end
             prepareFonts(app, app.Figure);
             watchTables(app, app.Figure);   % ダークモードで空の表が白く浮かないように（Display.watchTables）
             settingsToControls(app);
@@ -403,17 +397,10 @@ classdef (Abstract) Core < handle
                     ensureTab(app, name);
                 end
             end
-            % 画面（モニター）の大きさ・解像度に合わせる：窓の幅に合わせて決まった幅の欄を狭め、別の画面に移したら
-            % 窓をその画面に収まる大きさにする（画面の大きさが違う画面の間で動かしても、つり合いが崩れないように）
+            % 窓の幅に合わせて決まった幅の欄を狭める（窓の大きさを変えたとき）
             app.Figure.AutoResizeChildren = 'off';   % 中は uigridlayout が合わせる（on のままだと SizeChangedFcn が動かない）
             app.Figure.SizeChangedFcn = @(~, ~) app.onFigureResized();
             applyResponsiveLayout(app);
-            app.CurrentMonitor = monitorIndexOf(app.Figure.Position);
-            if visible
-                app.ScreenTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', app.SCREEN_CHECK_SECONDS, ...
-                    'BusyMode', 'drop', 'Name', 'AlignmentEstimationApp:screen', 'TimerFcn', @(~, ~) app.onScreenCheck());
-                start(app.ScreenTimer);
-            end
         end
 
         function built = ensureTab(app, name)
@@ -547,7 +534,6 @@ classdef (Abstract) Core < handle
             app.Analysis = [];
             app.Timing = [];
             app.ResultFilter = alignest.defaultPointFilter();
-            app.MapConditions = app.MapConditions([]);
             app.MapCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             app.WaferRanking = [];
             app.MeasurementCandidates = [];
@@ -574,11 +560,8 @@ classdef (Abstract) Core < handle
                 legend(ax, 'off');
                 ax.Visible = 'off';
             end
-            delete(c.comparePanel.Children);
-            app.Controls.compareAxes = gobjects(1, 0);
-            c.mapStack.RowHeight = {'1x', 0};
-            c.mapView.Value = 'single';
-            refreshMapConditions(app);
+            c.mapView.Value = 'wafer';
+            setChoices(c.mapShot, "—", {0});
             c.boxFactor.Items = {'—'};
             c.boxInfo.Text = '';
             c.boxMetricTable.Data = {};
@@ -596,9 +579,8 @@ classdef (Abstract) Core < handle
                 c.analysisWafer, c.analyze, ...
                 c.estimateScope, c.exportEstimates, c.scatterMethod, c.scatterGroup, c.scatterWafer, c.scatterColor, ...
                 c.drawScatterButton, c.distributionMethod, c.distributionGroup, c.distributionWafer, c.distributionAxis, ...
-                c.compareDistributionsButton, c.mapScanFrames, c.mapRings, c.mapView, ...
-                c.mapCompareValue, c.mapConditions, c.mapAddCondition, c.mapRemoveCondition, c.mapClearConditions, ...
-                c.mapStackBy, c.mapStackAll, c.residualVariableMethod, c.residualVariableGroup, c.residualVariableWafer, ...
+                c.compareDistributionsButton, c.mapScanFrames, c.mapRings, c.mapView, c.mapShot, ...
+                c.mapShotNumbers, c.residualVariableMethod, c.residualVariableGroup, c.residualVariableWafer, ...
                 c.residualVariableName, c.drawResidualVariableButton, c.boxFactor, c.timingWafer, c.timingPlan, c.timingMethods, c.timingRepeats, c.measureTimingButton, ...
                 c.estimatedCorrectionMethods, c.estimatedCorrectionGroup, c.estimatedCorrectionWafer, c.compareEstimatedCorrectionButton, ...
                 c.correctionVarianceButton, c.correctionVarianceMethodPlan, c.correctionVarianceScope, ...
@@ -666,23 +648,6 @@ classdef (Abstract) Core < handle
                 end
             catch
                 % 描き直せなくても、前に描いた図のままにする（表示を変えるだけなので止めない）
-            end
-        end
-
-        function onScreenCheck(app)
-            % タイマー：窓の中心が別の画面（モニター）に移ったら、その画面に合わせる（最大化・全画面のときはしない）
-            if ~isvalid(app) || isempty(app.Figure) || ~isvalid(app.Figure) || app.Figure.Visible == "off" || ...
-                    app.Figure.WindowState ~= "normal"
-                return
-            end
-            try
-                index = monitorIndexOf(app.Figure.Position);
-                if index ~= app.CurrentMonitor
-                    app.CurrentMonitor = index;
-                    fitToScreen(app, false);
-                end
-            catch
-                % タイマーの中のエラーでタイマーが止まらないように、この回は見送る（次の回に確かめ直す）
             end
         end
 
@@ -1277,13 +1242,9 @@ classdef (Abstract) Core < handle
                     c.rotationOutputs.SelectedTab = c.rotationFieldTab;   % FB 検証のベクトル場（8. 計測Mapローテ）
                     items = c.rotationFieldAxes;
                 case "map"
-                    if string(c.mapView.Value) == "single"
-                        items = c.mapAxes;
-                        if isfield(c, 'mapVarianceAxes') && strcmp(c.mapVarianceAxes.Visible, 'on')
-                            items = [items, c.mapVarianceAxes];   % 推定の分散（GPR）の図も並べてある
-                        end
-                    else
-                        items = findobj(c.comparePanel.Children, 'flat', 'Type', 'tiledlayout');   % 並べて比べる・スタック
+                    items = c.mapAxes;
+                    if isfield(c, 'mapVarianceAxes') && strcmp(c.mapVarianceAxes.Visible, 'on')
+                        items = [items, c.mapVarianceAxes];   % 推定の分散（GPR）の図も並べてある
                     end
                 case "target"
                     items = c.targetAxes;

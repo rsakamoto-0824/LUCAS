@@ -427,7 +427,7 @@ classdef (Abstract) RunTab < appui.Core
                 'Data', cell(0, 6), 'Tooltip', ['全計測との成分の差：「2. 面内推定の設定」の Overlay 補正の Wafer 成分・Shot 共通成分を、' ...
                 '全計測と計測配置の点だけで当てはめ、成分ごとの補正量を全計測の Mark の位置で比べます。全計測：全計測で求めた成分の' ...
                 '補正量の |平均|+3σ。差：計測配置の点で求めた成分 − 全計測で求めた成分 の |平均|+3σ（Shot ごとの成分は使いません。' ...
-                '詳しくは「ヘルプ」）。']);
+                helpReference(isPro(app), '詳しくは「ヘルプ」') '）。']);
             app.Controls = mergeStruct(app.Controls, c);
         end
 
@@ -1096,7 +1096,7 @@ classdef (Abstract) RunTab < appui.Core
             if ~isempty(components)
                 c.measureComponents.Tooltip = ['全計測との成分の差（補正モデル：' char(components(1).description) '）。' ...
                     '全計測：全計測で求めた成分の補正量の |平均|+3σ。差：計測配置の点で求めた成分 − 全計測で求めた成分 の ' ...
-                    '|平均|+3σ。どちらも全計測の Mark の位置で求めます（詳しくは「ヘルプ」）。'];
+                    '|平均|+3σ。どちらも全計測の Mark の位置で求めます。' helpReference(isPro(app), '詳しくは「ヘルプ」。')];
             end
         end
     end
