@@ -53,8 +53,12 @@ if ~isfile(splashFile) || ~isfile(iconFile)
 end
 % 画面はタブごとのファイル（+appui）に分けてある。MATLAB Compiler の一覧・パスの指定は文字ベクトル（の cell 配列）で
 % 渡す（fullfile に string を渡すと string になり、string を並べた cell 配列は AdditionalFiles で受け付けられない）
+% ヘルプ（help フォルダ）は Pro 版の機能なので、通常版には入れない
 additionalFiles = cellstr([fullfile(root, "AlignmentEstimationApp.m"), fullfile(root, "+appui"), ...
-    fullfile(root, "+alignest"), fullfile(root, "help")]);
+    fullfile(root, "+alignest")]);
+if options.edition == "pro"
+    additionalFiles{end + 1} = char(fullfile(root, "help"));
+end
 [mainFile, splashFile, iconFile, outputFolder] = convertStringsToChars(mainFile, splashFile, iconFile, outputFolder);
 [appName, appVersion] = convertStringsToChars(APP_NAME, APP_VERSION);
 fprintf('作成を始めます：%s（数分かかります）\n', outputFolder);

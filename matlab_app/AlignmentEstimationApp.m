@@ -8,8 +8,8 @@ classdef AlignmentEstimationApp < appui.HomeTab & appui.DataTab & appui.DataSour
     %   app = AlignmentEstimationApp(visible, lazyTabs)  lazyTabs = true なら「3. 結果一覧」から後のタブを初めて開いたときに
     %         作る（起動が速い。画面を出すときの既定）。false なら起動のときにすべて作る（画面を出さないときの既定）
     %   app = AlignmentEstimationApp(visible, lazyTabs, edition)  edition："pro"（Pro 版。既定）・"standard"（通常版。
-    %         比べる手法は GPR・TPS・XY 多項式、計測点の選び方は Shot 単位の I 最適・ランダム、Overlay 補正は組み込みの式だけ。
-    %         設定の欄が少ないので起動が速い。alignest.editionSettings）
+    %         比べる手法は RT モデル以外、計測点の選び方は Shot 単位の I 最適・D 最適・ランダム、GPR の質的変数は加法カーネル、
+    %         Overlay 補正は組み込みの式だけで、ヘルプは無い。設定の欄が少ないので起動が速い。alignest.editionSettings）
     %   流れ：1. データ読込（列の対応・座標の単位・Wafer マップ・Shot レイアウト） → 2. 評価の設定 → 3. 実行
     %         （評価の後に条件を足して追加の評価もできる）→ 4. 結果一覧（表・グラフ・基準の手法との比較・推定値と誤差の
     %         分布・残差の箱ひげ図・散布図・分布の比較・処理時間の内訳。評価点を半径・Shot の条件で絞り込んで計算し直せる）
@@ -44,7 +44,7 @@ classdef AlignmentEstimationApp < appui.HomeTab & appui.DataTab & appui.DataSour
     %     MarkLayoutTab.m 8. Mark配置の最適化（入力・候補の Mark・補正の式・回帰・乱数 Shot 生成・制御残差と I 効率・配置）
     %     RotationTab.m  9. 計測マップのローテーション（ばらつき・優先度と計測マップ・FB の検証・条件の比較・書き出し）
     %     ProgressWindow.m 計算中の進み具合の窓（文の行数に合わせて高さを変える）
-    %     Display.m      メニュー「ヘルプ」と表示の設定（画面の色・文字の大きさ・凡例の位置・画面の大きさに合わせる）
+    %     Display.m      メニュー「ヘルプ」（Pro 版だけ）と表示の設定（画面の色・文字の大きさ・凡例の位置）
     %     private/       いくつかのタブで使う小さな関数（画面の部品を作る・値を文字にするなど）
 
     methods

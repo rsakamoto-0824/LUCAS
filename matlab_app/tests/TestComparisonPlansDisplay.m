@@ -299,7 +299,7 @@ classdef TestComparisonPlansDisplay < matlab.unittest.TestCase
             % 画面：Scan 方向 × 行の偶奇ごとの Shot スタックマップ
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
-            testCase.verifyEqual(app.Figure.Name, 'LUCAS');
+            testCase.verifyEqual(app.Figure.Name, 'LUCAS（Pro 版）');
             app.loadFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
             app.applyMapping();
             settings = app.Settings;
@@ -310,16 +310,12 @@ classdef TestComparisonPlansDisplay < matlab.unittest.TestCase
             app.setSettings(settings);
             app.runEvaluationNow(false);
             c = app.Controls;
+            % Shot を重ねる図：計測値・推定値・残差の3つ（画面の操作で切り替える）
             c.mapView.Value = 'stack';
-            c.mapStackBy.Value = 'scanRow';
             c.mapView.ValueChangedFcn([], []);
-            testCase.verifyEqual(numel(app.Controls.compareAxes), 4);
-            testCase.verifyTrue(startsWith(c.mapInfo.Text, "Shot スタックマップ"));
-            c.mapStackBy.Value = 'scan';
-            c.mapStackBy.ValueChangedFcn([], []);
-            testCase.verifyEqual(numel(app.Controls.compareAxes), 2);
-            titles = string(arrayfun(@(axis_) string(axis_.Title.String), app.Controls.compareAxes));
-            testCase.verifyTrue(all(startsWith(titles, "Scan ")));
+            titles = arrayfun(@(axis_) strjoin(string(axis_.Title.String), newline), c.mapAxes);
+            testCase.verifyTrue(all(contains(titles, "（Shot を重ねる）")));
+            testCase.verifySubstring(string(c.mapInfo.Text), "Shot を重ねる：");
         end
     end
 end

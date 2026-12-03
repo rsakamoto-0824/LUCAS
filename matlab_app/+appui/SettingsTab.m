@@ -51,8 +51,8 @@ classdef (Abstract) SettingsTab < appui.Core
             settingsToControls(app);
             refreshRunSummary(app);
             if ~isempty(changes) && app.Figure.Visible == "on"
-                uialert(app.Figure, char(strjoin(["通常版では使えない設定を、使える設定に直しました（Pro 版では使えます）。"; ...
-                    "・" + changes], newline)), '通常版', 'Icon', 'info');
+                uialert(app.Figure, char(strjoin(["このアプリでは使えない設定を、使える設定に直しました（Pro 版では使えます）。"; ...
+                    "・" + changes], newline)), '設定を直しました', 'Icon', 'info');
             end
         end
 
@@ -65,7 +65,7 @@ classdef (Abstract) SettingsTab < appui.Core
                 sheetName = "";
             end
             if ~isPro(app)
-                error('alignest:edition', '「Excel 取込」は Pro 版の機能です（通常版は I 最適・ランダム）。');
+                error('alignest:edition', '「Excel 取込」は Pro 版の機能です。');
             end
             layouts = alignest.readLayoutPlans(filePath, sheetName);
             controlsToSettings(app);
@@ -151,7 +151,7 @@ classdef (Abstract) SettingsTab < appui.Core
             c.constraintNote = uilabel(constraintGrid, 'WordWrap', 'on', 'FontColor', app.Palette.muted, ...
                 'UserData', "muted", 'Text', 'Excel 取込のほかのアルゴリズムで使います。');
             if ~isPro(app)
-                c.constraintNote.Text = 'I 最適・ランダムのどちらにも使います。';   % 通常版には Excel 取込が無い
+                c.constraintNote.Text = 'I 最適・D 最適・ランダムのどれにも使います。';   % 通常版には Excel 取込が無い
             end
             place(c.constraintNote, 6, 1);
             c.zoneError = errorLabel(app, s, 4, [1, 2]);
@@ -497,7 +497,7 @@ classdef (Abstract) SettingsTab < appui.Core
             c.zernike = uicheckbox(zernikeGrid, 'Text', 'Fringe Zernike', 'ValueChangedFcn', onChange, ...
                 'Tooltip', ['Fringe Zernike 多項式（Z1〜Z(k+1)²）の最小二乗。k = 3：Z1〜Z16、4：Z1〜Z25、5：Z1〜Z36、' ...
                 '6：Z1〜Z49、7：Z1〜Z64（次数は 1〜7）。' ...
-                '空白で区切ると次数ごとに比べます。式は「ヘルプ」。']);
+                '空白で区切ると次数ごとに比べます。' helpReference(isPro(app), '式は「ヘルプ」。')]);
             place(c.zernike, 1, 1);
             c.zernikeOrders = uieditfield(zernikeGrid, 'text', 'ValueChangedFcn', onChange, 'Tooltip', ...
                 '次数 k（空白区切りで複数）。Z1〜Z(k+1)² を使う（k = 4 で Z25 まで）。');
@@ -610,7 +610,7 @@ classdef (Abstract) SettingsTab < appui.Core
             c.kernels = uilistbox(gprGrid, 'Items', cellstr(kernelLabels), 'ItemsData', cellstr(kernelNames), ...
                 'Multiselect', 'on', 'ValueChangedFcn', onChange, 'Tooltip', ['periodic（周期）：説明変数ごとに、周期 p で' ...
                 '同じ形をくり返すカーネル（p も長さスケールと一緒に推定する）。ardperiodic は長さスケールが説明変数ごと。' ...
-                '式は「ヘルプ」。']);
+                helpReference(isPro(app), '式は「ヘルプ」。')]);
             place(c.kernels, 2, 1);
             [modeNames, modeLabels] = alignest.models.gprFactorModes();
             modeLabels = plainLabels(modeLabels);
@@ -621,6 +621,19 @@ classdef (Abstract) SettingsTab < appui.Core
             for k = 1:numel(modeNames)
                 c.factorModes(k) = uicheckbox(modeGrid, 'Text', modeLabels(k), 'UserData', modeNames(k), ...
                     'ValueChangedFcn', onChange);
+            end
+            c.gprFactorMode = [];   % 通常版の質的変数のプルダウン（Pro 版は上のチェックで扱い方を選ぶ）
+            if ~isPro(app)
+                % 通常版：ほかの手法と同じくプルダウンで、質的変数を使うときは加法カーネル（alignest.editionSettings）。
+                % 6つの扱い方のチェックは作るが見せない（設定との写しはプルダウンで行う）
+                modeGrid.Visible = 'off';
+                standardGrid = uigridlayout(gprGrid, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 0);
+                place(standardGrid, 2, 2);
+                c.gprFactorMode = uidropdown(standardGrid, 'Items', {'質的変数なし', '加法カーネル', ...
+                    'なし・加法カーネルを比較'}, 'ItemsData', {'none', 'additive', 'both'}, 'ValueChangedFcn', onChange, ...
+                    'Tooltip', ['上で選んだ質的変数を、加法カーネル（空間のカーネルに、質的変数の水準が同じ点どうしの' ...
+                    '相関を足したカーネル。変量効果）で扱います。']);
+                place(c.gprFactorMode, 1, 1);
             end
             nuRow = uigridlayout(right, [1, 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', 0);
             place(nuRow, 4, 1);
@@ -791,6 +804,9 @@ classdef (Abstract) SettingsTab < appui.Core
             c.maternNu.Value = char(strjoin(string(methods.gpr.maternNu), " "));
             for k = 1:numel(c.factorModes)
                 c.factorModes(k).Value = any(methods.gpr.factorModes == c.factorModes(k).UserData);
+            end
+            if ~isempty(c.gprFactorMode)
+                c.gprFactorMode.Value = gprFactorSelection(methods.gpr.factorModes);
             end
             c.tps.Value = methods.tps.enabled;
             for k = 1:numel(c.tpsSmoothing)
@@ -972,6 +988,9 @@ classdef (Abstract) SettingsTab < appui.Core
                 s.methods.gpr.maternNu = unique(values, 'stable');
             end
             s.methods.gpr.factorModes = checkedValues(c.factorModes);
+            if ~isempty(c.gprFactorMode)   % 通常版：プルダウン（使わない・加法カーネル・両方）
+                s.methods.gpr.factorModes = selectedGprModes(c.gprFactorMode.Value);
+            end
             s.methods.tps.enabled = c.tps.Value;
             s.methods.tps.smoothing = checkedValues(c.tpsSmoothing);
             s.methods.tps.log10Lambda = c.tpsLog10Lambda.Value;
@@ -1261,6 +1280,9 @@ classdef (Abstract) SettingsTab < appui.Core
             set([c.overlayWaferDx, c.overlayWaferDy], 'Enable', onOff(c.overlayWafer.Value == app.FORMULA_CHOICE));
             set([c.overlayShotDx, c.overlayShotDy], 'Enable', onOff(string(c.overlayShotCommon.Value) == "formula"));
             set([c.kernels, c.factorModes], 'Enable', onOff(c.gpr.Value));
+            if ~isempty(c.gprFactorMode)
+                c.gprFactorMode.Enable = onOff(c.gpr.Value);
+            end
             c.maternNu.Enable = onOff(usesMaternNu(c));
             c.tpsFactors.Enable = onOff(c.tps.Value);
             set(c.tpsSmoothing, 'Enable', onOff(c.tps.Value));
@@ -1387,11 +1409,11 @@ classdef (Abstract) SettingsTab < appui.Core
         end
 
         function [methods, names] = samplingChoices(app, unit)
-            % アルゴリズムの一覧に出す選び方（alignest.samplingUnitMethods）。通常版は I 最適・ランダムだけ
+            % アルゴリズムの一覧に出す選び方（alignest.samplingUnitMethods）。通常版は I 最適・D 最適・ランダムだけ
             % （alignest.editionSettings と同じ）
             [methods, names] = alignest.samplingUnitMethods(unit);
             if ~isPro(app)
-                keep = ismember(methods, ["ioptimal", "random"]);
+                keep = ismember(methods, alignest.standardSamplingMethods());
                 [methods, names] = deal(methods(keep), names(keep));
             end
         end
@@ -1497,6 +1519,28 @@ if isscalar(modes) && any(modes == ["factor", "none"])
     selection = char(modes);
 else
     selection = 'both';
+end
+end
+
+function selection = gprFactorSelection(modes)
+% 通常版の GPR の質的変数（none・additive、両方なら both）を欄の値にする（ほかの扱い方は加法カーネルとみなす）
+modes = unique(string(modes));
+usesFactors = any(modes ~= "none");
+if usesFactors && any(modes == "none")
+    selection = 'both';
+elseif usesFactors
+    selection = 'additive';
+else
+    selection = 'none';
+end
+end
+
+function modes = selectedGprModes(selection)
+% 通常版の GPR の質的変数の欄の値を、設定 methods.gpr.factorModes にする
+if string(selection) == "both"
+    modes = ["none", "additive"];
+else
+    modes = string(selection);
 end
 end
 

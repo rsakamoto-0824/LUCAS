@@ -161,29 +161,19 @@ classdef TestScreenFitAndOverlays < matlab.unittest.TestCase
         end
 
         function windowFitsTheScreen(testCase)
-            % 画面に合わせる：窓は画面（モニター）の中に収まり、決まった幅の欄は中身の幅の比で狭める
+            % 窓の大きさに合わせる：決まった幅の欄は中身の幅の比で狭め、小さすぎる窓はスクロールする。
+            % 「画面の大きさに合わせる」（メニュー・画面の大きさの見張り）は 2026-12 に廃止した
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
-            testCase.verifyEqual(numel(app.ResponsiveColumns), 31, ['「2. 面内推定の設定」の「計測設定」の左の欄。' ...
-                '絞り込みの欄は結果一覧とマップの2か所。「6. Shot高次補正」' ...
+            testCase.verifyEqual(numel(app.ResponsiveColumns), 32, ['「2. 面内推定の設定」の「計測設定」の左の欄。' ...
+                '絞り込みの欄は結果一覧とマップの2か所。「4. Waferごとのマップ」の上の欄（図・Shot を含む）、「6. Shot高次補正」' ...
                 '「7. Mark配置最適化」「8. 計測Mapローテ」の左の欄、結果一覧の「Wafer のベスト・ワースト」の総合に' ...
                 '使う指標の欄・「補正の悪化」の描く手法の欄も']);
-            app.Figure.Position = [-5000, -5000, 9000, 8000];
-            app.fitToScreen(false);
-            monitors = get(groot, 'MonitorPositions');
-            position = app.Figure.Position;
-            center = position(1:2) + position(3:4) / 2;
-            inside = any(center(1) >= monitors(:, 1) & center(1) <= monitors(:, 1) + monitors(:, 3) & ...
-                center(2) >= monitors(:, 2) & center(2) <= monitors(:, 2) + monitors(:, 4));
-            testCase.verifyTrue(inside, "窓の中心が画面の中");
-            testCase.verifyLessThanOrEqual(position(3:4), max(monitors(:, 3:4), [], 1) + 1, "画面より大きくしない");
+            testCase.verifyFalse(ismethod(app, 'fitToScreen'), "画面の大きさに合わせる機能は廃止");
+            testCase.verifyEmpty(findall(app.Figure, 'Type', 'uimenu', 'Text', '画面の大きさに合わせる'));
+            testCase.verifyFalse(isprop(app, 'ScreenTimer'), "画面の大きさの見張り（タイマー）も無い");
             figureSize = [1440, 900];   % アプリの FIGURE_SIZE・MIN_CONTENT_SIZE と同じ値
             minContentSize = [1200, 700];
-            testCase.verifyLessThanOrEqual(position(3:4), figureSize);
-            scale = min(1, max(minContentSize(1), position(3)) / figureSize(1));
-            for item = app.ResponsiveColumns
-                testCase.verifyEqual(item.grid.ColumnWidth{item.column}, round(item.width * scale));
-            end
             % 窓が中身の最小の大きさより小さいときは、中身をその大きさに保ってスクロールする
             % 見えない窓では大きさを変えても SizeChangedFcn が呼ばれないことがあるので、呼び出して確かめる
             app.Figure.Position(3:4) = [1000, 650];
@@ -199,12 +189,9 @@ classdef TestScreenFitAndOverlays < matlab.unittest.TestCase
             app.Figure.SizeChangedFcn(app.Figure, []);
             testCase.verifyEqual(root.ColumnWidth{1}, '1x');
             testCase.verifyEqual(root.RowHeight{1}, '1x');
-            % 中央に置く：窓の中心が、その画面の中心にくる
-            app.fitToScreen(true);
-            position = app.Figure.Position;
-            center = position(1:2) + position(3:4) / 2;
-            centers = monitors(:, 1:2) + monitors(:, 3:4) / 2;
-            testCase.verifyLessThanOrEqual(min(hypot(centers(:, 1) - center(1), centers(:, 2) - center(2))), 1.5);
+            for item = app.ResponsiveColumns
+                testCase.verifyEqual(item.grid.ColumnWidth{item.column}, round(item.width * 1300 / figureSize(1)));
+            end
         end
     end
 end

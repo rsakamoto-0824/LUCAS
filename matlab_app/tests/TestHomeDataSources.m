@@ -18,7 +18,7 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
         function homeNavigationUsesBlackTextAndIcons(testCase)
             app = AlignmentEstimationApp(false, true);
             cleanup = onCleanup(@() delete(app));
-            testCase.verifyEqual(string(app.Figure.Name), "LUCAS");
+            testCase.verifyEqual(string(app.Figure.Name), "LUCAS（Pro 版）");
             versionLines = splitlines(app.showVersionInfo().text);
             testCase.verifyEqual(versionLines(1), "LUCAS");
             labels = string(get(findall(app.Tabs.home, 'Type', 'uilabel'), {'Text'}));
@@ -75,7 +75,8 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
             testCase.verifyEqual(app.TabGroup.SelectedTab, app.Tabs.highOrder, "Home 以外を開いているときはそのまま");
             standard = AlignmentEstimationApp(false, true, "standard");
             cleanupStandard = onCleanup(@() delete(standard));
-            testCase.verifyEqual(standard.showVersionInfo().edition, "通常版");
+            testCase.verifyEqual(standard.showVersionInfo().edition, "", "通常版は版の名前を出さない");
+            testCase.verifyEqual(string(standard.Figure.Name), "LUCAS");
             testCase.verifyEqual(string(standard.Controls.databaseItem.Visible), "off", "DB の接続は Pro 版だけ");
             standard.loadFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
             testCase.verifyEqual(standard.TabGroup.SelectedTab, standard.Tabs.data, "Home から読み込むとデータ読込に移る");

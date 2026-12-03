@@ -129,14 +129,12 @@ SECTIONS = [
                   "—", "normalizeSamplingUnit, samplingUnitMethods", "一部",
                   std_desc="Shot 単位（Shot を選び、その Mark をすべて使う）。"),
                 F("アルゴリズム", "I 最適・D 最適・Sobol 列・ポアソンディスク・ランダム・Excel 取込から複数選び、選び方どうしを比べる。"
-                  "通常版は I 最適・ランダムだけ。", "② アルゴリズム（Ctrl・Shift で複数）", "学習パターン",
+                  "通常版は I 最適・D 最適・ランダムだけ。", "② アルゴリズム（Ctrl・Shift で複数）", "学習パターン",
                   "buildPlanSpecs, planTrainingShots", "一部",
-                  std_desc="I 最適・ランダムから選ぶ（両方選ぶと選び方どうしを比べる）。"),
+                  std_desc="I 最適・D 最適・ランダムから選ぶ（複数選ぶと選び方どうしを比べる）。"),
                 F("I 最適・D 最適", "基準モデル（X,Y,半径 か X,Y の多項式、初期 5 次）の平均予測分散（I）または det(M)（D）がよくなる組を"
                   "交換法で探す（交換法の初期配置の数は初期値 3）。必ず計測する点は入れ替えない。", "基準モデルの次数・説明変数、交換法の初期配置の数",
-                  "学習パターン、I 基準・D 基準", "constrainedIOptimal, exchangeDesign, blockSwapValues, designCriteria", "一部",
-                  std_desc="I 最適：基準モデル（X,Y,半径 か X,Y の多項式、初期 5 次）の平均予測分散がよくなる組を交換法で探す（交換法の"
-                           "初期配置の数は初期値 3）。必ず計測する点は入れ替えない。"),
+                  "学習パターン、I 基準・D 基準", "constrainedIOptimal, exchangeDesign, blockSwapValues, designCriteria"),
                 F("Sobol 列・ポアソンディスク", "Sobol 列の点に近い Shot を順に選ぶ／選んだ点どうしの距離が d 以上になるように選ぶ。",
                   "アルゴリズムの選択", "学習パターン", "sobolSequence, sobolSelect, poissonDiskSelect", "Pro"),
                 F("ランダム", "制約を満たす組を乱数で選び、指定回数くり返す（乱数の種が同じなら同じ組）。", "ランダムの繰り返し回数",
@@ -171,7 +169,10 @@ SECTIONS = [
                   "ボタン", "選んだ手法", "recommendedMethods"),
                 F("GPR（ガウス過程回帰）", "10 カーネル・ν を指定する Matérn・周期カーネル × 説明変数（X,Y／X,Y,半径）× 質的変数の 6 通りの扱い"
                   "（使わない・同時推定・Backfitting・同時推定＋交互作用・加法カーネル・加法カーネル＋交互作用）。",
-                  "カーネル、説明変数、質的変数の扱い", "GPR の手法", "models.gprFit, models.gprPredict, models.gprPredictVariance"),
+                  "カーネル、説明変数、質的変数の扱い", "GPR の手法", "models.gprFit, models.gprPredict, models.gprPredictVariance", "一部",
+                  std_desc="10 カーネル・ν を指定する Matérn・周期カーネル × 説明変数（X,Y／X,Y,半径）× 質的変数（ほかの手法と同じ"
+                           "プルダウンで、質的変数なし・加法カーネル・両方を比べる）。",
+                  std_ops="カーネル、説明変数、質的変数（プルダウン）"),
                 F("TPS（薄板スプライン）", "平滑化を GCV で選ぶ・なし・log10 λ を指定（複数で比べる）× 質的変数なし／Backfitting。",
                   "平滑化、Backfitting", "TPS の手法", "models.tpsFitPredict, models.spatialBackfit"),
                 F("RBF", "ガウス型の動径基底関数＋1 次多項式。広がりと平滑化は GCV。", "チェック", "RBF の手法", "models.rbfFitPredict"),
@@ -277,17 +278,19 @@ SECTIONS = [
     },
     {
         "key": "4", "title": "4. Waferごとのマップ", "file": "MapTab.m",
-        "summary": "1つの条件（Wafer・学習パターン・手法）の計測値・推定値・残差を Wafer 上に描き、条件を並べて比べる。",
+        "summary": "1つの条件（Wafer・学習パターン・手法）の計測値・推定値・残差を、Wafer 上・Shot を重ねて・1つの Shot で描く。",
         "groups": [
             ("マップ", [
                 F("マップの表示", "計測値・推定値・残差を矢印か X・Y の色で描く。Shot の枠（Scan 方向の色分け）・同心円・点の大きさ・矢印の倍率。",
                   "Wafer、学習パターン、手法、図の内容、表示", "マップ（PNG 保存・コピー）", "showMap, plot.waferMap"),
                 F("Overlay 補正の図", "実測値で補正した残差・推定値で補正した残差・推定による変化を並べ、|平均|+3σ を出す。", "図の内容「Overlay 補正」",
                   "3 つの場のマップ", "overlayCorrection"),
-                F("並べて比べる", "右の一覧に条件を足し（最大 6）、同じ値の種類・色の範囲で並べる。", "「条件を足す」、並べて比べる値",
-                  "並べたマップ", "addMapCondition, removeMapConditions"),
-                F("Shot スタックマップ", "全 Shot を Shot 内の座標で重ね、分け方（Scan 方向など）ごとに並べる。", "Shot スタックマップの分け方",
-                  "スタックマップ", "plot.shotStackMap"),
+                F("図（Wafer 上・Shot を重ねる・1つの Shot）", "全 Shot を Shot 内の座標で重ねる（Mark の位置ごとの平均を濃い矢印）か、"
+                  "選んだ1つの Shot だけを描く。「6. Shot高次補正」のマップと同じ選び方。矢印の倍率・色の範囲は3つの図でそろえる。",
+                  "図、Shot", "3 つの図", "drawMapStack, plot.shotStackMap"),
+                F("グリッド", "値の分だけ Shot の枠のグリッドを変形させて描く（Shot ごとに点の値を内挿。3点以上で面を決められない Shot は"
+                  "描かない）。Wafer 上・Shot を重ねる・1つの Shot のどれでも描ける。", "表示「グリッド」、矢印の倍率（変位の倍率）",
+                  "3 つの図", "drawMapGrid, shotValuesAt, plot.shotGridMap"),
                 F("平均の図と楕円", "全 Wafer・LotID・EqpId・Operation・Slot の偶奇の平均と共分散楕円。楕円だけも描ける。",
                   "Wafer の選択（平均）、楕円だけ描く", "平均のマップ", "averageFields, plot.covarianceEllipses"),
                 F("Shot 番号と指標", "Shot 中心に shotNo を重ね、図の下に RMSE・ワースト値・95%値・MAE（X・Y）を出す。", "Shot 番号",
@@ -491,8 +494,6 @@ SECTIONS = [
                   "凡例", "setLegendLocation, resetLegendOverrides", "Pro"),
                 F("Scan 方向の向きと色", "Scan 方向 1・2 の向き（▲・▼）と色を選ぶ（推定の結果は変わらない）。", "設定 → Scan 方向の向きと色",
                   "図の印と色", "setScanStyle, resetScanStyle"),
-                F("画面の大きさに合わせる", "今の画面の中央に、画面に収まる大きさで合わせ直す（別の画面に移ったときは自動）。", "設定 → 画面の大きさに合わせる",
-                  "窓の大きさ", "fitToScreen"),
                 F("乱数の種", "計測点の選び方・Mark 配置最適化で共通の乱数の種（初期値 42）。同じ種なら同じ結果。", "設定 → 乱数の種…", "—",
                   "setRandomSeed"),
                 F("DB の接続", "JDBC ドライバー・接続 URL・ユーザー名・パスワード・行の上限・待ち時間を入れ、つながるかを試す。"
@@ -503,20 +504,24 @@ SECTIONS = [
             ]),
             ("Home・図・ヘルプ・起動", [
                 F("Home", "起動したときに開くタブ。LUCAS のアイコンと名前、8つの機能の説明、使い方の流れ、版とバージョンを表示する。",
-                  "機能ごとのアイコン付きボタン、「ヘルプ（機能編・技術編）を開く」", "Home のタブ", "buildHomeTab"),
+                  "機能ごとのアイコン付きボタン、「ヘルプ（機能編・技術編）を開く」", "Home のタブ", "buildHomeTab", "一部",
+                  std_desc="起動したときに開くタブ。LUCAS のアイコンと名前、8つの機能の説明、使い方の流れ、バージョンを表示する。",
+                  std_ops="機能ごとのアイコン付きボタン"),
                 F("左の欄を畳む", "5.〜8. の左の欄を畳んで右の欄（図・表）を広くする。文字の大きさ・窓の幅を変えても畳んだまま。",
                   "左の欄の右端の「◀」「▶」", "右の欄の幅", "collapsibleLeft, setPanelCollapsed"),
                 F("図を画像で保存・コピー", "凡例・色の目盛りも入れた PNG を保存、または同じ画像をクリップボードにコピーする（図が複数なら横に並べて1枚）。",
                   "「図を画像で保存…」「図をコピー」", "PNG（150 dpi）、クリップボード", "saveFigureImage, copyFigureImage"),
                 F("ヘルプ", "別の窓でヘルプを開く。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を切り替える。", "メニュー「ヘルプ」",
-                  "ヘルプの窓", "openHelp, help/help.html"),
+                  "ヘルプの窓", "openHelp, help/help.html", "Pro"),
                 F("タブを初めて開いたときに作る", "3〜8 のタブは初めて開いたときに中身を作る（起動を速くするため）。", "タブのクリック",
                   "「タブを準備しています」", "ensureTab, finishBuiltTab"),
                 F("タブと機能名の色", "ライトモード・ダークモードとも、画面上部のタブ見出しと Home の機能名を黒で表示する。",
                   "—", "タブの見出し・Home のボタン", "startApp, buildHomeTab"),
-                F("通常版と Pro 版", "通常版は RT モデル・計測点の選び方（D 最適・Sobol 列・ポアソンディスク・Excel 取込・Mark 単位）・Overlay の式・"
-                  "ダークモード・凡例の位置・一部の指標と横軸を使わない。Pro 版の設定を読むと使える設定に直して知らせる。",
-                  "runAlignmentEstimationAppStandard・runAlignmentEstimationApp", "窓の名前「（通常版）」", "editionSettings"),
+                F("通常版と Pro 版", "通常版は RT モデル・計測点の選び方（Sobol 列・ポアソンディスク・Excel 取込・Mark 単位）・GPR の質的変数の"
+                  "6つの扱い方（通常版は加法カーネル）・Overlay の式・ダークモード・凡例の位置・一部の指標と横軸・ヘルプを使わない。"
+                  "Pro 版の設定を読むと使える設定に直して知らせる。",
+                  "runAlignmentEstimationAppStandard・runAlignmentEstimationApp", "窓の名前・Home の「Pro 版」（Pro 版だけ）",
+                  "editionSettings"),
             ]),
         ],
     },

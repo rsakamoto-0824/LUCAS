@@ -727,7 +727,7 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
       <h3 class="sub-heading">8-5. Wafer ごとに見る（5. Wafer ごとのマップ）</h3>
       <p>
         Wafer・学習パターン・手法を選ぶと、評価した Shot の計測値・推定値・残差（計測値 − 推定値）を並べて表示します。
-        灰色の四角は学習に使った Mark、細い灰色の枠は Shot です。「表示」で矢印と色（X・Y）を切り替えられます。
+        灰色の四角は学習に使った Mark、細い灰色の枠は Shot です。「表示」で矢印・色（X・Y）・グリッドを切り替えられます。
         「Wafer・平均」で LotID・EqpId・Operation ごとや全 Wafer の平均を選ぶと、Wafer 間で平均した図と共分散楕円（色は X・Y の相関係数の絶対値 |r|）が出ます。
         楕円を描く図の矢印は1色（計測値・推定値は青、残差は橙）、楕円が無い図の矢印の色は長さで、計測値と推定値は同じ色の範囲です。
         「図の内容」を「Overlay 補正」にすると、実測値で補正した残差・推定値で補正した残差・推定による変化（両者の差）を並べ、下の行に |平均|+3σ を出します。
@@ -737,10 +737,10 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         「Shot の枠を Scan 方向で色分け」で Shot の枠を Scan 方向の色（緑 ▲ = 1、紫 ▼ = 2）に、「同心円の区切りを描く」で区切りの半径を描きます。
       </p>
       <p>
-        <strong>条件を並べて比べる</strong>：上で Wafer・平均、学習パターン、手法を選び、右の「上の条件を一覧に追加」を押すと、並べ方が「一覧の条件を並べて比べる」になり、
-        一覧の条件（最大 6）を並べて描きます。並べた図はすべて「並べて比べる値」（計測値・推定値・残差）で、矢印の倍率と色の範囲をそろえるので、そのまま見比べられます
-        （題名に条件と RMSE）。Wafer どうし・手法どうし・学習パターンどうし・平均も自由に組み合わせられます。「選んだ条件を外す」「一覧を空にする」で減らし、
-        並べ方を「1つの条件」に戻すと元の3枚の表示になります。
+        <strong>図と表示</strong>：「図」で Wafer 上（初期値）・Shot を重ねる（全 Shot の点を Shot 内の座標で1つの Shot に重ね、Mark の位置ごとの平均を濃い矢印で描く）・
+        1つの Shot（右の「Shot」で選んだ Shot だけ）を、「表示」でベクトル・X（色）・Y（色）・グリッド（値の分だけ Shot の枠を変形させる）を選びます。
+        「6. Shot高次補正」のマップと同じ選び方で、どの図も計測値・推定値・残差を並べ、矢印の倍率と色の範囲をそろえます。
+        以前の右の欄（並べ方・比べる条件の一覧・Shot スタックマップの分け方）は廃止しました。
       </p>
       <figure class="screen-figure">
         <img src="images/07_map.jpg" alt="Wafer ごとのマップ。計測値・推定値・残差の矢印の図が3つ並ぶ" loading="lazy">
@@ -749,10 +749,6 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
       <figure class="screen-figure">
         <img src="images/12_overlay.jpg" alt="Wafer ごとのマップで図の内容を Overlay 補正にしたところ。実測値で補正した残差、推定値で補正した残差、推定による変化のベクトルが3つ並ぶ" loading="lazy">
         <figcaption>図 12　Overlay 補正の評価（実測値で補正・推定値で補正・推定による変化）</figcaption>
-      </figure>
-      <figure class="screen-figure">
-        <img src="images/22_compare_maps.jpg" alt="Wafer ごとのマップで 4 つの条件の残差の X 成分を同じ色の範囲で並べた図。Shot の枠は Scan 方向で緑と紫に色分けされ、右に比べる条件の一覧がある" loading="lazy">
-        <figcaption>図 22　条件を並べて比べる（手法・Wafer・平均の残差 X、Scan 方向の枠と同心円の区切り）</figcaption>
       </figure>
       <figure class="screen-figure">
         <img src="images/15_group_map.jpg" alt="全 Wafer の平均の計測値・推定値・残差のベクトルに、Wafer 間のばらつきの共分散楕円（色は X・Y の相関係数の絶対値）が重なった図" loading="lazy">

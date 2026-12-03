@@ -196,8 +196,8 @@ def build() -> str:
 <div class="intro-grid">
 <div class="card"><h4>列の意味</h4><p>「操作・入力」は画面の欄・ボタンの名前、「結果・出力」は画面に出るもの・書き出すファイル、
 「主な実装」は処理を受け持つ関数の名前（保守する人向け）です。</p></div>
-<div class="card"><h4>通常版</h4><p>起動は runAlignmentEstimationAppStandard（窓の名前に「（通常版）」）。RT モデル・D 最適などの計測点の選び方・
-Overlay の式の入力・ダークモード・凡例の位置などは Pro 版の機能です。</p></div>
+<div class="card"><h4>通常版</h4><p>起動は runAlignmentEstimationAppStandard（窓の名前は LUCAS。Pro 版は「LUCAS（Pro 版）」）。RT モデル・Sobol 列などの計測点の選び方・
+GPR の質的変数の6つの扱い方・Overlay の式の入力・ダークモード・凡例の位置・ヘルプなどは Pro 版の機能です。</p></div>
 <div class="card"><h4>探し方</h4><p>上の検索欄に言葉を入れると、その言葉を含む行だけを出します（空白で区切ると全部を含む行）。左の目次で章へ移動できます。</p></div>
 </div>
 </section>

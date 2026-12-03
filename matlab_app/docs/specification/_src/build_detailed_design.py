@@ -28,7 +28,7 @@ TAB_FILES = [("Core.m", "共通：プロパティ・定数、起動（startApp�
              ("HighOrderAnalysisTab.m", "6. ヒストグラム・書き出し"), ("HighOrderSweepTab.m", "6. λ・c のスイープ"),
              ("HighOrderHistoryTab.m", "6. k の選定・結果の履歴・他の Wafer の補正"),
              ("MarkLayoutTab.m", "7. Mark配置最適化"), ("RotationTab.m", "8. 計測Mapローテ"),
-             ("Display.m", "メニュー「ヘルプ」と表示の設定（色・文字・凡例・画面の大きさ）"),
+             ("Display.m", "メニュー「ヘルプ」（Pro 版だけ）と表示の設定（色・文字・凡例）"),
              ("ProgressWindow.m", "計算中の進み具合の窓")]
 
 
@@ -132,7 +132,7 @@ def build(output: Path, reference: Path):
              ("初期設定", "siteDefaults（既定の設定ファイルを重ねる）→ editionSettings（通常版で使えない設定を直す）"),
              ("窓とタブ", "uifigure・RootGrid（スクロール）・TabGroup と Home・8 つのタブ（中身はまだ作らない）"),
              ("Home・1・2", "buildHomeTab・buildDataTab・buildSettingsTab・buildRunTab で中身を作る"),
-             ("メニュー", "「設定」（色・文字・凡例・Scan・画面・乱数の種・DB の接続・バージョン情報）と「ヘルプ」"),
+             ("メニュー", "「設定」（色・文字・凡例・Scan・乱数の種・DB の接続・バージョン情報）と「ヘルプ」（Pro 版だけ）"),
              ("文字と設定", "prepareFonts → settingsToControls（設定を欄に）→ 計算する組み合わせの表示"),
              ("表示の設定", "画面を出すとき：前回の色・文字の大きさ・凡例・保存した項の組み合わせ（getpref）"),
              ("残りのタブ", "lazyTabs = false なら LAZY_TABS を ensureTab ですべて作る"),
@@ -183,7 +183,7 @@ def build(output: Path, reference: Path):
             ["Data・AppliedMapping", "前処理したデータ（data.units）と使った列の対応", "applyMapping → alignest.prepareData"],
             ["Settings", "すべての設定（JSON と同じ形）", "settingsToControls・controlsToSettings・setSettings"],
             ["Results・BaseResults・ResultFilter", "評価の結果（絞り込んだ後・前）と絞り込みの条件", "runEvaluation・filterResults"],
-            ["MapCache・MapConditions", "マップの推定値の記憶、並べて比べる条件", "showMap・addMapCondition"],
+            ["MapCache", "マップの推定値の記憶", "showMap・cachedEstimate"],
             ["ImportedEstimates", "読み込んだ推定値の Excel", "importEstimates"],
             ["TargetRun", "未知の座標の推定の結果", "estimateTargets・computeTargetOverlay"],
             ["HighOrderFile・HighOrderRun・HighOrderHistory など", "6. の入力・結果・比較・スイープ・履歴", "computeHighOrder ほか"],

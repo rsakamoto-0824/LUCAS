@@ -1,33 +1,10 @@
 classdef (Abstract) Display < appui.Core
-    %DISPLAY メニュー「ヘルプ」とメニュー「設定」：画面の色（ライト・ダーク）、文字の大きさ、凡例の位置、Scan 方向の向きと色、
-    %   画面（モニター）の大きさに合わせる窓、乱数の種。
+    %DISPLAY メニュー「ヘルプ」（Pro 版だけ）とメニュー「設定」：画面の色（ライト・ダーク）、文字の大きさ、凡例の位置、
+    %   Scan 方向の向きと色、乱数の種。
     %   AlignmentEstimationApp（画面の本体）の一部。画面の部品は Controls、データ・結果は Core のプロパティに持つ。
     %   ほかのタブの関数も同じように呼べる（どれも AlignmentEstimationApp の関数になる）。
 
     methods
-        function fitToScreen(app, center)
-            %FITTOSCREEN 窓を、窓の中心がある画面（モニター）に合わせる（メニューの「設定」→「画面の大きさに合わせる」）。
-            %   大きさは FIGURE_SIZE を画面に収まるように縮めたもの（画面が大きければ FIGURE_SIZE に戻す）。窓は画面の
-            %   中に入れ、center が true（省略時）なら画面の中央に置く。決まった幅の欄も窓の幅に合わせる。
-            if nargin < 2
-                center = true;
-            end
-            [~, monitor] = monitorIndexOf(app.Figure.Position);
-            available = monitor(3:4) - 2 * app.SCREEN_MARGIN;
-            size_ = max(min(app.FIGURE_SIZE, available), min(app.MIN_FIGURE_SIZE, monitor(3:4)));
-            corner = app.Figure.Position(1:2);
-            if center
-                corner = monitor(1:2) + (monitor(3:4) - size_) / 2;
-            end
-            % 画面の外にはみ出さない（左下の角を、画面の中に収まる範囲に入れる）
-            lower = monitor(1:2);
-            upper = max(monitor(1:2) + monitor(3:4) - size_, lower);
-            corner = min(max(corner, lower), upper);
-            app.Figure.Position = [round(corner), round(size_)];
-            app.CurrentMonitor = monitorIndexOf(app.Figure.Position);
-            applyResponsiveLayout(app);
-        end
-
         function setTheme(app, mode)
             %SETTHEME 画面の色を mode = "light"（ライトモード）・"dark"（ダークモード）にする（メニューの「設定」と同じ）。
             %   画面の部品・図（軸・文字・凡例・色の目盛り）・表・ヘルプの色を変え、これから描く図にも同じ色を使う。
@@ -191,7 +168,10 @@ classdef (Abstract) Display < appui.Core
 
         function view = openHelp(app)
             %OPENHELP メニュー「ヘルプ」：ヘルプ（help/help.html。機能編・技術編。exe にも入れる）を別の窓で開く（開いていれば
-            %   前に出す）。view はヘルプを出している画面の部品。
+            %   前に出す）。view はヘルプを出している画面の部品。ヘルプは Pro 版だけ。
+            if ~isPro(app)
+                error('alignest:edition', 'ヘルプは Pro 版の機能です。');
+            end
             WINDOW_SIZE = [1040, 720];
             if isempty(app.HelpWindow) || ~isvalid(app.HelpWindow)
                 corner = app.Figure.Position(1:2) + (app.Figure.Position(3:4) - WINDOW_SIZE) / 2;

@@ -150,15 +150,16 @@ classdef TestFactorsResidualsExport < matlab.unittest.TestCase
             expected = alignest.stats.correlationTest(marks.markXmm(estimates.markIndex), estimates.residualX);
             testCase.verifyEqual(summary.X.r, expected.r, 'AbsTol', 1e-12);
             testCase.verifyEqual(string(c.residualVariableAxes(1).XLabel.String), "Shot 内の X [mm]");
-            % Shot スタックマップ：計測値・推定値・残差を Scan 方向ごとに並べる（2 段 × 3 列）
-            c.mapView.Value = 'stack';
-            c.mapStackBy.Value = 'scan';
-            c.mapStackAll.Value = true;
-            c.mapStackAll.ValueChangedFcn([], []);
-            axesList = app.Controls.compareAxes;
-            testCase.verifyEqual(numel(axesList), 6);
-            titles = string(arrayfun(@(axis_) string(axis_.Title.String), axesList));
-            testCase.verifyTrue(endsWith(titles(3), "残差（計測値 − 推定値）") || contains(titles(3), "残差"));
+            % 1つの Shot：選んだ Shot の点だけを、計測値・推定値・残差の3つに描く
+            app.showMap(1, string(c.mapPlan.Value), 1, "vector", "estimate", "shot");
+            shots = [c.mapShot.ItemsData{:}];
+            testCase.verifyNotEmpty(shots);
+            testCase.verifyEqual(string(c.mapShot.Enable), "on");
+            app.showMap(1, string(c.mapPlan.Value), 1, "vector", "estimate", "shot", shots(end));
+            testCase.verifyEqual(c.mapShot.Value, shots(end));
+            titles = arrayfun(@(axis_) strjoin(string(axis_.Title.String), newline), c.mapAxes);
+            testCase.verifyTrue(all(contains(titles, sprintf("（Shot %d）", shots(end)))));
+            testCase.verifyTrue(contains(titles(3), "残差"));
             % 未知の座標：補正値を計算していなくても、書き出すときに計算して補正量・補正後の残差の列も書く
             app.setTargetPoints(alignest.targetGrid(50, 140));
             run = app.estimateTargets(1, "all", 1);
