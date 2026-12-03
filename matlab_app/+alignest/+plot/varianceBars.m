@@ -189,6 +189,9 @@ if nCategories <= style.maxLabels
             end
             bottom = bottom + segment;
         end
+        if ~isfinite(totals(c))
+            continue   % 値の無い区分（位置が NaN の文字は画面で警告になる）
+        end
         text(ax, c + 0.12, totals(c), sprintf('全体 %.3g', totals(c)), 'HorizontalAlignment', 'left', ...
             'VerticalAlignment', 'middle', 'FontSize', style.fontSize, 'FontWeight', 'bold', ...
             'BackgroundColor', [1, 1, 1], 'Margin', 1, 'HitTest', 'off');

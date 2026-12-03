@@ -66,31 +66,18 @@ for k = 1:2
     source(train) = 1;
 end
 
-% 未知の座標の推定値（Wafer の外の点は推定していないので除く）
-targets = targetTable;
-if any(string(targets.Properties.VariableNames) == "outsideWafer")
-    targets = targets(~targets.outsideWafer, :);
-end
+% 未知の座標の推定値（Wafer の外の点は推定していないので除く）。点の並びは alignest.targetCorrectionLayout
+layout = alignest.targetCorrectionLayout(unit, targetTable);
+targets = layout.targets;
 nTargets = height(targets);
-located = targets.shotIndex > 0;
-centerX = targets.x;
-centerY = targets.y;
-centerX(located) = shots.Xmm(targets.shotIndex(located));
-centerY(located) = shots.Ymm(targets.shotIndex(located));
-targetShot = targets.shotIndex;
-targetShot(~located) = numel(shots.Xmm) + (1:nnz(~located));   % どの Shot にも入らない点は1点だけの Shot
-
-points = struct("Xmm", [marks.Xmm(:); centerX], "Ymm", [marks.Ymm(:); centerY], ...
-    "markXmm", [marks.markXmm(:); targets.x - centerX], "markYmm", [marks.markYmm(:); targets.y - centerY], ...
-    "shotIndex", [marks.shotIndex(:); targetShot]);
+located = layout.located;
+points = layout.points;
 values = [values; targets.estimateX, targets.estimateY];
 source = [source; 3 * ones(nTargets, 1)];
 used = source > 0;
-shotNo = [shots.shotNo(max(marks.shotIndex(:), 1)); nan(nTargets, 1)];
-shotNo([marks.shotIndex(:) < 1; false(nTargets, 1)]) = NaN;
-shotNo(nMarks + find(located)) = shots.shotNo(targets.shotIndex(located));
-names = [repmat("", nMarks, 1); targets.name];
-xy = [marks.x(:), marks.y(:); targets.x, targets.y];
+shotNo = layout.shotNo;
+names = layout.names;
+xy = layout.xy;
 
 corrections = nan(size(values));
 coefficientParts = cell(2, 1);

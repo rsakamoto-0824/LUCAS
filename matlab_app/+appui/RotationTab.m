@@ -1209,10 +1209,10 @@ classdef (Abstract) RotationTab < appui.Core
                 rank(position > 0) = app.RotationMaps.table.rank(position(position > 0));
             end
             data = table(shown.shotNo, shown.markNo, rank, round(shown.sigma3X, 3), round(shown.sigma3Y, 3), ...
-                round(shown.sigma3Length, 3), shown.nWafers, 'VariableNames', ["shotNo", "markNo", "優先度", "X の 3σ", ...
+                round(shown.sigma3Length, 3), shown.nWafers, 'VariableNames', ["ShotNo", "MarkNo", "優先度", "X の 3σ", ...
                 "Y の 3σ", "長さ｜v｜の 3σ", "Wafer の数"]);
             if variability.level == "shot"
-                data.markNo = [];
+                data.MarkNo = [];
                 data = renamevars(data, "Wafer の数", "Wafer の数（最大）");
             end
             c.rotationSpreadTable.Data = data;

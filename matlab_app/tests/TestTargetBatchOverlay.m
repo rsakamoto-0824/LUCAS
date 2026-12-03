@@ -214,7 +214,7 @@ classdef TestTargetBatchOverlay < matlab.unittest.TestCase
             testCase.verifyEqual(numel(app.Controls.targetAxes.Title.String) > 0, true);
             overlay = app.computeTargetOverlay();
             testCase.verifyEqual(numel(overlay{1}.messages), 1, "重なる項が無いのでメッセージは1つ");
-            summary = app.drawTargetCorrectionMap("residual", "target", "vector");
+            summary = app.drawTargetCorrectionMap("residual", "target", "vector", "single");   % 並べ方の初期値は3つの図
             testCase.verifyEqual(summary.n, 1);
         end
 

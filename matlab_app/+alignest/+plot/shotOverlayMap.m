@@ -74,6 +74,9 @@ end
 covariance = average.covariance;
 correlation = abs(covariance(:, 3)) ./ sqrt(covariance(:, 1) .* covariance(:, 2));
 for k = 1:size(average.points, 1)
+    if ~all(isfinite(average.points(k, :)))
+        continue   % 値の無い Mark（位置が NaN の文字は画面で警告になる）
+    end
     label = sprintf('  M%g', overlay.markLabels(k));
     if ~isempty(ellipses) && isfinite(correlation(k))
         label = sprintf('%s（|r| %.2f）', label, correlation(k));

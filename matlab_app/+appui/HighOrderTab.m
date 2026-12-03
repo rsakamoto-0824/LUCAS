@@ -680,6 +680,7 @@ classdef (Abstract) HighOrderTab < appui.Core
             c.highOrderMapOverlay.Value = ~isempty(waferIndexes);
             if ~isempty(waferIndexes)
                 c.highOrderMapOverlayWafers.Value = num2cell(reshape(waferIndexes, 1, []));
+                c.highOrderMapLayout.Value = 'single';   % 重ねるのは1つの図のとき（並べ方の初期値は3つの図）
             end
             summary = drawHighOrderMap(app);
         end
@@ -1128,8 +1129,8 @@ classdef (Abstract) HighOrderTab < appui.Core
             place(c.highOrderMapMode, 2, 4);
             label(mapControls, '並べ方', 2, 5);
             c.highOrderMapLayout = uidropdown(mapControls, 'Items', {'1つの図', '補正前・補正量・残差を並べる'}, ...
-                'ItemsData', {'single', 'side'}, 'ValueChangedFcn', onMap, 'Tooltip', ['補正前の値・補正量・高次補正の' ...
-                '残差を横に並べます（矢印の倍率と色の範囲をそろえます）。']);
+                'ItemsData', {'single', 'side'}, 'Value', 'side', 'ValueChangedFcn', onMap, 'Tooltip', ['並べる（初期値）：' ...
+                '補正前の値・補正量・高次補正の残差を横に並べます（矢印の倍率と色の範囲をそろえます）。']);
             place(c.highOrderMapLayout, 2, 6);
             c.highOrderCopyFigure = uibutton(mapControls, 'Text', '図をコピー', 'Tooltip', app.COPY_TOOLTIP, ...
                 'ButtonPushedFcn', @(source, ~) app.onCopyFigure("highOrder", source));
@@ -1146,10 +1147,11 @@ classdef (Abstract) HighOrderTab < appui.Core
             c.highOrderMapOutliers = uicheckbox(overlayControls, 'Text', '外れ値とみなした点（○）', 'ValueChangedFcn', onMap, ...
                 'Tooltip', ['ロバスト回帰（Huber・LAD）が、残差が大きいため当てはめでの重みを半分未満に下げた点（X・Y の' ...
                 'どちらか）を ○ で描きます（最小二乗では無し）。']);
-            c.highOrderMapByScan = uicheckbox(overlayControls, 'Text', 'Scan 方向ごとに並べる', 'ValueChangedFcn', onMap, ...
+            onMapSingle = @(source, ~) app.onHighOrderMapSingle(source);   % 1つの図だけで描くもの（オンにすると並べ方を1つの図に）
+            c.highOrderMapByScan = uicheckbox(overlayControls, 'Text', 'Scan 方向ごとに並べる', 'ValueChangedFcn', onMapSingle, ...
                 'Enable', 'off', 'Tooltip', ['「Shot を重ねる」の図を、Scan 方向 1・2 の Shot に分けて横に並べます' ...
                 '（矢印の倍率と色の範囲はそろえる）。']);
-            c.highOrderMapOverlay = uicheckbox(overlayControls, 'Text', '選んだ Wafer を重ねる', 'ValueChangedFcn', onMap, ...
+            c.highOrderMapOverlay = uicheckbox(overlayControls, 'Text', '選んだ Wafer を重ねる', 'ValueChangedFcn', onMapSingle, ...
                 'Tooltip', ['下の一覧で選んだ Wafer の値を、Wafer ごとに色を変えて1つの図に重ねます（ベクトルの「Wafer 上」' ...
                 '「Shot を重ねる」の図。Shot を重ねる図は Wafer ごとに Shot 内の位置の平均）。矢印の倍率はそろえます。']);
             % 重ねる Wafer（「選んだ Wafer を重ねる」のとき）
@@ -1441,6 +1443,15 @@ classdef (Abstract) HighOrderTab < appui.Core
             end
             refreshHighOrderTerms(app);
             markHighOrderStale(app);
+        end
+
+        function onHighOrderMapSingle(app, source)
+            % 「選んだ Wafer を重ねる」「Scan 方向ごとに並べる」は1つの図で描くので、オンにしたら並べ方を1つの図にする
+            % （並べ方の初期値は補正前・補正量・残差の3つの図）
+            if source.Value
+                app.Controls.highOrderMapLayout.Value = 'single';
+            end
+            drawHighOrderMap(app);
         end
 
         function onHighOrderMapViewChanged(app)
@@ -2132,7 +2143,7 @@ classdef (Abstract) HighOrderTab < appui.Core
                     allKeys = string(shots);
                     keys = string(coefficients.shotNo);
                     pointKeys = string(points.shotNo);
-                    keyColumns = table(allKeys, points.zone(first), 'VariableNames', ["shotNo", "範囲"]);
+                    keyColumns = table(allKeys, points.zone(first), 'VariableNames', ["ShotNo", "範囲"]);
                 case {"common", "wafers"}
                     allKeys = waferLabels;   % 選択 Wafer で共通は、同じ k を Wafer ごとの行に出す（残差は Wafer ごと）
                     keys = coefficients.wafer;
