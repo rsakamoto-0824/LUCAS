@@ -1,8 +1,12 @@
-function setModeChoices(dropdown, spec, withVariance)
+function setModeChoices(dropdown, spec, withVariance, withGrid)
 % 図の表示（ベクトル・X・Y）の選択肢。1変数は色（値の名前）だけ。withVariance（省略可）が true なら、GPR の推定の分散を
-% 色で描く選択肢（varianceX・varianceY。1変数は varianceX）も足す（「5. 未知の座標の推定」）
+% 色で描く選択肢（varianceX・varianceY。1変数は varianceX）も足す（「5. 未知の座標の推定」）。withGrid（省略可）が true
+% なら、値の分だけ Shot の枠を変形させるグリッド（grid。X・Y の2成分のときだけ）も足す
 if nargin < 3
     withVariance = false;
+end
+if nargin < 4
+    withGrid = false;
 end
 if spec.scalar
     items = spec.name + "（色）";
@@ -14,6 +18,10 @@ if spec.scalar
 else
     items = ["ベクトル（矢印）", "X（色）", "Y（色）"];
     data = {'vector', 'X', 'Y'};
+    if withGrid
+        items = [items, "グリッド"];
+        data = [data, {'grid'}];
+    end
     if withVariance
         items = [items, "X の分散（色・GPR）", "Y の分散（色・GPR）"];
         data = [data, {'varianceX', 'varianceY'}];

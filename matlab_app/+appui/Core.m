@@ -72,8 +72,10 @@ classdef (Abstract) Core < handle
         TARGET_ALL_TRAINING = "all"     % 学習データの選択肢「計測値のある全 Mark」の値（評価の学習パターンの名前と区別する）
         TARGET_LIST_HEIGHT = 72         % 「5. 未知の座標の推定」の Wafer・学習データの一覧の高さ [px]（3行ほど見える）
         TARGET_MESSAGE_HEIGHT = 76      % 同じく、メッセージの欄の高さ [px]（長いときは欄の中でスクロール）
-        TARGET_COLUMNS = {'名前', 'Xmm', 'Ymm', 'markXmm', 'markYmm', 'markNo', 'shotNo', 'Direction'}  % 推定する点の表の列
-        TARGET_COLUMN_WIDTHS = {76, 62, 62, 86, 86, 70, 66, 84}   % その表の列の幅 [px]（見出しが切れない幅）
+        % 推定する点の表の列（計測データの標準の列名。alignest.standardColumns）
+        TARGET_COLUMNS = {'名前', 'FieldPosX', 'FieldPosY', 'TargetPosX', 'TargetPosY', 'MarkNo', 'ShotNo', 'Direction'}
+        TARGET_COLUMN_WIDTHS = {68, 80, 80, 86, 86, 64, 62, 78}   % その表の列の幅 [px]（見出しが切れない幅）
+        TARGET_VIF_THRESHOLD = 10       % 「補正モデル」の「VIF で項を選ぶ」のしきい値の初期値
         LEFT_PANEL_WIDTH = 628          % 「6. Shot高次補正」「7. Mark配置最適化」「8. 計測Mapローテ」の左の欄の幅 [px]（畳むボタンの列を含む）
         TARGET_LEFT_PANEL_WIDTH = 638   % 「5. 未知の座標の推定」の左の欄の幅 [px]（点を作るボタンが横に並ぶので少し広い）
         COLLAPSE_STRIP_WIDTH = 26       % 左の欄を畳むボタンの列の幅 [px]（畳んだときは、この列だけが残る）

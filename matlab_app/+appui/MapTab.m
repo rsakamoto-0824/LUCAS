@@ -215,6 +215,18 @@ classdef (Abstract) MapTab < appui.Core
                 "区切り：" + strjoin(string(rings), "・") + " mm");
             view = string(c.mapView.Value);
             c.mapStack.RowHeight = ternary(view ~= "single", {0, '1x'}, {'1x', 0});
+            % 高さ 0 にしまった側の図は中身（カラーバー・凡例を含む）を消して隠す。大きさ 0 の図にカラーバー・凡例が
+            % 残ると、画面に出すときに「SceneNode の状態にエラー…'UnitPosition'…有限でなければなりません」の警告が出る
+            if view == "single"
+                delete(c.comparePanel.Children);
+                app.Controls.compareAxes = gobjects(1, 0);
+                set(c.mapAxes, 'Visible', 'on');
+            else
+                for ax = [c.mapAxes, c.mapVarianceAxes]
+                    cla(ax, 'reset');
+                    ax.Visible = 'off';
+                end
+            end
             showRows(c.mapSide, [3, 4], view ~= "single");   % 並べて比べる値・スタックする値
             showRows(c.mapSide, 5:7, view == "stack");        % Shot スタックマップの分け方
             if view == "compare"

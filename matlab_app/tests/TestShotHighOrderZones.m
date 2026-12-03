@@ -248,7 +248,7 @@ classdef TestShotHighOrderZones < matlab.unittest.TestCase
             perShot = app.computeHighOrder(1);
             testCase.verifyTrue(any(contains(perShot.messages, "Wafer 成分（2 次）を先に")));
             testCase.verifyTrue(any(perShot.coefficients.component == "Wafer 成分"));
-            testCase.verifyEqual(string(c.highOrderCoefficientTable.Data.Properties.VariableNames(1:2)), ["shotNo", "範囲"]);
+            testCase.verifyEqual(string(c.highOrderCoefficientTable.Data.Properties.VariableNames(1:2)), ["ShotNo", "範囲"]);
             % 保存した項の組み合わせを外周の式にする
             app.setHighOrderSettings(maker="custom", unit="common", waferOrder=1);
             app.useAllHighOrderTerms();

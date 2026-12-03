@@ -22,6 +22,12 @@ BACKGROUND = (43, 63, 84)      # ロゴの外枠と同じ紺
 ACCENT = (122, 160, 160)       # ロゴの中の青緑
 TEXT = (255, 255, 255)
 MUTED = (190, 205, 215)
+TITLE_TOP = 90         # LUCAS の文字の上端の位置（文字のかたまりがロゴの高さの中央に来るように）
+TITLE_SIZE = 64
+EDITION_SIZE = 30      # 「Pro」の文字の大きさ
+EDITION_GAP = 14       # LUCAS と「Pro」の間
+SUBTITLE_GAP = 10      # LUCAS と正式名称の間
+LOADING_GAP = 34       # 正式名称と「Loading ...」の間
 SUBTITLE = "Lithography Utilities for Correction Analysis\nand Sampling Optimization"
 FONT_CANDIDATES = ["/System/Library/Fonts/Avenir Next.ttc", "/System/Library/Fonts/Helvetica.ttc"]
 
@@ -40,11 +46,19 @@ def splash(edition_label, file_name):
     image.paste(logo, (40, top), logo)
     draw = ImageDraw.Draw(image)
     left = 40 + LOGO_SIZE + 30
-    draw.text((left, 92), "LUCAS", font=font(64, index=2), fill=TEXT)
+    title_font = font(TITLE_SIZE, index=2)
+    draw.text((left, TITLE_TOP), "LUCAS", font=title_font, fill=TEXT)
+    title_box = draw.textbbox((left, TITLE_TOP), "LUCAS", font=title_font)
     if edition_label:
-        draw.text((left + 4, 168), edition_label, font=font(26, index=2), fill=ACCENT)
-    draw.multiline_text((left + 4, 210), SUBTITLE, font=font(15), fill=MUTED, spacing=6)
-    draw.text((left + 4, 290), "Loading ...", font=font(14), fill=MUTED)
+        # 版は LUCAS の右に、文字の下端（ベースライン）をそろえて置く（通常版と同じ行の高さにするため）
+        edition_font = font(EDITION_SIZE, index=2)
+        baseline = TITLE_TOP + title_font.getmetrics()[0]
+        edition_top = baseline - edition_font.getmetrics()[0]
+        draw.text((title_box[2] + EDITION_GAP, edition_top), edition_label, font=edition_font, fill=ACCENT)
+    subtitle_top = title_box[3] + SUBTITLE_GAP   # 正式名称は LUCAS のすぐ下（通常版・Pro 版で同じ位置）
+    draw.multiline_text((left + 4, subtitle_top), SUBTITLE, font=font(15), fill=MUTED, spacing=6)
+    subtitle_box = draw.multiline_textbbox((left + 4, subtitle_top), SUBTITLE, font=font(15), spacing=6)
+    draw.text((left + 4, subtitle_box[3] + LOADING_GAP), "Loading ...", font=font(14), fill=MUTED)
     image.save(OUTPUT / file_name)
 
 
