@@ -230,7 +230,8 @@ classdef (Abstract) HighOrderSweepTab < appui.Core
             place(c.highOrderTuneTuningPoints, 3, 6);
             c.highOrderTuneCount = uilabel(controls, 'Text', '', 'WordWrap', 'on');
             place(c.highOrderTuneCount, 3, [7, 8]);
-            buttons = uigridlayout(controls, [1, 5], 'ColumnWidth', {'fit', 'fit', 'fit', 'fit', '1x'}, 'Padding', 0);
+            buttons = uigridlayout(controls, [1, 7], 'ColumnWidth', {'fit', 'fit', 'fit', 'fit', 200, '1x', 'fit'}, ...
+                'Padding', 0);
             place(buttons, 4, [1, 8]);
             c.highOrderTuneRun = primaryButton(app, buttons, 'スイープを実行する', @(~, ~) app.onRunHighOrderSweep());
             c.highOrderTuneResume = uibutton(buttons, 'Text', '続きから再開', 'Enable', 'off', ...
@@ -245,6 +246,7 @@ classdef (Abstract) HighOrderSweepTab < appui.Core
                 'ValueChangedFcn', @(~, ~) app.drawHighOrderSweep(), 'Tooltip', ['Wafer ごとに求めた図の値の、Wafer 間の' ...
                 'ばらつきを描きます（Wafer が2枚以上のとき）。']);
             place(c.highOrderTuneErrorBar, 1, 5);
+            place(figureOutputButtons(app, buttons, "highOrderSweep", "スイープ.png"), 1, 7);
             % 結果：図と表（中のタブで切り替える）
             results = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.drawHighOrderSweep());
             place(results, 2, 1);

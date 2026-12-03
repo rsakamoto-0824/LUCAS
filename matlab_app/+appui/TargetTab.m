@@ -273,19 +273,22 @@ classdef (Abstract) TargetTab < appui.Core
 
         function setTargetCorrection(app, options)
             %SETTARGETCORRECTION 「補正モデル」の式を選ぶ（画面で選ぶのと同じ）。名前と値の組：waferOrder（0〜5）・
-            %   shotCommon（"none"・"linear"・"quadratic"・"asml"・"canon"・"nikon"・"custom"）・perShot（"none"・
-            %   "translation"・"linear"）。式に無くなった項のチェックは外したまま残さない。
+            %   shotCommon（"none"・"linear"・"quadratic"・"asml"・"canon"・"nikon"・"custom"）・perShot（shotCommon と同じ
+            %   選択肢）・shortage（点が足りない Shot："reduce"（その Shot だけ項を次数ごとに減らす）・"none"）。
+            %   式に無くなった項のチェックは外したまま残さない。
             arguments
                 app
                 options.waferOrder (1, 1) double
                 options.shotCommon (1, 1) string
                 options.perShot (1, 1) string
+                options.shortage (1, 1) string
             end
             ensureTab(app, "target");
             c = app.Controls;
             if isfield(options, "waferOrder"), c.targetCorrectionWafer.Value = options.waferOrder; end
             if isfield(options, "shotCommon"), c.targetCorrectionShotCommon.Value = char(options.shotCommon); end
             if isfield(options, "perShot"), c.targetCorrectionPerShot.Value = char(options.perShot); end
+            if isfield(options, "shortage"), c.targetCorrectionShortage.Value = char(options.shortage); end
             onTargetCorrectionModelChanged(app);
         end
 
@@ -553,9 +556,16 @@ classdef (Abstract) TargetTab < appui.Core
                 ['Shot ごとに別の係数で求める補正（x・y は Shot 内の座標）。選択肢は Shot 共通成分と同じです。' ...
                 '高次の式は Shot ごとに項の数より多い点が要るので、未知の座標の推定値で Shot 内の点を増やして使います。']);
             place(c.targetCorrectionPerShot, 2, 3);
+            label(modelGrid, '点が足りない Shot', 1, 4);
+            c.targetCorrectionShortage = uidropdown(modelGrid, 'Items', {'その Shot だけ項を次数ごとに減らす', ...
+                '減らさない（決まらない係数は 0）'}, 'ItemsData', {'reduce', 'none'}, 'Value', 'reduce', ...
+                'ValueChangedFcn', onModel, 'Tooltip', ['Shot ごとの成分で、Shot の点（実測値・推定値・未知の座標）が' ...
+                '項の数より少ない Shot だけ、項を次数の高い方から次数ごとに減らします（点の数以下になる最も高い次数までの' ...
+                '項。ほかの Shot はそのまま）。減らした Shot の数は「補正値」の説明に出ます。']);
+            place(c.targetCorrectionShortage, 2, 4);
             c.targetCorrectionAllTerms = uibutton(modelGrid, 'Text', 'すべての項を使う', ...
                 'ButtonPushedFcn', @(~, ~) app.setTargetCorrectionTerms("all"));
-            place(c.targetCorrectionAllTerms, 2, 4);
+            place(c.targetCorrectionAllTerms, 5, 4);
             c.targetCorrectionInfo = uilabel(modelGrid, 'WordWrap', 'on', 'Text', '');
             place(c.targetCorrectionInfo, 3, [1, 4]);
             c.targetCorrectionTable = uitable(modelGrid, 'RowName', {}, 'ColumnName', {'成分', '軸', '項', '次数', '使う'}, ...
@@ -1073,6 +1083,7 @@ classdef (Abstract) TargetTab < appui.Core
             app.Settings.targetCorrection.waferOrder = c.targetCorrectionWafer.Value;
             app.Settings.targetCorrection.shotCommon = string(c.targetCorrectionShotCommon.Value);
             app.Settings.targetCorrection.perShot = string(c.targetCorrectionPerShot.Value);
+            app.Settings.targetCorrection.shortage = string(c.targetCorrectionShortage.Value);
             keys = alignest.targetCorrectionTerms(app.Settings).key;
             app.Settings.targetCorrection.excludedTerms = intersect(reshape(string( ...
                 app.Settings.targetCorrection.excludedTerms), 1, []), keys, 'stable');
@@ -1103,6 +1114,7 @@ classdef (Abstract) TargetTab < appui.Core
             end
             set(c.targetCorrectionPerShot, 'Items', perShotItems, 'ItemsData', perShotData);
             c.targetCorrectionPerShot.Value = char(choice.perShot);
+            c.targetCorrectionShortage.Value = char(ternary(choice.perShotReduce, "reduce", "none"));
             refreshTargetCorrectionTerms(app);
         end
 

@@ -50,6 +50,11 @@ function plan = planTrainingShots(unit, spec, sampling, waferRadiusMm, chosenSho
 %   学習に選ばない（評価には使う。I 最適・D 最適・ランダムの Shot と Mark 単位の Mark。alignest.measurementSelections）。
 %   選び方によらず、選んだ組の I 基準 tr(M⁻¹) と D 基準 det(M)^(−1/p)、全計測に対する I 効率・D 効率を求める
 %   （alignest.designCriteria。基準モデルの項数より学習点が少ないなど、求められないときは NaN）。
+% 最適計画の基準モデルの組（次数 × 説明変数）を比べる学習パターンは、その組を使う（alignest.buildPlanSpecs）
+if isfield(spec, "designOrder") && isfinite(spec.designOrder)
+    sampling.designOrder = spec.designOrder;
+    sampling.designFeatures = string(spec.designFeatures);
+end
 shots = unit.shots;
 candidates = find(shots.nValidX + shots.nValidY > 0);
 if nargin >= 5
@@ -552,14 +557,16 @@ end
 
 function design = baseDesign(x, y, sampling, waferRadiusMm)
 % I 最適の基準モデルの設計行列（説明変数 X・Y・半径、または X・Y の designOrder 次の多項式。座標は Wafer 半径で割る）。
-% 以前の設定（designFeatures が無い）は既定の X・Y・半径
+% 以前の設定（designFeatures が無い）は既定の X・Y・半径。次数・説明変数を複数入れた設定は、学習パターン（spec）の組を
+% planTrainingShots の初めに入れてあるので、ここでは1つ目を使う（最適計画でない選び方の I 基準・D 基準も1つ目の組）
 features = "XYR";
 if isfield(sampling, "designFeatures") && ~isempty(sampling.designFeatures)
-    features = string(sampling.designFeatures);
+    features = string(sampling.designFeatures(1));
 end
-design = alignest.basis.designPolynomial(x / waferRadiusMm, y / waferRadiusMm, sampling.designOrder, features);
+order = double(sampling.designOrder(1));
+design = alignest.basis.designPolynomial(x / waferRadiusMm, y / waferRadiusMm, order, features);
 if size(design, 1) < size(design, 2)
     error('alignest:designOrder', 'I 最適の基準モデル（%d 次、%d 項）より候補の Mark（%d 点）が少ないです。次数を下げてください。', ...
-        sampling.designOrder, size(design, 2), size(design, 1));
+        order, size(design, 2), size(design, 1));
 end
 end

@@ -5,7 +5,8 @@ function [types, labels] = groupSelectionTypes(results)
 %   manual（Excel のパターン。以前の手動・人の選択）・mark・markd・markrandom・marksobol・markpoisson。分からなければ ""）、
 %   labels：画面の名前（分からなければ「（不明）」）。どちらも results.groups と同じ並びの列ベクトル。
 %   選び方は列の行の planType（評価した結果）から、無ければ列の名前の先頭（"I最適 20 Shot" など）から決める
-%   （「計測配置の比較」・結果一覧のグラフ・補正の悪化で、選び方ごとに線を分けるのに使う）。
+%   （「計測配置の比較」・結果一覧のグラフ・補正の悪化で、選び方ごとに線を分けるのに使う）。最適計画の基準モデルの組を
+%   比べたときは、組ごとに "ioptimal|5次 XY半径"・「I 最適（5次 XY半径）」のように分ける。
 TYPES = ["ioptimal", "doptimal", "random", "sobol", "poisson", "file", "manual", "mark", "markd", "markrandom", ...
     "marksobol", "markpoisson"];
 LABELS = ["I 最適", "D 最適", "ランダム", "Sobol 列", "ポアソンディスク", "Excel の優先順", "Excel のパターン", ...
@@ -26,6 +27,15 @@ end
 [~, position] = ismember(types, TYPES);
 labels = repmat("（不明）", numel(groups), 1);
 labels(position > 0) = LABELS(position(position > 0));
+% 最適計画の基準モデルの組を比べたとき（列の名前に「（5次 XY半径）」が付く。alignest.buildPlanSpecs）は、組ごとに別の
+% 選び方として線を分ける（type は "ioptimal|5次 XY半径"、名前は「I 最適（5次 XY半径）」）
+for g = 1:numel(groups)
+    model = regexp(groups(g), '（(\d+次 [^）]+)）', 'tokens', 'once');
+    if ~isempty(model) && any(types(g) == ["ioptimal", "doptimal", "mark", "markd"])
+        types(g) = types(g) + "|" + model{1};
+        labels(g) = labels(g) + "（" + model{1} + "）";
+    end
+end
 end
 
 function type = typeFromName(name, results, prefixes, types)

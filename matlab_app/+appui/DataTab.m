@@ -38,17 +38,24 @@ classdef (Abstract) DataTab < appui.Core
 
         function setVarianceQuantity(app, target, quantity)
             %SETVARIANCEQUANTITY ばらつき分解の「縦軸」：target："data"（「1. データ読込」の「ばらつき分解」）・"correction"
-            %   （「3. 結果一覧」の「補正残差のばらつき分解」）。quantity："sigma3"（段ごとの 3σ の積み上げ。表も 3σ）・"variance"
-            %   （分散の積み上げ。表も分散）。省略すると画面の選択のまま描き直す。
+            %   （「3. 結果一覧」の「補正残差のばらつき分解」）。quantity："sigma3"（全体の 3σ を分散の割合で配分した積み上げ。
+            %   表も 3σ）・"sigma3Each"（段ごとに分散を分けてから 3√分散 にした値。段ごとの棒）・"variance"（分散の積み上げ。
+            %   表も分散）。省略すると画面の選択のまま描き直す。
             if string(target) ~= "data"
                 ensureTab(app, "results");   % 「補正残差のばらつき分解」は「3. 結果一覧」のタブ
             end
             c = app.Controls;
-            control = ternary(string(target) == "data", c.varianceQuantity, c.correctionVarianceQuantity);
+            % 「3. 結果一覧」の部品は、そのタブを開くまで無いので、使う方だけ取り出す（ternary は両方を先に評価する）
+            if string(target) == "data"
+                control = c.varianceQuantity;
+                result = app.DataVariance;
+            else
+                control = c.correctionVarianceQuantity;
+                result = app.CorrectionVariance;
+            end
             if nargin >= 3
                 control.Value = char(quantity);
             end
-            result = ternary(string(target) == "data", app.DataVariance, app.CorrectionVariance);
             if ~isempty(result)
                 showVarianceDecomposition(app, result, string(target));
             end
@@ -499,7 +506,8 @@ classdef (Abstract) DataTab < appui.Core
                     notes(end + 1) = "Lot が1つなので Lot 間は分けていません";
                 end
                 text = parts + "。Lot 間・Wafer 間・Shot 間・その他（Shot 内）の分散成分（入れ子の分散分析。上の段に下の段の" + ...
-                    "ばらつきが入らないように差し引く）。分散は足すと全体の分散で、棒は全体の 3σ を分散の割合で分けたもの。";
+                    "ばらつきが入らないように差し引く）。分散は足すと全体の分散。縦軸「3σ（分散の割合で配分）」は全体の 3σ を分散の" + ...
+                    "割合で分けた積み上げ、「3σ（段ごとに 3√分散）」は段ごとの分散の √ を 3 倍した値（足しても全体の 3σ にならない）。";
             end
             if ~isempty(notes)
                 text = text + strjoin(notes, "。") + "。";
@@ -699,6 +707,7 @@ classdef (Abstract) DataTab < appui.Core
                 'ValueChangedFcn', @(~, ~) app.drawPreview(), 'Tooltip', ['I 最適・ランダムで同心円の制約を使うとき、' ...
                 '区切りの半径（Shot 中心の半径 [mm]）を橙の一点鎖線で描きます。']);
             place(c.previewRings, 2, [3, 7]);
+            place(figureOutputButtons(app, previewControls, "dataPreview", "Waferマップ.png"), 2, [8, 11]);
             c.previewInfo = uilabel(previewControls, 'WordWrap', 'on', 'Text', '');
             place(c.previewInfo, 3, [1, 11]);
             c.previewPanel = uipanel(previewGrid, 'BorderType', 'none');
@@ -708,8 +717,8 @@ classdef (Abstract) DataTab < appui.Core
 
             c.layoutTab = uitab(c.dataTabs, 'Title', 'Shot レイアウト');
             layoutGrid = uigridlayout(c.layoutTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 8, 'RowSpacing', 8);
-            layoutControls = uigridlayout(layoutGrid, [2, 3], 'ColumnWidth', {'fit', 260, '1x'}, 'RowHeight', {'fit', 'fit'}, ...
-                'Padding', 0);
+            layoutControls = uigridlayout(layoutGrid, [2, 4], 'ColumnWidth', {'fit', 260, '1x', 'fit'}, ...
+                'RowHeight', {'fit', 'fit'}, 'Padding', 0);
             label(layoutControls, '表示する Wafer', 1, 1);
             c.layoutWafer = uidropdown(layoutControls, 'Items', {'—'}, 'ValueChangedFcn', @(~, ~) app.drawLayout());
             place(c.layoutWafer, 1, 2);
@@ -720,6 +729,7 @@ classdef (Abstract) DataTab < appui.Core
             place(c.resetScanDirections, 2, [1, 2]);
             c.scanEditInfo = uilabel(layoutControls, 'WordWrap', 'on', 'Text', 'Shot をクリックで Scan 方向を入れ替え');
             place(c.scanEditInfo, 2, 3);
+            place(figureOutputButtons(app, layoutControls, "dataLayout", "Shotレイアウト.png"), 1, 4);
             c.layoutPanel = uipanel(layoutGrid, 'BorderType', 'none');
             layoutAxesGrid = uigridlayout(c.layoutPanel, [1, 2], 'ColumnWidth', {'1.25x', '1x'}, 'Padding', 0, ...
                 'ColumnSpacing', 12);
@@ -730,7 +740,7 @@ classdef (Abstract) DataTab < appui.Core
             overlayGrid = uigridlayout(c.shotOverlayTab, [1, 2], 'ColumnWidth', {320, '1x'}, 'Padding', 8, 'ColumnSpacing', 12);
             registerResponsiveColumn(app, overlayGrid, 1);
             overlayControls = uigridlayout(overlayGrid, [13, 1], 'RowHeight', {'fit', 110, 'fit', 'fit', 'fit', 'fit', ...
-                'fit', 'fit', 'fit', 'fit', 'fit', '1x', 0}, 'Padding', 0, 'RowSpacing', 4);
+                'fit', 'fit', 'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 0, 'RowSpacing', 4);
             onOverlay = @(~, ~) app.drawShotOverlay();
             label(overlayControls, 'Wafer', 1, 1);
             c.shotOverlayWafers = uilistbox(overlayControls, 'Items', {}, 'Multiselect', 'on', 'ValueChangedFcn', onOverlay);
@@ -757,7 +767,8 @@ classdef (Abstract) DataTab < appui.Core
                 'ValueChangedFcn', onOverlay);
             place(c.shotOverlayScale, 11, 1);
             c.shotOverlayInfo = uitextarea(overlayControls, 'Editable', 'off', 'Value', {''});
-            place(c.shotOverlayInfo, [12, 13], 1);
+            place(c.shotOverlayInfo, 12, 1);
+            place(figureOutputButtons(app, overlayControls, "shotOverlay", "Shot重ね合わせ.png"), 13, 1);
             % すべての Shot の図と、Scan 方向で分けた図（使わない列は幅 0）
             c.shotOverlayAxesGrid = uigridlayout(overlayGrid, [1, 3], 'ColumnWidth', {'1x', 0, 0}, 'Padding', 0, ...
                 'ColumnSpacing', 8);
@@ -772,7 +783,7 @@ classdef (Abstract) DataTab < appui.Core
                 'ColumnSpacing', 10);
             registerResponsiveColumn(app, interactionGrid, 1);
             interactionControls = uigridlayout(interactionGrid, [14, 1], 'RowHeight', {'fit', 130, 'fit', 72, 'fit', 'fit', ...
-                'fit', 52, 'fit', 'fit', 'fit', 'fit', 0, 0}, 'Padding', [0, 0, 6, 0], 'RowSpacing', 4, 'Scrollable', 'on');
+                'fit', 52, 'fit', 'fit', 'fit', 'fit', 'fit', 0}, 'Padding', [0, 0, 6, 0], 'RowSpacing', 4, 'Scrollable', 'on');
             label(interactionControls, '説明変数・カーネルの選び方の目安', 1, 1);
             c.interactionAdvice = uitextarea(interactionControls, 'Editable', 'off', 'Value', ...
                 {'データを読み込むと、質的変数の効果と交互作用を調べて、ここに目安を出します。'});
@@ -800,6 +811,7 @@ classdef (Abstract) DataTab < appui.Core
             c.interactionAxis = uidropdown(interactionControls, 'Items', {'X', 'Y'}, 'ItemsData', {'X', 'Y'}, ...
                 'ValueChangedFcn', @(~, ~) app.drawInteractionPlot());
             place(c.interactionAxis, 12, 1);
+            place(figureOutputButtons(app, interactionControls, "interaction", "質的変数の交互作用.png"), 13, 1);
             interactionResults = uigridlayout(interactionGrid, [2, 1], 'RowHeight', {'1x', '1.2x'}, 'Padding', 0, ...
                 'RowSpacing', 6);
             c.interactionMainTable = uitable(interactionResults, 'RowName', {}, 'ColumnName', {'軸', '質的変数', ...
@@ -816,7 +828,7 @@ classdef (Abstract) DataTab < appui.Core
             c.varianceTab = uitab(c.dataTabs, 'Title', 'ばらつき分解');
             varianceGrid = uigridlayout(c.varianceTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 6);
-            varianceControls = uigridlayout(varianceGrid, [1, 9], 'ColumnWidth', {'fit', 170, 200, 'fit', 220, 'fit', 110, ...
+            varianceControls = uigridlayout(varianceGrid, [1, 9], 'ColumnWidth', {'fit', 170, 200, 'fit', 220, 'fit', 210, ...
                 '1x', 'fit'}, 'Padding', 0);
             label(varianceControls, '絞り込み', 1, 1);
             c.varianceColumn = uidropdown(varianceControls, 'Items', {'装置（EqpId）'}, 'ItemsData', {'EqpId'}, 'Enable', 'off', ...
@@ -845,8 +857,8 @@ classdef (Abstract) DataTab < appui.Core
             c.varianceViews = uitabgroup(varianceGrid);
             c.varianceChartTab = uitab(c.varianceViews, 'Title', '図');
             varianceTableTab = uitab(c.varianceViews, 'Title', '表');
-            [c.varianceChartGrid, c.varianceAxesGrid, c.varianceAxes, c.varianceLegendAxes, c.coefficientAxes] = ...
-                varianceChartLayout(app, c.varianceChartTab);
+            [c.varianceChartGrid, c.varianceAxesGrid, c.varianceAxes, c.varianceLegendAxes, c.coefficientAxes, ...
+                c.coefficientLegendAxes] = varianceChartLayout(app, c.varianceChartTab);
             c.varianceTable = uitable(uigridlayout(varianceTableTab, [1, 1], 'Padding', 4), 'RowName', {}, 'Data', table());
             c.varianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', ...
                 'データを読み込むと、計測値のばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて描きます。');

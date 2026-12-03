@@ -1,4 +1,4 @@
-function [design, terms] = overlayDesign(marks, choice, waferRadiusMm, axisIndex, index)
+function [design, terms, reduced] = overlayDesign(marks, choice, waferRadiusMm, axisIndex, index)
 %OVERLAYDESIGN 補正モデル（Wafer 成分 + Shot 共通成分 + Shot ごとの成分）の設計行列と、列ごとの項の説明。
 %   [design, terms] = alignest.overlayDesign(marks, choice, waferRadiusMm, axisIndex, index)
 %   marks：Xmm・Ymm（Shot 中心の座標）・markXmm・markYmm（Shot 内の座標）・shotIndex（Shot の番号）を持つ構造体。
@@ -11,12 +11,17 @@ function [design, terms] = overlayDesign(marks, choice, waferRadiusMm, axisIndex
 %                      カスタム）、または入力した式（choice.perShotTerms）の係数
 %   座標を割る値は、べき乗の桁をそろえるためだけで、当てはめた補正量は変わらない（係数を mm の単位に直すときは
 %   terms.scaleMm を使う）。alignest.overlayProjector・alignest.targetOverlayCorrection が使う。
+%   choice.perShotReduce が true なら（「5. 未知の座標の推定」の補正モデル。alignest.targetCorrectionChoice）、Shot ごとの
+%   成分で、その Shot の点（index のうちその Shot の点）が項の数より少ない Shot だけ、項を次数の高い方から次数ごとに
+%   減らす（点の数以下になる最も高い次数までの項を使う。ほかの Shot はそのまま）。reduced：減らした Shot の表
+%   （shot・nPoints・nTerms（元の項の数）・maxOrder（使った最も高い次数。−1 なら項なし））。
 %   terms は列ごとの表：component（"wafer"・"shotCommon"・"perShot"）・shot（Shot ごとの成分の Shot の番号。ほかは NaN）・
 %   name（項の名前。k 番号のある式は "k1"・"k3（x）" など、無い式は "定数"・"x^2·y" など）・xPower・yPower・
 %   scaleMm（座標を割った値）。
 LOCAL_SCALE_MM = 10;  % Shot 内の座標を割る値（べき乗の桁をそろえるだけで、補正量は変わらない）
 index = index(:);
 useWaferFormula = isfield(choice, "waferUseFormula") && choice.waferUseFormula;
+reduced = cell(0, 4);   % 点が足りず項を減らした Shot（shot・nPoints・nTerms・maxOrder）
 blocks = {zeros(numel(index), 0)};
 termParts = {emptyTerms()};
 waferX = marks.Xmm(index) / waferRadiusMm;
@@ -69,9 +74,30 @@ if choice.perShot ~= "none"
         part.shot = shotIds(:);
         parts{term} = part;
     end
+    perShotTerms = vertcat(parts{:});
+    if isfield(choice, "perShotReduce") && choice.perShotReduce
+        % 点が足りない Shot だけ、項を次数の高い方から減らす（その Shot の列を除く）
+        termOrders = table_(:, 2) + table_(:, 3);
+        nPoints = sum(indicator, 1);
+        keepColumns = true(1, size(perShot, 2));
+        for s = find(nPoints < size(local, 2))
+            maxOrder = -1;
+            for order = unique(termOrders).'
+                if nnz(termOrders <= order) <= nPoints(s)
+                    maxOrder = order;
+                end
+            end
+            dropTerms = find(termOrders > maxOrder);
+            keepColumns((dropTerms - 1) * nShots + s) = false;
+            reduced(end + 1, :) = {shotIds(s), nPoints(s), size(local, 2), maxOrder}; %#ok<AGROW>
+        end
+        perShot = perShot(:, keepColumns);
+        perShotTerms = perShotTerms(keepColumns, :);
+    end
     blocks{end + 1} = perShot;
-    termParts{end + 1} = vertcat(parts{:});
+    termParts{end + 1} = perShotTerms;
 end
+reduced = cell2table(reduced, 'VariableNames', ["shot", "nPoints", "nTerms", "maxOrder"]);
 design = [blocks{:}];
 terms = vertcat(termParts{:});
 % 使わない項（choice.excludedTerms。"成分|dx（dy）|x のべき,y のべき" の文字。「5. 未知の座標の推定」の補正のモデルの

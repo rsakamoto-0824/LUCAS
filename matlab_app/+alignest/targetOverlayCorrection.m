@@ -95,9 +95,10 @@ xy = [marks.x(:), marks.y(:); targets.x, targets.y];
 corrections = nan(size(values));
 coefficientParts = cell(2, 1);
 dropped = zeros(1, 2);
+reducedShots = cell(1, 2);   % 点が足りず Shot ごとの成分の項を減らした Shot（alignest.overlayDesign）
 for k = 1:2
     index = find(used & isfinite(values(:, k)));
-    [design, terms] = alignest.overlayDesign(points, choice, settings.data.waferRadiusMm, k, index);
+    [design, terms, reducedShots{k}] = alignest.overlayDesign(points, choice, settings.data.waferRadiusMm, k, index);
     keep = alignest.independentColumns(design, RELATIVE_TOLERANCE);
     coefficients = zeros(size(design, 2), 1);
     coefficients(keep) = design(:, keep) \ values(index, k);
@@ -143,6 +144,12 @@ if any(~located)
     messages(end + 1, 1) = sprintf(['どの Shot にも入らない未知の座標の点が %d 点あります（Shot 内の座標は 0、Shot ごとの成分は' ...
         'その点だけで決まります）。'], nnz(~located));
 end
+nReduced = cellfun(@height, reducedShots);
+if any(nReduced > 0)
+    messages(end + 1, 1) = sprintf(['点が足りない Shot（X %d 個・Y %d 個）は、その Shot だけ Shot ごとの成分の項を次数の' ...
+        '高い方から減らしました（補正モデルの「点が足りない Shot」）。'], nReduced(1), nReduced(2));
+end
+correction.reducedShots = reducedShots;   % X・Y ごとの表（shot・nPoints・nTerms・maxOrder）
 if any(dropped > 0)
     messages(end + 1, 1) = sprintf(['ほかの項と重なる・点が少なく決まらない係数が X %d 個・Y %d 個あり、0 にしました' ...
         '（補正量はほかの項に含まれます。係数の表の「メモ」）。'], dropped(1), dropped(2));

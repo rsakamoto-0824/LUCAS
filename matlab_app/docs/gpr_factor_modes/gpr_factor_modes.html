@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LUCAS の GPR の質的変数の扱い方（使わない・同時推定・Backfitting・交互作用・加法カーネル）の違いを、式と模擬データの比較でまとめた報告書。">
+  <title>GPR の質的変数の扱い方の違い</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="procedure-guide.css">
+  <style>
+    .report-figure { margin: 16px 0 22px; }
+    .report-figure img, .report-figure svg { display: block; width: 100%; max-width: 1000px; height: auto;
+      border: 1px solid var(--color-slate-200); border-radius: var(--radius-medium-px); background: #fff; }
+    .report-figure figcaption { margin-top: 6px; color: var(--color-slate-600); font-size: 0.8rem; }
+    table caption { caption-side: top; text-align: left; padding: 6px 0; color: var(--color-slate-600); font-size: 0.8rem; }
+    td { font-variant-numeric: tabular-nums; }
+    .formula-box p { grid-template-columns: 120px 20px 1fr; }
+    @media (max-width: 720px) { .formula-box p { grid-template-columns: 1fr; } }
+    .mobile-bar { display: none; }
+    @media (max-width: 900px) {
+      .mobile-bar { position: sticky; top: 0; z-index: 130; display: flex; justify-content: space-between;
+        align-items: center; gap: 10px; padding: 8px 14px; background: var(--color-navy-900); }
+      .mobile-bar .toc-toggle { position: static; box-shadow: none; }
+      .mobile-top { padding: 8px 12px; border: 1px solid var(--overlay-white-16); border-radius: 999px;
+        color: var(--color-white); font-size: 0.78rem; font-weight: 700; text-decoration: none; }
+      .back-to-top { display: none !important; }
+      .content-section { scroll-margin-top: 56px; }
+    }
+  </style>
+  <script src="procedure-guide.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main-content">本文へ移動</a>
+  <div class="mobile-bar">
+    <button id="toc-toggle" class="toc-toggle" type="button" aria-controls="sidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span> 目次
+    </button>
+    <a class="mobile-top" href="#top"><span aria-hidden="true">↑</span> トップへ戻る</a>
+  </div>
+  <aside id="sidebar" class="sidebar" aria-label="目次">
+    <div class="sidebar-header">
+      <p class="eyebrow">Report</p>
+      <p class="sidebar-title">LUCAS</p>
+      <p class="sidebar-subtitle">GPR の質的変数の扱い方</p>
+    </div>
+    <nav>
+      <ol class="toc-list">
+        <li><a href="#summary">1. 要点</a></li>
+        <li><a href="#factors">2. 質的変数とは</a></li>
+        <li><a href="#modes">3. 6つの扱い方の式</a></li>
+        <li><a href="#differences">4. 違いの整理</a></li>
+        <li><a href="#conditions">5. 比べた条件（模擬データ）</a></li>
+        <li><a href="#accuracy">6. 結果：推定の誤差</a></li>
+        <li><a href="#estimates">7. 結果：推定された効果と τ</a></li>
+        <li><a href="#choose">8. 選び方の目安</a></li>
+        <li><a href="#app">9. アプリでの設定</a></li>
+        <li><a href="#reproduce">10. 再現方法</a></li>
+        <li><a href="#limits">11. 注意と限界</a></li>
+      </ol>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="status-dot" aria-hidden="true"></span>
+      模擬データによる説明
+    </div>
+  </aside>
+  <div id="sidebar-overlay" class="sidebar-overlay" aria-hidden="true"></div>
+  <main id="main-content" class="main-content">
+    <header class="hero">
+      <div class="hero-content">
+        <p class="eyebrow">Report · 2. 面内推定の設定</p>
+        <h1>GPR の質的変数の扱い方の違い<br><span>使わない・同時推定・Backfitting・交互作用・加法カーネル</span></h1>
+        <p class="hero-lead">
+          「2. 面内推定の設定」の GPR の「質的変数の扱い」で選べる6つの扱い方について、式の違い・向いている場面を整理し、
+          答えの分かる模擬データで推定の誤差を比べました。
+        </p>
+        <div class="hero-badges" aria-label="文書情報">
+          <span>データ: 模擬（サンプルの座標から作成）</span>
+          <span>くり返し: 10 回</span>
+          <span>更新日: 2026/12/03</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="summary" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">01</span>
+        <div>
+          <p class="section-kicker">Summary</p>
+          <h2>要点</h2>
+        </div>
+      </div>
+
+      <p>
+        GPR（ガウス過程回帰）の「質的変数の扱い」は、Scan 方向・Mark 番号などの<strong>水準ごとのずれ</strong>を、モデルのどこにどう入れるかの選択です。
+        大きく分けて、平均に入れて水準ごとのずれを1つずつ推定する<strong>固定効果</strong>（同時推定・Backfitting）と、カーネルに入れてずれの大きさ τ だけを推定する
+        <strong>変量効果</strong>（加法カーネル）があり、それぞれに 2つの質的変数の組み合わせのずれ（交互作用）を足すかどうかの違いがあります。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <caption>表1　6つの扱い方の違い（詳しくは3・4章）</caption>
+          <thead><tr><th scope="col">扱い</th><th scope="col">質的変数を入れる場所</th><th scope="col">推定するもの</th><th scope="col">交互作用</th><th scope="col">一言で</th></tr></thead>
+          <tbody>
+            <tr><td>使わない</td><td>入れない</td><td>—</td><td>—</td><td>ずれは空間の形か計測のばらつきに混ざる</td></tr>
+            <tr><td>同時推定（基底関数）</td><td>平均（固定効果）</td><td>水準ごとのずれ β</td><td>なし</td><td>ずれをそのまま推定。水準が少なく点が十分なら素直</td></tr>
+            <tr><td>Backfitting</td><td>平均（固定効果）</td><td>水準ごとのずれ β</td><td>なし</td><td>同時推定と同じ答えに近づく。交互にくり返すぶん遅い</td></tr>
+            <tr><td>同時推定＋交互作用</td><td>平均（固定効果）</td><td>β と組み合わせのずれ</td><td>すべての2つの組</td><td>組み合わせのずれも推定。推定する数が増える</td></tr>
+            <tr><td>加法カーネル</td><td>カーネル（変量効果）</td><td>ずれの大きさ τ（変数ごとに1つ）</td><td>なし</td><td>ずれを 0 の方へ縮める。水準が多い・点が少ないときに安定</td></tr>
+            <tr><td>加法カーネル＋交互作用</td><td>カーネル（変量効果）</td><td>τ と組み合わせの τ</td><td>すべての2つの組</td><td>交互作用の有無を τ の大きさで自動で調整</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout tip">
+        <div class="callout-icon" aria-hidden="true">!</div>
+        <div>
+          <h3>模擬データで比べた結果（6章）</h3>
+          <p>
+            質的変数のずれがあると「使わない」は誤差が大きく（主効果だけの場面で 2.283 nm）、ずれを入れた5つは 0.495〜0.513 nm でした。
+            Scan 方向 × Mark 番号の交互作用もある場面では、交互作用を入れない3つは 1.066 nm 前後にとどまり、
+            「同時推定＋交互作用」（0.513 nm）と「加法カーネル＋交互作用」（0.510 nm）だけが下がりました。
+            ずれが無い場面では、ずれを入れても誤差の増え方は小さく（0.460 → 最大 0.513 nm）、加法カーネルの方が増えにくい結果でした。
+          </p>
+        </div>
+      </div>
+    </section>
+    <section id="factors" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">02</span>
+        <div>
+          <p class="section-kicker">Factors</p>
+          <h2>質的変数とは</h2>
+        </div>
+      </div>
+
+      <p>質的変数は、数の大小ではなく<strong>「同じ水準かどうか」だけに意味がある値</strong>です。このアプリでは次の質的変数を選べます（「2. 面内推定の設定」の「質的変数」。X 成分・Y 成分で別に選べる）。</p>
+      <ul class="check-list">
+        <li><strong>Scan 方向</strong>：Direction の列、または取り込みで付けた値（1・2）。Scan の向きで計測値がずれるとき。</li>
+        <li><strong>Mark 番号</strong>：Shot 内の Mark の番号。Mark の作り（位置・形）ごとに計測値がずれるとき。</li>
+        <li><strong>Shot 行の奇偶</strong>：上から数えた Shot の行の奇数・偶数。露光の順番などで行ごとにずれるとき。</li>
+        <li><strong>その他の列</strong>：ファイルのその他の列（Chuck など）の値を水準にする。</li>
+      </ul>
+      <p>
+        どの扱い方でも、空間の形（GPR の確率過程）は同じで、違うのは<strong>水準ごとのずれ</strong>の入れ方だけです。学習点に水準が1つしかない質的変数は推定できないので使いません。
+        学習点に無い水準（新しい Mark 番号など）の点は、ずれを「全水準の平均」（0）として推定します（どの扱い方でも同じ）。
+      </p>
+    </section>
+    <section id="modes" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">03</span>
+        <div>
+          <p class="section-kicker">Formulas</p>
+          <h2>6つの扱い方の式</h2>
+        </div>
+      </div>
+      <figure class="report-figure">
+        <svg viewBox="0 0 980 215" role="img" aria-label="固定効果は平均に、変量効果はカーネルに質的変数を入れる。使わないときはどちらにも入れない">
+          <text x="20" y="28" font-size="14" font-weight="700" fill="#1f3a5f">GPR のモデル：y = 平均 m(x) + 空間の確率過程 f(x) + 計測のばらつき ε</text><rect x="20" y="50" width="300" height="150" rx="10" fill="#eef3fa" stroke="#0072bd" stroke-width="1.5"/><text x="170.0" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">固定効果（平均に入れる）</text><text x="170.0" y="102" text-anchor="middle" font-size="12.5" fill="#334155">同時推定・同時推定＋交互作用・Backfitting</text><text x="170.0" y="122" text-anchor="middle" font-size="12.5" fill="#334155">m(x) = β0 + Σ（効果コード × β）</text><text x="170.0" y="142" text-anchor="middle" font-size="12.5" fill="#334155">水準ごとのずれ β を1つずつ推定</text><text x="170.0" y="162" text-anchor="middle" font-size="12.5" fill="#334155">β の数 = 水準の数 − 1（変数ごと）</text><rect x="340" y="50" width="300" height="150" rx="10" fill="#fdf0ea" stroke="#d9541a" stroke-width="1.5"/><text x="490.0" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">変量効果（カーネルに入れる）</text><text x="490.0" y="102" text-anchor="middle" font-size="12.5" fill="#334155">加法カーネル・加法カーネル＋交互作用</text><text x="490.0" y="122" text-anchor="middle" font-size="12.5" fill="#334155">k = σf² g(r) + Σ τ² δ（水準が同じなら 1）</text><text x="490.0" y="142" text-anchor="middle" font-size="12.5" fill="#334155">ずれは 0 の方へ縮んで推定される</text><text x="490.0" y="162" text-anchor="middle" font-size="12.5" fill="#334155">推定するのは τ だけ（変数ごとに1つ）</text><rect x="660" y="50" width="300" height="150" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/><text x="810.0" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a5f">使わない</text><text x="810.0" y="102" text-anchor="middle" font-size="12.5" fill="#334155">m(x) = β0（定数）</text><text x="810.0" y="122" text-anchor="middle" font-size="12.5" fill="#334155">k = σf² g(r)</text><text x="810.0" y="142" text-anchor="middle" font-size="12.5" fill="#334155">質的変数のずれは</text><text x="810.0" y="162" text-anchor="middle" font-size="12.5" fill="#334155">空間の形かばらつき ε に入る</text>
+        </svg>
+        <figcaption>図1　質的変数を入れる場所の違い（同時推定と Backfitting は平均、加法カーネルはカーネル）</figcaption>
+      </figure>
+      <p>記号：g(r) は空間のカーネル（matern52 など。r は説明変数の距離）、δ<sub>f</sub> は2点の質的変数 f の水準が同じなら 1・違えば 0、c<sub>f</sub> は効果コード（水準の数 − 1 列。和が 0 になる表し方で、最後の水準は全列 −1）。</p>
+      <div class="formula-box">
+        <p><span>使わない</span><span>:</span><span>平均 = β<sub>0</sub>、 k = σ<sub>f</sub>² g(r)</span></p>
+        <p><span>同時推定</span><span>:</span><span>平均 = β<sub>0</sub> + Σ<sub>f</sub> c<sub>f</sub> β<sub>f</sub>、 k = σ<sub>f</sub>² g(r)（β は一般化最小二乗で、ハイパーパラメータと同時に推定）</span></p>
+        <p><span>＋交互作用</span><span>:</span><span>上の平均に、2つの質的変数の効果コードの積の列 c<sub>f</sub>·c<sub>h</sub> を足す（すべての2つの組。3つ以上の組は入れない）</span></p>
+        <p><span>Backfitting</span><span>:</span><span>① ずれを除いた値 y − Σ c<sub>f</sub>β<sub>f</sub> で GPR のハイパーパラメータを推定 → ② ハイパーパラメータを固定してずれ β を推定 → ずれの変化が 0.001 nm 未満（最大 20 回）になるまでくり返す</span></p>
+        <p><span>加法カーネル</span><span>:</span><span>平均 = β<sub>0</sub>、 k = σ<sub>f</sub>² g(r) + Σ<sub>f</sub> τ<sub>f</sub>² δ<sub>f</sub>（τ は周辺尤度で、ほかのハイパーパラメータと同時に推定）</span></p>
+        <p><span>＋交互作用</span><span>:</span><span>k に Σ<sub>f&lt;h</sub> τ<sub>fh</sub>² δ<sub>f</sub> δ<sub>h</sub>（2つの水準がどちらも同じなら 1）を足す</span></p>
+      </div>
+      <p>
+        同時推定は、ずれ β を「決まった値」として推定します。加法カーネルは、ずれを「平均 0・分散 τ² の確率変数」とみなし、同じ水準の点どうしの相関として表します。
+        その結果、加法カーネルの推定値のずれは、データから見たずれより少し 0 の方へ縮みます（点が少ない水準ほど強く縮む）。τ が 0 に近ければ「ずれは無い」と判断したことになり、
+        自動で「使わない」に近い式になります。
+      </p>
+    </section>
+    <section id="differences" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">04</span>
+        <div>
+          <p class="section-kicker">Differences</p>
+          <h2>違いの整理</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>表2　扱い方ごとの違い</caption>
+          <thead><tr><th scope="col">観点</th><th scope="col">同時推定（Backfitting）</th><th scope="col">同時推定＋交互作用</th><th scope="col">加法カーネル</th><th scope="col">加法カーネル＋交互作用</th></tr></thead>
+          <tbody>
+            <tr><td>ずれの見方</td><td>固定効果（決まった値）</td><td>固定効果</td><td>変量効果（確率変数）</td><td>変量効果</td></tr>
+            <tr><td>推定する数（Scan 2 水準・Mark 4 水準の例）</td><td>β 1 + 3 = 4 個</td><td>4 + 3 = 7 個</td><td>τ 2 個</td><td>τ 3 個</td></tr>
+            <tr><td>水準が多いとき</td><td>β が水準の数だけ増え、点の少ない水準のずれがぶれる</td><td>さらに増える（積の列）</td><td>τ は1つのまま。点の少ない水準は縮んで安定</td><td>同じく安定</td></tr>
+            <tr><td>ずれが無いとき</td><td>0 に近い β を推定（推定のぶれが少し残る）</td><td>列が多いぶん、ぶれが増える</td><td>τ が小さくなり、使わないに近づく</td><td>同じく近づく</td></tr>
+            <tr><td>ずれの値を読む</td><td>β がそのまま水準ごとのずれ（Backfitting も同じ）</td><td>β と組のずれ</td><td>τ はずれの大きさ（標準偏差）。水準ごとの値は出さない</td><td>τ と組の τ</td></tr>
+            <tr><td>計算</td><td>速い。Backfitting はくり返すぶん数倍かかる</td><td>速い</td><td>ハイパーパラメータが τ のぶん増える</td><td>さらに τ が増える</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <strong>同時推定と Backfitting の違い</strong>：Backfitting は、空間の形とずれを交互に当てはめ直す方法で、ハイパーパラメータを固定すれば同時推定と同じ解に収束します。
+        違いはハイパーパラメータを「ずれを除いた値」で推定し直す点だけで、ふつうは結果がほぼ同じです（6章でも RMSE は小数第3位まで同じ）。TPS・RBF・Kriging・Zernike の
+        質的変数はこの Backfitting で入れるので、GPR でも同じ入れ方で比べたいときに使います。
+      </p>
+    </section>
+    <section id="conditions" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">05</span>
+        <div>
+          <p class="section-kicker">Conditions</p>
+          <h2>比べた条件（模擬データ）</h2>
+        </div>
+      </div>
+
+      <p>答えが分かるように、同梱のサンプル（sample_alignment.csv）の1枚目の Wafer の座標・Scan 方向・Mark 番号だけを使い、計測値を次の式で作りました（実データは使っていません）。</p>
+      <div class="formula-box">
+        <p><span>計測値</span><span>=</span><span>なめらかな面内の形 + Scan 方向のずれ + Mark 番号のずれ（+ 交互作用）+ 計測のばらつき</span></p>
+        <p><span>面内の形</span><span>:</span><span>4(x̃² + ỹ²) − 2x̃ + 3 sin(πx̃) cos(πỹ)　[nm]（x̃・ỹ は座標を Wafer 半径で割った値）</span></p>
+        <p><span>Scan 方向</span><span>:</span><span>方向 1 は +1.5 nm、方向 2 は −1.5 nm</span></p>
+        <p><span>Mark 番号</span><span>:</span><span>Mark 1：-0.4、Mark 2：+1.2、Mark 3：-1.2、Mark 4：+0.4 nm</span></p>
+        <p><span>交互作用</span><span>:</span><span>方向 1 で Mark 1：-0.8、Mark 2：+0.8、Mark 3：-0.8、Mark 4：+0.8 nm（方向 2 は符号が逆）</span></p>
+        <p><span>ばらつき</span><span>:</span><span>標準偏差 0.5 nm の正規乱数</span></p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>表3　比べた条件</caption>
+          <thead><tr><th scope="col">項目</th><th scope="col">値</th></tr></thead>
+          <tbody>
+            <tr><td>場面</td><td>1. 質的変数の効果なし、2. 主効果だけ（Scan 方向・Mark 番号）、3. 主効果＋交互作用（Scan 方向 × Mark 番号）</td></tr>
+            <tr><td>Wafer</td><td>Shot 99 個・Mark 396 個（Mark 番号 4 水準、Scan 方向 2 水準）</td></tr>
+            <tr><td>学習点</td><td>ランダムに選んだ 20 Shot の全 Mark（平均 80 点）。残りの 316 点を推定</td></tr>
+            <tr><td>くり返し</td><td>学習する Shot の選び方と計測のばらつきを変えて 10 回（乱数の種 20261203）</td></tr>
+            <tr><td>GPR</td><td>カーネル matern52、説明変数 X,Y,半径、質的変数 Scan 方向・Mark 番号（アプリの alignest.models.gprFitPredict）</td></tr>
+            <tr><td>評価</td><td>学習しなかった点の推定値と、ばらつきを足す前の本当の値との RMSE</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="accuracy" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">06</span>
+        <div>
+          <p class="section-kicker">Accuracy</p>
+          <h2>結果：推定の誤差</h2>
+        </div>
+      </div>
+      <figure class="report-figure">
+        <svg viewBox="0 0 960 410" role="img" aria-label="3つの場面での6つの扱い方の推定誤差の棒グラフ">
+          <line x1="70" y1="290.0" x2="940" y2="290.0" stroke="#e2e8f0"/><text x="62" y="294.0" text-anchor="end" font-size="12" fill="#475569">0.0</text><line x1="70" y1="246.7" x2="940" y2="246.7" stroke="#e2e8f0"/><text x="62" y="250.7" text-anchor="end" font-size="12" fill="#475569">0.5</text><line x1="70" y1="203.3" x2="940" y2="203.3" stroke="#e2e8f0"/><text x="62" y="207.3" text-anchor="end" font-size="12" fill="#475569">1.0</text><line x1="70" y1="160.0" x2="940" y2="160.0" stroke="#e2e8f0"/><text x="62" y="164.0" text-anchor="end" font-size="12" fill="#475569">1.5</text><line x1="70" y1="116.7" x2="940" y2="116.7" stroke="#e2e8f0"/><text x="62" y="120.7" text-anchor="end" font-size="12" fill="#475569">2.0</text><line x1="70" y1="73.3" x2="940" y2="73.3" stroke="#e2e8f0"/><text x="62" y="77.3" text-anchor="end" font-size="12" fill="#475569">2.5</text><line x1="70" y1="30.0" x2="940" y2="30.0" stroke="#e2e8f0"/><text x="62" y="34.0" text-anchor="end" font-size="12" fill="#475569">3.0</text><text x="18" y="160.0" font-size="12" fill="#475569" transform="rotate(-90 18 160.0)" text-anchor="middle">RMSE [nm]</text><rect x="110.0" y="250.1" width="30" height="39.9" fill="#94a3b8"><title>使わない：0.460 nm</title></rect><line x1="125.0" y1="234.6" x2="125.0" y2="265.7" stroke="#0f172a" stroke-width="1.2"/><rect x="146.0" y="246.7" width="30" height="43.3" fill="#0072bd"><title>同時推定（基底関数）：0.500 nm</title></rect><line x1="161.0" y1="231.2" x2="161.0" y2="262.2" stroke="#0f172a" stroke-width="1.2"/><rect x="182.0" y="246.7" width="30" height="43.3" fill="#4dbeee"><title>Backfitting：0.500 nm</title></rect><line x1="197.0" y1="231.2" x2="197.0" y2="262.2" stroke="#0f172a" stroke-width="1.2"/><rect x="218.0" y="245.5" width="30" height="44.5" fill="#1f3a5f"><title>同時推定＋交互作用：0.513 nm</title></rect><line x1="233.0" y1="231.1" x2="233.0" y2="260.0" stroke="#0f172a" stroke-width="1.2"/><rect x="254.0" y="249.4" width="30" height="40.6" fill="#d9541a"><title>加法カーネル：0.469 nm</title></rect><line x1="269.0" y1="234.4" x2="269.0" y2="264.3" stroke="#0f172a" stroke-width="1.2"/><rect x="290.0" y="249.0" width="30" height="41.0" fill="#a2142f"><title>加法カーネル＋交互作用：0.473 nm</title></rect><line x1="305.0" y1="234.3" x2="305.0" y2="263.8" stroke="#0f172a" stroke-width="1.2"/><text x="215.0" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1f3a5f">質的変数の効果なし</text><rect x="400.0" y="92.1" width="30" height="197.9" fill="#94a3b8"><title>使わない：2.283 nm</title></rect><line x1="415.0" y1="81.9" x2="415.0" y2="102.3" stroke="#0f172a" stroke-width="1.2"/><rect x="436.0" y="246.7" width="30" height="43.3" fill="#0072bd"><title>同時推定（基底関数）：0.500 nm</title></rect><line x1="451.0" y1="231.2" x2="451.0" y2="262.2" stroke="#0f172a" stroke-width="1.2"/><rect x="472.0" y="246.7" width="30" height="43.3" fill="#4dbeee"><title>Backfitting：0.500 nm</title></rect><line x1="487.0" y1="231.2" x2="487.0" y2="262.2" stroke="#0f172a" stroke-width="1.2"/><rect x="508.0" y="245.5" width="30" height="44.5" fill="#1f3a5f"><title>同時推定＋交互作用：0.513 nm</title></rect><line x1="523.0" y1="231.1" x2="523.0" y2="260.0" stroke="#0f172a" stroke-width="1.2"/><rect x="544.0" y="247.1" width="30" height="42.9" fill="#d9541a"><title>加法カーネル：0.495 nm</title></rect><line x1="559.0" y1="231.9" x2="559.0" y2="262.3" stroke="#0f172a" stroke-width="1.2"/><rect x="580.0" y="246.7" width="30" height="43.3" fill="#a2142f"><title>加法カーネル＋交互作用：0.499 nm</title></rect><line x1="595.0" y1="231.8" x2="595.0" y2="261.6" stroke="#0f172a" stroke-width="1.2"/><text x="505.0" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1f3a5f">主効果だけ</text><text x="505.0" y="330" text-anchor="middle" font-size="11" fill="#475569">（Scan 方向・Mark 番号）</text><rect x="690.0" y="81.8" width="30" height="208.2" fill="#94a3b8"><title>使わない：2.402 nm</title></rect><line x1="705.0" y1="71.0" x2="705.0" y2="92.5" stroke="#0f172a" stroke-width="1.2"/><rect x="726.0" y="197.6" width="30" height="92.4" fill="#0072bd"><title>同時推定（基底関数）：1.066 nm</title></rect><line x1="741.0" y1="183.8" x2="741.0" y2="211.5" stroke="#0f172a" stroke-width="1.2"/><rect x="762.0" y="197.6" width="30" height="92.4" fill="#4dbeee"><title>Backfitting：1.066 nm</title></rect><line x1="777.0" y1="183.8" x2="777.0" y2="211.5" stroke="#0f172a" stroke-width="1.2"/><rect x="798.0" y="245.5" width="30" height="44.5" fill="#1f3a5f"><title>同時推定＋交互作用：0.513 nm</title></rect><line x1="813.0" y1="231.1" x2="813.0" y2="260.0" stroke="#0f172a" stroke-width="1.2"/><rect x="834.0" y="197.5" width="30" height="92.5" fill="#d9541a"><title>加法カーネル：1.068 nm</title></rect><line x1="849.0" y1="183.8" x2="849.0" y2="211.1" stroke="#0f172a" stroke-width="1.2"/><rect x="870.0" y="245.8" width="30" height="44.2" fill="#a2142f"><title>加法カーネル＋交互作用：0.510 nm</title></rect><line x1="885.0" y1="231.7" x2="885.0" y2="259.9" stroke="#0f172a" stroke-width="1.2"/><text x="795.0" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1f3a5f">主効果＋交互作用</text><text x="795.0" y="330" text-anchor="middle" font-size="11" fill="#475569">（Scan 方向 × Mark 番号）</text><line x1="70" y1="246.7" x2="940" y2="246.7" stroke="#0f172a" stroke-dasharray="5 4"/><text x="76" y="44" text-anchor="start" font-size="11" fill="#0f172a">点線：計測のばらつき σ = 0.5 nm</text><rect x="70" y="347" width="14" height="14" fill="#94a3b8"/><text x="90" y="358" font-size="12.5" fill="#1f2937">使わない</text><rect x="340" y="347" width="14" height="14" fill="#0072bd"/><text x="360" y="358" font-size="12.5" fill="#1f2937">同時推定（基底関数）</text><rect x="610" y="347" width="14" height="14" fill="#4dbeee"/><text x="630" y="358" font-size="12.5" fill="#1f2937">Backfitting</text><rect x="70" y="369" width="14" height="14" fill="#1f3a5f"/><text x="90" y="380" font-size="12.5" fill="#1f2937">同時推定＋交互作用</text><rect x="340" y="369" width="14" height="14" fill="#d9541a"/><text x="360" y="380" font-size="12.5" fill="#1f2937">加法カーネル</text><rect x="610" y="369" width="14" height="14" fill="#a2142f"/><text x="630" y="380" font-size="12.5" fill="#1f2937">加法カーネル＋交互作用</text>
+        </svg>
+        <figcaption>図2　学習しなかった点の推定誤差（本当の値との RMSE。10 回の学習パターンの平均、縦の線は ±1 標準偏差）。点線は計測のばらつき</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <caption>表4　推定誤差（RMSE の平均 ± 標準偏差、10 回）と、場面2での1回の当てはめ・推定の時間（太字は場面ごとの最小）</caption>
+          <thead><tr><th scope="col">扱い</th><th scope="col">1. 質的変数の効果なし [nm]</th><th scope="col">2. 主効果だけ [nm]</th><th scope="col">3. 主効果＋交互作用 [nm]</th><th scope="col">1回の時間 [ms]</th></tr></thead>
+          <tbody>
+            <tr><td>使わない</td><td><strong>0.460 ± 0.179</strong></td><td>2.283 ± 0.117</td><td>2.402 ± 0.124</td><td>10</td></tr>
+            <tr><td>同時推定（基底関数）</td><td>0.500 ± 0.179</td><td>0.500 ± 0.179</td><td>1.066 ± 0.160</td><td>12</td></tr>
+            <tr><td>Backfitting</td><td>0.500 ± 0.179</td><td>0.500 ± 0.179</td><td>1.066 ± 0.160</td><td>31</td></tr>
+            <tr><td>同時推定＋交互作用</td><td>0.513 ± 0.167</td><td>0.513 ± 0.167</td><td>0.513 ± 0.167</td><td>13</td></tr>
+            <tr><td>加法カーネル</td><td>0.469 ± 0.172</td><td><strong>0.495 ± 0.175</strong></td><td>1.068 ± 0.158</td><td>13</td></tr>
+            <tr><td>加法カーネル＋交互作用</td><td>0.473 ± 0.170</td><td>0.499 ± 0.172</td><td><strong>0.510 ± 0.163</strong></td><td>20</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>表5　10 回のうち、その扱い方の誤差が6つの中で最も小さかった回数</caption>
+          <thead><tr><th scope="col">扱い</th><th scope="col">1. 質的変数の効果なし</th><th scope="col">2. 主効果だけ</th><th scope="col">3. 主効果＋交互作用</th></tr></thead>
+          <tbody>
+            <tr><td>使わない</td><td>7</td><td>0</td><td>0</td></tr>
+            <tr><td>同時推定（基底関数）</td><td>0</td><td>1</td><td>0</td></tr>
+            <tr><td>Backfitting</td><td>0</td><td>0</td><td>0</td></tr>
+            <tr><td>同時推定＋交互作用</td><td>2</td><td>2</td><td>4</td></tr>
+            <tr><td>加法カーネル</td><td>0</td><td>2</td><td>0</td></tr>
+            <tr><td>加法カーネル＋交互作用</td><td>1</td><td>5</td><td>6</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="check-list">
+        <li><strong>場面1（ずれなし）</strong>：使わないが最も小さく（0.460 nm）、加法カーネル（0.469 nm）はほぼ同じ、同時推定（0.500 nm）・＋交互作用（0.513 nm）は推定する β のぶれのぶん少し大きくなりました。</li>
+        <li><strong>場面2（主効果だけ）</strong>：使わないは 2.283 nm。ずれを入れた5つはどれも 0.5 nm 前後まで下がりました（差は小さい）。</li>
+        <li><strong>場面3（交互作用あり）</strong>：交互作用を入れない同時推定・Backfitting・加法カーネルは 1.066 nm 前後で、組み合わせのずれが残りました。＋交互作用の2つは 0.513・0.510 nm まで下がりました。</li>
+        <li>同時推定と Backfitting は、どの場面でも RMSE が同じでした（同じ解に収束する。4章）。時間は Backfitting の方が数倍かかります。</li>
+      </ul>
+    </section>
+    <section id="estimates" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">07</span>
+        <div>
+          <p class="section-kicker">Estimates</p>
+          <h2>結果：推定された効果と τ</h2>
+        </div>
+      </div>
+
+      <p>
+        同時推定・Backfitting の「Scan 方向のずれ」は、効果コードの係数（方向 1 のずれ。本当の値は +1.5 nm）です。加法カーネルの τ はずれの大きさ（標準偏差）で、
+        本当の値は Scan 方向 1.5 nm、Mark 番号 約 0.89 nm（水準ごとのずれの二乗平均の平方根）です。
+        「ばらつき σ」は、計測のばらつきとして推定した値です（本当の値 0.5 nm）。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <caption>表6　推定された値（10 回の平均。— はその扱い方に無い値）</caption>
+          <thead><tr><th scope="col">場面</th><th scope="col">扱い</th><th scope="col">Scan 方向のずれ [nm]</th><th scope="col">τ Scan [nm]</th><th scope="col">τ Mark [nm]</th><th scope="col">τ Scan×Mark [nm]</th><th scope="col">ばらつき σ [nm]</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>使わない</td><td>—</td><td>—</td><td>—</td><td>—</td><td>0.471</td></tr>
+            <tr><td>1</td><td>同時推定（基底関数）</td><td>0.015</td><td>—</td><td>—</td><td>—</td><td>0.453</td></tr>
+            <tr><td>1</td><td>Backfitting</td><td>0.015</td><td>—</td><td>—</td><td>—</td><td>0.453</td></tr>
+            <tr><td>1</td><td>同時推定＋交互作用</td><td>0.013</td><td>—</td><td>—</td><td>—</td><td>0.436</td></tr>
+            <tr><td>1</td><td>加法カーネル</td><td>—</td><td>0.029</td><td>0.041</td><td>—</td><td>0.464</td></tr>
+            <tr><td>1</td><td>加法カーネル＋交互作用</td><td>—</td><td>0.022</td><td>0.022</td><td>0.063</td><td>0.458</td></tr>
+            <tr><td>2</td><td>使わない</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1.489</td></tr>
+            <tr><td>2</td><td>同時推定（基底関数）</td><td>1.515</td><td>—</td><td>—</td><td>—</td><td>0.453</td></tr>
+            <tr><td>2</td><td>Backfitting</td><td>1.515</td><td>—</td><td>—</td><td>—</td><td>0.453</td></tr>
+            <tr><td>2</td><td>同時推定＋交互作用</td><td>1.513</td><td>—</td><td>—</td><td>—</td><td>0.436</td></tr>
+            <tr><td>2</td><td>加法カーネル</td><td>—</td><td>1.880</td><td>0.987</td><td>—</td><td>0.470</td></tr>
+            <tr><td>2</td><td>加法カーネル＋交互作用</td><td>—</td><td>1.883</td><td>0.981</td><td>0.090</td><td>0.463</td></tr>
+            <tr><td>3</td><td>使わない</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1.745</td></tr>
+            <tr><td>3</td><td>同時推定（基底関数）</td><td>1.500</td><td>—</td><td>—</td><td>—</td><td>1.019</td></tr>
+            <tr><td>3</td><td>Backfitting</td><td>1.500</td><td>—</td><td>—</td><td>—</td><td>1.018</td></tr>
+            <tr><td>3</td><td>同時推定＋交互作用</td><td>1.513</td><td>—</td><td>—</td><td>—</td><td>0.436</td></tr>
+            <tr><td>3</td><td>加法カーネル</td><td>—</td><td>1.785</td><td>0.931</td><td>—</td><td>1.049</td></tr>
+            <tr><td>3</td><td>加法カーネル＋交互作用</td><td>—</td><td>1.756</td><td>0.260</td><td>1.321</td><td>0.465</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="check-list">
+        <li><strong>使わない</strong>は、ずれを「計測のばらつき」として扱うので、ばらつき σ が本当の値より大きく推定されます（場面2で 1.489 nm）。その分、推定値はなめらかになり、ずれは推定値に入りません。</li>
+        <li><strong>同時推定</strong>は Scan 方向のずれを 1.515 nm と、本当の値に近く推定しました。値をそのまま読めるのが固定効果の利点です。</li>
+        <li><strong>加法カーネル</strong>の τ は、水準が 2〜4 つしかないので、ずれの大きさの推定としては粗くなります（τ は水準の数が多いほど安定）。場面3の「＋交互作用」では τ Scan×Mark が 1.321 nm と大きく、交互作用が無い場面では 0.090 nm と小さくなり、交互作用の有無を自動で見分けています。</li>
+      </ul>
+    </section>
+    <section id="choose" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">08</span>
+        <div>
+          <p class="section-kicker">Guide</p>
+          <h2>選び方の目安</h2>
+        </div>
+      </div>
+
+      <ol class="numbered-steps">
+        <li><div><strong>まず「1. データ読込」の「質的変数の交互作用」で調べる</strong><p>主効果と2つの組の交互作用の分散分析（F・p 値・η²）と目安が出ます。効果がはっきりしない質的変数は選ばない方が、推定のぶれが減ります。</p></div></li>
+        <li><div><strong>ずれがある・水準が少ない（Scan 方向・Mark 番号など）</strong><p>同時推定か加法カーネル。ずれの値を読みたい・説明したいなら同時推定、ずれがあるか分からないなら加法カーネル（ずれが無ければ τ が小さくなる）。</p></div></li>
+        <li><div><strong>交互作用がある（例：Mark ごとに Scan の向きのずれ方が違う）</strong><p>＋交互作用。点が少ない・組の数が多いときは、加法カーネル＋交互作用の方が安定します（同時推定＋交互作用は推定する数が急に増える）。</p></div></li>
+        <li><div><strong>水準が多い（その他の列：Chuck・装置など）</strong><p>加法カーネル。同時推定は水準の数だけ β を推定するので、学習点の少ない水準のずれがぶれます。</p></div></li>
+        <li><div><strong>ほかの手法（TPS・RBF・Kriging・Zernike）と同じ入れ方で比べたい</strong><p>Backfitting（同時推定とほぼ同じ結果）。</p></div></li>
+        <li><div><strong>迷ったら比べる</strong><p>「質的変数の扱い」は複数チェックでき、扱い方ごとに手法として並べて評価できます（推奨の組み合わせは「使わない・同時推定・加法カーネル」）。</p></div></li>
+      </ol>
+    </section>
+    <section id="app" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">09</span>
+        <div>
+          <p class="section-kicker">In the app</p>
+          <h2>アプリでの設定</h2>
+        </div>
+      </div>
+
+      <ul class="check-list">
+        <li><strong>質的変数を選ぶ</strong>：「2. 面内推定の設定」→「比べる手法」の左の「質的変数」。X 成分・Y 成分の行で Scan 方向・Mark 番号・Shot 行の奇偶を選び、「その他の列」の一覧で列を選びます（「Y 成分は別に選ぶ」をオフにすると X と同じ）。</li>
+        <li><strong>扱い方を選ぶ</strong>：同じ画面の右「確率過程系」→ GPR の「質的変数の扱い」で、6つの扱い方をチェックします（複数なら扱い方ごとに比べる）。</li>
+        <li><strong>1つずつ効くか確かめる</strong>：「チェックした質的変数を1つだけ使う手法も比べる」をオンにすると、質的変数を1つだけ使う手法も足して評価します。</li>
+        <li><strong>結果を見る</strong>：「3. 結果一覧」の表で手法ごとの誤差を比べます。GPR の τ・長さスケールなどのハイパーパラメータは、結果の Excel の書き出しにも入ります。</li>
+      </ul>
+    </section>
+    <section id="reproduce" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">10</span>
+        <div>
+          <p class="section-kicker">Reproduce</p>
+          <h2>再現方法</h2>
+        </div>
+      </div>
+
+      <ol class="numbered-steps">
+        <li><div><strong>数値を作る（MATLAB）</strong><p>matlab_app フォルダで <code>addpath docs/gpr_factor_modes/_src</code>、<code>make_report_data</code>。_src/report_data.json ができる（乱数の種は固定。数秒）。</p></div></li>
+        <li><div><strong>報告書を作る</strong><p>リポジトリの直下で <code>python3 matlab_app/docs/gpr_factor_modes/_src/build_report.py</code>。本文・表・図の数値は report_data.json から入る。</p></div></li>
+      </ol>
+    </section>
+    <section id="limits" class="content-section">
+      <div class="section-heading">
+        <span class="section-number">11</span>
+        <div>
+          <p class="section-kicker">Limits</p>
+          <h2>注意と限界</h2>
+        </div>
+      </div>
+
+      <ul class="check-list">
+        <li>模擬データ1種類（Wafer 1枚の座標、ずれの大きさは説明のために決めた値）での比較です。実データでは、ずれの大きさ・水準の数・学習点の数で順位が変わります。必ずアプリの評価で確かめてください。</li>
+        <li>処理時間は、このパソコン（9.13.0.2080170 (R2022b) Update 1）での目安です。</li>
+        <li>水準が 2〜4 つの質的変数だけで比べました。水準が多い列（その他の列）では、加法カーネルの利点がもっと大きくなる見込みです（この報告書では確かめていません）。</li>
+      </ul>
+    </section>
+    <footer class="page-footer">
+      <p>LUCAS · GPR の質的変数の扱い方の違い · matlab_app/docs/gpr_factor_modes</p>
+      <p>更新日: 2026/12/03 · 版: 1.0</p>
+    </footer>
+  </main>
+  <button id="back-to-top" class="back-to-top" type="button" aria-label="ページ上部へ戻る">
+    <span aria-hidden="true">↑</span>
+    トップへ戻る
+  </button>
+</body>
+</html>
