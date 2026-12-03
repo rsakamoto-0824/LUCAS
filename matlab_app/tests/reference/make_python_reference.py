@@ -3,7 +3,7 @@
 模擬データ（本計算と同じ設定・乱数）の Wafer 3枚と、10 Shot・20 Shot の計画を使い、
 - ハイパーパラメータを固定したときの GPR の目的関数・勾配・推定値（決まった計算なので完全に一致するはず）
 - 最適化まで含めた GPR の推定値と対数周辺尤度（最適化の方法が違うので近い値になるはず）
-- TPS・Kriging（経験バリオグラム、Python が当てはめた値での推定）・GAM（REML 基準、推定）・XY5・RT4/5・指標
+- TPS・Kriging（経験バリオグラム、Python が当てはめた値での推定。Kriging は PyKrige 1.7.3 と同じ計算）・GAM（REML 基準、推定）・XY5・RT4/5・指標
 を書き出す。
 
 使い方（リポジトリの直下で）
@@ -197,14 +197,13 @@ def main() -> None:
                 for variogram in VARIOGRAMS:
                     for family in ("OK", "UK"):
                         model = context._kriging[(family, variogram, "XYR")]
-                        if model._drift_projector is not None:
-                            residual = y - model._drift_projector @ (model._drift_projector.T @ y)
-                        else:
-                            residual = y
-                        lags, semivariance = model.empirical_variogram(residual)
+                        # 経験バリオグラムは通常・Universal とも計測値そのもの（PyKrige 1.7.3 と同じ。method で区別する。
+                        # 2026-12 より前に書き出した値は Universal の残差で求め、ナゲットに安定化の値を足していた）
+                        lags, semivariance = model.empirical_variogram(y)
                         params = _fit_variogram(variogram, lags, semivariance)
                         result = model.fit_predict(y)
                         level["kriging"].append({
+                            "method": "pykrige-1.7.3",
                             "family": family, "variogram": variogram, "wafer": wafer, "axis": axis,
                             "lags": as_list(lags), "semivariance": as_list(semivariance), "params": as_list(params),
                             "prediction": as_list(result.prediction), "edf": result.edf,

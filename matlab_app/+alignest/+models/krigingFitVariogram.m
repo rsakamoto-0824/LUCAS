@@ -1,90 +1,47 @@
-function [params, cost] = krigingFitVariogram(variogramName, lags, semivariance)
-%KRIGINGFITVARIOGRAM 経験バリオグラムにモデルを当てはめる（PyKrige と同じ初期値・範囲・soft_l1 損失）。
-%   最小化する値：½ Σ ρ(f_i²)、ρ(z) = 2(√(1+z) − 1)、f_i = モデル − 経験値（SciPy least_squares の soft_l1 と同じ）。
-%   Python 版は SciPy の least_squares（信頼領域法）、この版は上下限つき準ニュートン法で解く。
-%   soft_l1 の損失は局所解を持つことがあり、解き方の違いで別の局所解に止まる場合がある
-%   （模擬データの照合 96 件中 1 件）。そのため PyKrige の初期値に加えて、形のパラメータ（べき指数・range）を
-%   いくつか決め、残りの係数（scale・nugget）を最小二乗で合わせた初期値からも解き、
-%   損失が最も小さい解を使う（同じ値なら PyKrige の初期値の解）。
+function [params, info] = krigingFitVariogram(variogramName, lags, semivariance)
+%KRIGINGFITVARIOGRAM 経験バリオグラムにモデルを当てはめる（PyKrige 1.7.3 の _calculate_variogram_model と同じ）。
+%   初期値と上下限は PyKrige と同じ（s は経験バリオグラム、h は区間の距離）：
+%     linear      : [ (max s − min s)/(max h − min h), min s ]、        下限 [0, 0]、       上限 [∞, max s]
+%     power       : [ (max s − min s)/(max h − min h), 1.1, min s ]、   下限 [0, 0.001, 0]、上限 [∞, 1.999, max s]
+%     そのほか    : [ max s − min s, 0.25·max h, min s ]、             下限 [0, 0, 0]、    上限 [10·max s, max h, max s]
+%   最小化する値は ½ Σ ρ(f_i²)、ρ(z) = 2(√(1+z) − 1)、f_i = モデル − 経験値（重みなし。weight=False）。
+%   解き方は SciPy の least_squares（信頼領域反射法、soft_l1）を移した alignest.optim.leastSquaresTrf で、
+%   PyKrige と同じ1つの初期値から解く（以前の版は初期値を複数試して損失の最も小さい解を選んでいたが、
+%   PyKrige と別の局所解を選ぶことがあったのでやめた）。
+%   info.cost：損失（SciPy と同じ ½ Σ ρ）、info.status・nfev：止まった理由と残差を求めた回数、
+%   info.guarded：経験バリオグラムが縮退していて（区間が1つ・値がすべて 0）PyKrige では当てはめられない
+%   ため、初期値・上下限を補って解いたとき true（PyKrige と同じ結果にはならない）。
 variogramName = string(variogramName);
+lags = lags(:);
+semivariance = semivariance(:);
+DEGENERATE_SCALE = 1e-12;   % 区間の幅・経験バリオグラムの最大値が 0 のときに使う小さな値（0 で割らないため）
 semivarianceMin = min(semivariance);
-semivarianceMax = max(max(semivariance), 1e-12);
-lagSpan = max(max(lags) - min(lags), 1e-12);
+semivarianceMax = max(semivariance);
+lagSpan = max(lags) - min(lags);
+guarded = ~(lagSpan > 0) || ~(semivarianceMax > 0);
+if guarded
+    lagSpan = max(lagSpan, DEGENERATE_SCALE);
+    semivarianceMax = max(semivarianceMax, DEGENERATE_SCALE);
+end
 switch variogramName
     case "linear"
-        starts = [(semivarianceMax - semivarianceMin) / lagSpan; semivarianceMin];
+        start = [(semivarianceMax - semivarianceMin) / lagSpan; semivarianceMin];
         lower = [0; 0];
         upper = [Inf; semivarianceMax];
     case "power"
-        starts = [(semivarianceMax - semivarianceMin) / lagSpan; 1.1; semivarianceMin];
+        start = [(semivarianceMax - semivarianceMin) / lagSpan; 1.1; semivarianceMin];
         lower = [0; 0.001; 0];
         upper = [Inf; 1.999; semivarianceMax];
-        shapes = [0.5, 1, 1.5, 1.999];
-    otherwise
-        starts = [semivarianceMax - semivarianceMin; 0.25 * max(lags); semivarianceMin];
+    case {"gaussian", "exponential", "spherical"}
+        start = [semivarianceMax - semivarianceMin; 0.25 * max(lags); semivarianceMin];
         lower = [0; 0; 0];
-        upper = [10 * semivarianceMax; max(lags); semivarianceMax];
-        shapes = [0.1, 0.5, 1] * max(lags);
+        upper = [10 * semivarianceMax; max(max(lags), DEGENERATE_SCALE); semivarianceMax];
+    otherwise
+        error('alignest:variogram', 'バリオグラムは linear・gaussian・power・exponential・spherical のいずれかです: %s', ...
+            variogramName);
 end
-if variogramName ~= "linear"
-    for shape = shapes
-        starts(:, end + 1) = linearStart(variogramName, shape, lags, semivariance, lower, upper); %#ok<AGROW>
-    end
-end
-objective = @(p) softL1Cost(variogramName, p, lags, semivariance);
-params = [];
-cost = Inf;
-for k = 1:size(starts, 2)
-    start = min(max(starts(:, k), lower), upper);
-    [candidate, candidateCost] = alignest.optim.minimizeBox(objective, start, lower, upper, ...
-        maxIterations=1000, gradientTolerance=1e-10, functionTolerance=1e-12);
-    if isempty(params) || candidateCost < cost - 1e-12 * max(abs(cost), 1)
-        params = candidate;
-        cost = candidateCost;
-    end
-end
-end
-
-function [cost, gradient] = softL1Cost(variogramName, params, lags, semivariance)
-residual = alignest.models.krigingVariogram(variogramName, params, lags) - semivariance;
-cost = sum(sqrt(1 + residual .^ 2) - 1);
-weight = residual ./ sqrt(1 + residual .^ 2);
-gradient = jacobian(variogramName, params, lags).' * weight;
-end
-
-function J = jacobian(variogramName, params, lags)
-% モデルの値のパラメータによる微分（列がパラメータ）
-d = lags(:);
-switch variogramName
-    case "linear"
-        J = [d, ones(size(d))];
-    case "power"
-        logD = zeros(size(d));
-        logD(d > 0) = log(d(d > 0));
-        J = [d .^ params(2), params(1) * d .^ params(2) .* logD, ones(size(d))];
-    case "gaussian"
-        width = max(params(2) * 4 / 7, 1e-12);
-        e = exp(-(d .^ 2) / width^2);
-        J = [1 - e, -params(1) * e .* (2 * d .^ 2 / width^3) * (4 / 7), ones(size(d))];
-    case "exponential"
-        width = max(params(2) / 3, 1e-12);
-        e = exp(-d / width);
-        J = [1 - e, -params(1) * e .* (d / width^2) / 3, ones(size(d))];
-    case "spherical"
-        range = max(params(2), 1e-12);
-        inside = d <= range;
-        ratio = min(d / range, 1);
-        J = [1.5 * ratio - 0.5 * ratio .^ 3, params(1) * inside .* (-1.5 * d / range^2 + 1.5 * d .^ 3 / range^4), ...
-            ones(size(d))];
-end
-end
-
-function start = linearStart(variogramName, shape, lags, semivariance, lower, upper)
-% 形のパラメータを固定すると、モデルは scale（または psill）と nugget の1次式になるので最小二乗で合わせる
-% （spherical で range がすべての距離より短いと形の列が定数になり、係数が決まらない。その場合も解は使えるので警告は出さない）
-unitShape = alignest.models.krigingVariogram(variogramName, [1; shape; 0], lags(:));
-warningState = warning('off', 'MATLAB:rankDeficientMatrix');
-cleanup = onCleanup(@() warning(warningState));
-coefficients = [unitShape, ones(numel(lags), 1)] \ semivariance(:);
-start = min(max([coefficients(1); shape; coefficients(2)], lower), upper);
+start = min(max(start, lower), upper);   % 縮退していなければ PyKrige の初期値はもともと範囲の中
+residual = @(p) alignest.models.krigingVariogram(variogramName, p, lags) - semivariance;
+[params, info] = alignest.optim.leastSquaresTrf(residual, start, lower, upper, loss="soft_l1");
+info.guarded = guarded;
 end

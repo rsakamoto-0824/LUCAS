@@ -153,6 +153,10 @@ switch method.family
                     fitSpatial = @(values) alignest.models.krigingFitPredict(model, values, returnSmoother=method.factorMode == "backfit");
                     result = fitWithFactors(fitSpatial, unit, train, test, y, method, settings, axisNames(k));
                     out.aux(k) = result.nugget;
+                    if result.stabilized
+                        % 連立方程式の条件が悪く、ナゲットを足して解いた（PyKrige の結果とは違う。krigingFitPredict）
+                        out.extra.("krigingJitter_" + axisNames(k)) = result.jitter;
+                    end
                 case "GAM"
                     points = gamPoints(marks, radius);
                     [factorTrain, factorTest] = deal(zeros(numel(train), 0), zeros(numel(test), 0));

@@ -102,7 +102,10 @@ classdef TestPythonReference < matlab.unittest.TestCase
         end
 
         function krigingMatchesPython(testCase)
-            costGap = [];
+            % 同じ係数なら同じ推定値・有効自由度になり、経験バリオグラムも同じになることを確かめる（当てはめの照合は
+            % TestPyKrigeReference）。いま入っている python_reference.json の Kriging は 2026-12 より前の Python 版の値
+            % （method の項目が無い。Universal の経験バリオグラムはドリフトを除いた残差、ナゲットに γ の最大値の 1e-6 倍を
+            % 足す）なので、その場合は同じ安定化を足した係数で連立方程式の作り方だけを確かめる。
             for level = levelNames(testCase)
                 [train, test] = split(testCase, level);
                 features = alignest.basis.distanceFeatures(testCase.Marks.x, testCase.Marks.y, "XYR", 150);
@@ -110,25 +113,23 @@ classdef TestPythonReference < matlab.unittest.TestCase
                     kinds = struct("OK", "ordinary", "UK", "universal");
                     model = alignest.models.krigingSetup(features(train, :), features(test, :), kinds.(item.family), item.variogram, 6);
                     y = testCase.Reference.wafers(item.wafer + 1).measured(train, item.axis + 1);
-                    if model.krigingType == "universal"
-                        residual = y - model.driftBasis * (model.driftBasis.' * y);
-                    else
-                        residual = y;
-                    end
                     label = sprintf("%s %s %s wafer%d axis%d", level, item.family, item.variogram, item.wafer, item.axis);
-                    [lags, semivariance] = alignest.models.krigingEmpiricalVariogram(model, residual);
-                    testCase.verifyEqual(lags, item.lags, 'RelTol', 1e-10, label + " 経験バリオグラムの距離");
-                    testCase.verifyEqual(semivariance, item.semivariance, 'RelTol', 1e-10, label + " 経験バリオグラム");
-                    fixed = alignest.models.krigingFitPredict(model, y, fixedParams=item.params);
+                    current = isfield(item, "method");   % PyKrige 1.7.3 と同じ計算で書き出した値
+                    if current || item.family == "OK"
+                        [lags, semivariance] = alignest.models.krigingEmpiricalVariogram(model, y);
+                        testCase.verifyEqual(lags, item.lags, 'RelTol', 1e-10, label + " 経験バリオグラムの距離");
+                        testCase.verifyEqual(semivariance, item.semivariance, 'RelTol', 1e-10, label + " 経験バリオグラム");
+                    end
+                    params = item.params(:);
+                    if ~current
+                        gamma = alignest.models.krigingVariogram(string(item.variogram), params, model.distance, false);
+                        params(end) = params(end) + 1e-6 * max(max(gamma(:)) + params(end), 1e-12);   % 以前の版の安定化
+                    end
+                    fixed = alignest.models.krigingFitPredict(model, y, fixedParams=params, stabilize=current);
                     testCase.verifyEqual(fixed.prediction, item.prediction, 'AbsTol', 1e-6, label + " 推定値");
                     testCase.verifyEqual(fixed.edf, item.edf, 'AbsTol', 1e-6, label + " 有効自由度");
-                    [~, cost] = alignest.models.krigingFitVariogram(item.variogram, lags, semivariance);
-                    pythonCost = sum(sqrt(1 + (alignest.models.krigingVariogram(item.variogram, item.params, lags) - semivariance) .^ 2) - 1);
-                    costGap(end + 1, 1) = (cost - pythonCost) / max(pythonCost, 1e-12); %#ok<AGROW>
                 end
             end
-            fprintf('Kriging のバリオグラムの当てはめ %d 件：損失の相対差（MATLAB − Python）最大 %.2e\n', numel(costGap), max(costGap));
-            testCase.verifyLessThan(max(costGap), 1e-6, "バリオグラムの当てはめが Python より悪い");
         end
 
         function gamMatchesPython(testCase)

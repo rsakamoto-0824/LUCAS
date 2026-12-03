@@ -223,7 +223,7 @@
 │  ├─ +stats/    統計（正規性検定・ANOVA・パーセント点・JS ダイバージェンス）
 │  ├─ +plot/     図（Wafer マップ・共分散楕円・ヒストグラム・計測マップ・Scan 方向の枠・同心円の区切り・
 │  │             残差の箱ひげ図・処理時間の積み上げ横棒）
-│  └─ +optim/    上下限つきの最小化（GPR のハイパーパラメータの推定。Toolbox 不要）
+│  └─ +optim/    上下限つきの最小化（GPR のハイパーパラメータの推定）と、SciPy と同じ非線形最小二乗（Kriging のバリオグラム）。Toolbox 不要
 ├─ help/         メニュー「ヘルプ」の中身（help.html。exe にも入れる）
 ├─ tests/        自動テスト（runAllTests）と Python 版の基準値（reference/）
 ├─ sample_data/  模擬データ（sample_alignment.xlsx・.csv と作成スクリプト）
@@ -282,7 +282,7 @@
           <tbody>
             <tr><td>GPR（ガウス過程回帰。周期カーネル periodic・ardperiodic を含む）</td><td><code>gprSetup</code>・<code>gprFit</code>・<code>gprPredict</code>・<code>gprKernel</code>（周期カーネルは <code>periodicKernel</code>）・<code>gprKernelChoices</code></td><td><code>GPR_matern52_XYR_basis</code>（カーネル・説明変数・質的変数の扱い）</td></tr>
             <tr><td>TPS・RBF</td><td><code>tpsFitPredict</code>・<code>rbfFitPredict</code>・<code>spatialBackfit</code></td><td><code>TPS_XYR</code>、<code>RBF_gaussian_XYR_backfit</code></td></tr>
-            <tr><td>Kriging</td><td><code>krigingSetup</code>・<code>krigingFitPredict</code>・<code>krigingVariogram</code></td><td><code>OK_exponential_XYR</code>、<code>UK_spherical_XYR</code></td></tr>
+            <tr><td>Kriging</td><td><code>krigingSetup</code>・<code>krigingFitPredict</code>・<code>krigingVariogram</code>・<code>krigingFitVariogram</code>（PyKrige 1.7.3 と同じ計算。<code>optim.leastSquaresTrf</code>）</td><td><code>OK_exponential_XYR</code>、<code>UK_spherical_XYR</code></td></tr>
             <tr><td>GAM</td><td><code>gamSetup</code>・<code>gamShapeFit</code>・<code>gamFitPredict</code>・<code>stationaryKernel</code></td><td><code>GAM_XYR</code>、<code>GAM_XYR_gp-xy</code>（ガウス過程 matern52）、<code>GAM_XYR_gp-xy_matern32</code></td></tr>
             <tr><td>多項式・RT モデル</td><td><code>polynomialFitPredict</code>・<code>rtFitPredict</code></td><td><code>XY5</code>、<code>RT5</code></td></tr>
             <tr><td>Fringe Zernike</td><td><code>zernikeFitPredict</code>（項の並びは <code>basis.fringeZernikeModes</code>。Backfitting では当てはめ行列を返す）・<code>spatialBackfit</code></td><td><code>FringeZ_k4</code>（次数 k：Z1〜Z(k+1)²）、<code>FringeZ_k4_backfit</code></td></tr>

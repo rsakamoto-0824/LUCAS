@@ -621,6 +621,16 @@ Excel の行数の上限（1,048,576 行）を超える場合は、計算する�
 - 「バリオグラム」の **spherical** を選ぶ。γ(d) = psill·(3d/(2·range) − d³/(2·range³)) + nugget（d ≤ range）、psill + nugget（d > range）。PyKrige の spherical と同じ式・初期値・範囲・soft_l1 損失で当てはめる。
 - 球形モデルは説明変数が3次元までなら正定値が保証される。このツールの説明変数（X,Y・X,Y,半径）はどちらも3次元以下（連続値の列を足すと4次元以上になり、保証はなくなる）。
 
+**Kriging の計算（PyKrige 1.7.3 と同じ）**
+
+- 通常 Kriging・Universal Kriging とも、同じ学習点・評価点・座標・成分なら PyKrige 1.7.3 と同じ点別予測になるように計算する。説明変数 X,Y は PyKrige の `OrdinaryKriging`・`UniversalKriging`（2次元）、X,Y,半径 は `OrdinaryKriging3D`・`UniversalKriging3D`（3次元）に当たる（等方・ユークリッド距離・全学習点・`nlags=6`・`weight=False`。Universal のドリフトは `regional_linear`）。連続値の列を足して4次元以上にした場合は同じ式を広げたもので、PyKrige には対応するものが無い。
+- 経験バリオグラム：点の組の距離の最小〜最大を6等分した区間ごとの平均（最後の端は +0.001）。通常・Universal とも計測値そのもので求める。
+- 当てはめ：PyKrige と同じ初期値・上下限・soft_l1 損失を、SciPy の `least_squares`（信頼領域反射法、前進差分、ftol = xtol = gtol = 1e-8、評価は 300 回まで）を移した `alignest.optim.leastSquaresTrf` で解く。初期値は PyKrige と同じ1つだけ（以前のように複数の初期値から損失の最も小さい解を選ぶことはしない）。
+- 推定：PyKrige と同じ形の連立方程式を通常の逆行列で解く。評価点が学習点と重なる（距離 1e-10 以下）ときは計測値をそのまま返す（PyKrige の `exact_values=True`）。
+- 数値の安定化（LUCAS 独自）：連立方程式の逆条件数が 1e-10 より小さいとき（ナゲットが 0 に近い gaussian など。倍精度では 6 桁ほどしか残らず、PyKrige でも推定値が大きく崩れる）だけ、ナゲットに γ の最大値の 1e-6 倍を足して解き直す。このときは結果の「ハイパーパラメータ」に `krigingJitter_X`・`krigingJitter_Y`（足した値）が出る。この場合の推定値は PyKrige とは違う。
+- 有効自由度（edf）は LUCAS 独自の値で、学習点をナゲットを測定誤差とみなして推定する平滑化行列のトレース。
+- 1次を除く（`evaluation.removeLinear`）・質的変数の Backfitting は LUCAS 独自の処理で、これらを使うと PyKrige とは比べられない。
+
 **GAM の形状関数（スプライン・ガウス過程回帰）**
 
 - 「GAM」の下の **形状関数** で、X・Y（2次元の項）、半径の項ごとに **スプライン**（従来の P-spline）と **ガウス過程回帰** のチェックを付ける。チェックした組み合わせをすべて評価する（例：X・Y で両方、半径でスプラインだけなら2通り）。項ごとに1つ以上選ぶ。半径の項は説明変数が X,Y,半径 のときだけ使う。初期値はすべてスプライン（従来と同じ結果）。
@@ -884,6 +894,8 @@ TPS・RBF・Kriging（通常）・Universal Kriging・Fringe Zernike の右側�
 ## 動作確認
 
 
+**2026-12-04 の確認（Kriging を PyKrige 1.7.3 に合わせた版）**：MATLAB R2022b（macOS）で、53 クラス・375 件すべて成功（1クラスずつ `matlab -batch` で実行）。足したもの：`tests/TestPyKrigeReference.m`（PyKrige 1.7.3 との点ごとの照合：自動の当てはめ 240 件・以前の版で解が分かれた 20 Shot の Universal power・係数を与えた推定 80 件（exact_values）・pseudo_inv・評価と未知の座標の推定が同じ計算を使うこと。結果は下の「PyKrige 1.7.3 との照合」の表）。直したもの：`tests/TestPythonReference.m` の Kriging（python_reference.json の Kriging は以前の版の値なので、同じ安定化を足した係数で連立方程式の作り方を確かめる）。Windows の MATLAB での照合とスタンドアローン版のビルドは未確認。
+
 **2026-12-03 の確認（5回目）**：MATLAB R2022b（macOS）で、52 クラス・370 件すべて成功（1クラスずつ実行）。足したもの：`tests/TestRotationPreviewAdditions.m`（通常版で計測マップを評価に使って評価まで、表のプレビューの文字、列の対応のプレビューと値の例、一覧の高さ（右クリックのメニュー・上限と下限・後から作るタブ）、SQL の色分け、SQL の窓）。FB 検証のベクトル場の図 × 表示のすべての組み合わせ（`tests/TestResultsRotationAdditions.m`）、「8. 計測Mapローテ」のボタンの位置と色（`tests/TestAppConsistency.m`）も確かめる。画面がロックされていたため、見た目と一覧の下の端のドラッグ（実際のマウス操作）は確かめていない。
 
 **2026-12-03 の確認（4回目）**：MATLAB R2022b（macOS）で、51 クラス・364 件すべて成功（1クラスずつ実行）。足したもの：`tests/TestEditionMapAdditions.m`（版の表示とヘルプは Pro 版だけ、通常版の説明文にヘルプを出さない、通常版の D 最適と GPR の質的変数のプルダウン、ばらつき分解の縦軸の切り替え（タブを後から作る画面）、「4. Wafer ごとのマップ」の図 × 表示 × 図の内容 × Wafer・平均のすべての組み合わせ）。画面がロックされていたので、新しいマップの見た目（画像）は確かめていない。
@@ -907,9 +919,21 @@ Python 版との照合（[tests/TestPythonReference.m](tests/TestPythonReference
 | GPR（ハイパーパラメータ固定）の目的関数・勾配・推定値 | 丸め誤差の範囲で一致（10通りの カーネル × 説明変数 × 質的変数） |
 | GPR（最適化まで含む） | 対数周辺尤度の差の中央値 3e−11、真値に対する RMSE の差は最大 0.04%（72件） |
 | TPS・XY5・RT4/RT5・指標 | 丸め誤差の範囲で一致 |
-| Kriging | 経験バリオグラムと、同じバリオグラムでの推定値が一致。当てはめは96件すべてで Python と同じかより良い |
+| Kriging | 同じバリオグラムでの推定値・有効自由度が一致（基準値は 2026-12 より前の Python 版。PyKrige との照合は下の表） |
 | GAM | λ を固定した REML 基準・推定値が一致（24件）。λ の選び方の違いによる推定値の差は最大 0.004 nm |
 | 制約付き I 最適 | 基準値 tr(M⁻¹) は Python の 0.9996〜1.0016 倍 |
+
+PyKrige 1.7.3 との照合（[tests/TestPyKrigeReference.m](tests/TestPyKrigeReference.m)）は、同じ模擬データ3枚・10/20 Shot で、X,Y（2次元）・X,Y,半径（3次元）× 通常・Universal × 5 種類のバリオグラム × X・Y 成分を点ごとに比べる。基準値は `tests/reference/make_pykrige_reference.py`（pykrige 1.7.3・numpy 2.5.1・scipy 1.18.0）で作る。
+
+| 照合の対象 | 結果 |
+| --- | --- |
+| 経験バリオグラム（240件） | 丸め誤差の範囲で一致（距離は相対 1e−12、値は相対 1e−10 以内） |
+| 自動の当てはめ後の推定値（条件の良い236件） | 224件は差が 1e−6 nm 以内。残り12件の差（最大 0.085 nm）は、PyKrige 自身の結果のぶれ（SciPy の止める条件 ftol = 1e−8・評価 300 回の上限と、丸め誤差ほどの入力のずれで変わる幅。最大 0.097 nm）の 3 倍以内。ぶれが 1e−7 nm 以下の150件はすべて 1e−6 nm 以内 |
+| 自動の当てはめ後の推定値（条件の悪い4件） | ナゲットが 0 に近い gaussian（連立方程式の逆条件数 2.7e−15〜3.8e−12）。LUCAS は安定化するので PyKrige とは違い、真値に対する RMSE は LUCAS 2.9〜3.5 nm、PyKrige 10.0〜28.8 nm。安定化しない場合も、PyKrige との差は最大 0.35 nm（丸め誤差が大きく増えるため） |
+| 以前の版で解が分かれた例（20 Shot・Wafer 0・X・X,Y,半径・power・Universal） | 推定値の差 1.5e−8 nm。真値に対する RMSE は 2.82 nm（以前の版は 6.50 nm） |
+| 係数を与えた推定（80件） | 条件の良い76件は exact_values=True・False とも 1e−6 nm 以内（最大 1.5e−7 nm）。学習点と重なる点は計測値そのもの |
+| pseudo_inv=True（3件） | 逆条件数 2.5e−9・1.7e−5 の2件は 1e−6 nm 以内、1.2e−11 の1件は 1.9e−5 nm |
+| 評価・未知の座標の推定 | どちらも同じ Kriging の計算（`krigingFitPredict`）を使う |
 
 基準値には削除した説明変数 XYRT（方位角 T）の組も含まれるが、照合からは外している。照合用の基準値は、リポジトリの直下で `.venv/bin/python matlab_app/tests/reference/make_python_reference.py` を実行すると作り直せる。
 サンプルデータは `.venv/bin/python matlab_app/sample_data/make_sample_data.py` で CSV を作り、MATLAB の `writetable` で Excel にした。
