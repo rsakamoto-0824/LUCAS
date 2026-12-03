@@ -845,7 +845,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                 @(~, ~) app.onMakeMarkLayoutGrid(), 'Tooltip', ['入力を「画面で入力する座標」にして、候補の Mark を格子に' ...
                 '置きます（今の座標と置き換えます）。']);
             place(c.markOptMakeGrid, 1, 9);
-            rowButtons = uigridlayout(gridControls, [1, 4], 'ColumnWidth', {'fit', 'fit', 'fit', '1x'}, 'Padding', 0);
+            rowButtons = uigridlayout(gridControls, [1, 5], 'ColumnWidth', {'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 0);
             place(rowButtons, 2, [1, 9]);
             c.markOptAddRow = uibutton(rowButtons, 'Text', '行を足す', 'ButtonPushedFcn', @(~, ~) app.onAddMarkLayoutRow(), ...
                 'Tooltip', '画面で入力する座標に行を足します（X・Y を入れると候補の Mark になります）。');
@@ -853,6 +853,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
                 @(~, ~) app.onDeleteMarkLayoutRows());
             c.markOptClearRequired = uibutton(rowButtons, 'Text', '指定をすべて外す', 'ButtonPushedFcn', ...
                 @(~, ~) app.onClearMarkLayoutRequired(), 'Tooltip', '必ず計測・計測しないの指定をすべて外します。');
+            place(figureOutputButtons(app, rowButtons, "markLayoutCandidate", "候補のMark.png"), 1, 5);   % 右の図
             c.markOptCandidateTable = uitable(candidateBody, 'ColumnName', {'No', 'X [mm]', 'Y [mm]', '計測済み|Shot 数', ...
                 '必ず|計測', '計測|しない'}, 'ColumnFormat', {'numeric', 'numeric', 'numeric', 'char', 'logical', 'logical'}, ...
                 'RowName', {}, 'ColumnWidth', {68, 116, 116, 132, 100, 100}, 'Data', cell(0, 6), ...
@@ -922,7 +923,7 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             c.markOptOutlierSize = uieditfield(noiseGrid, 'numeric', 'Limits', [0, Inf], 'ValueChangedFcn', onShape, ...
                 'Tooltip', '飛び値の大きさ [nm]（向きは乱数。X・Y の両方に足します）。');
             place(c.markOptOutlierSize, 1, 8);
-            actionGrid = uigridlayout(shapeControls, [1, 4], 'ColumnWidth', {'fit', 'fit', 70, 'fit'}, 'Padding', 0);
+            actionGrid = uigridlayout(shapeControls, [1, 5], 'ColumnWidth', {'fit', 'fit', 70, 'fit', 'fit'}, 'Padding', 0);
             place(actionGrid, 3, 1);
             c.markOptGenerate = primaryButton(app, actionGrid, '乱数で Shot を生成する', @(~, ~) app.onGenerateMarkLayoutShapes());
             place(c.markOptGenerate, 1, 1);
@@ -934,6 +935,9 @@ classdef (Abstract) MarkLayoutTab < appui.Core
             c.markOptSaveShape = uibutton(actionGrid, 'Text', '図を画像で保存…', 'ButtonPushedFcn', ...
                 @(~, ~) app.saveFigureWithDialog("markLayoutShape", 'random_shot_shape.png'));
             place(c.markOptSaveShape, 1, 4);
+            c.markOptCopyShape = uibutton(actionGrid, 'Text', '図をコピー', 'Tooltip', app.COPY_TOOLTIP, ...
+                'ButtonPushedFcn', @(source, ~) app.onCopyFigure("markLayoutShape", source));
+            place(c.markOptCopyShape, 1, 5);
             shapePanel = uipanel(shapeGrid, 'BorderType', 'none');
             place(shapePanel, 2, 1);
             shapeAxes = uigridlayout(shapePanel, [1, 3], 'Padding', 0, 'ColumnSpacing', 4);

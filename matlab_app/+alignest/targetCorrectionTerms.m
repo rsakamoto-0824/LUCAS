@@ -11,6 +11,7 @@ AXIS_NAMES = ["dx", "dy"];
 choice = alignest.targetCorrectionChoice(settings);
 excluded = choice.excludedTerms;
 choice.excludedTerms = strings(1, 0);   % 一覧にはすべての項を出す
+choice.perShotReduce = false;           % 1点だけで項の名前を作るので、点が足りない Shot の項を減らさない
 % 項の名前・べきは alignest.overlayDesign と同じにする（1つの Shot・1点の置き場で設計行列の列の説明だけを作る）
 marks = struct("Xmm", 0, "Ymm", 0, "markXmm", 0, "markYmm", 0, "shotIndex", 1);
 parts = cell(2, 1);

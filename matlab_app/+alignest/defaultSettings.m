@@ -118,8 +118,10 @@ settings.overlay.perShotFormula = struct("dx", "k1 + k3*x + k5*y", "dy", "k2 + k
 % alignest.targetCorrectionChoice）。excludedTerms はチェックを外した項（alignest.overlayTermKeys。0次・1次は外さない）
 settings.targetCorrection.waferOrder = 1;           % Wafer 成分の次数（0 = なし、1〜5）
 settings.targetCorrection.shotCommon = "none";      % Shot 共通成分：none・linear・quadratic・asml・canon・nikon・custom
-settings.targetCorrection.perShot = "linear";       % Shot ごとの成分：none・translation・linear
+settings.targetCorrection.perShot = "linear";       % Shot ごとの成分：shotCommon と同じ選択肢（以前の translation も読める）
 settings.targetCorrection.excludedTerms = strings(1, 0);
+settings.targetCorrection.shortage = "reduce";      % 点が足りない Shot：reduce（その Shot だけ Shot ごとの成分の項を次数の高い
+                                                    % 方から減らす）・none（減らさない。決まらない係数は 0 にする）
 
 % Shot 高次補正の評価（「6. Shot高次補正」のタブ。alignest.highOrderOptions。推定の評価には使わない）
 settings.highOrder.maker = "custom";       % 補正の式：asml（k1〜k19 の全項）・canon・nikon（Overlay 計測ルールの式）・

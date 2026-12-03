@@ -8,6 +8,8 @@ function choice = targetCorrectionChoice(settings)
 %                    （2次 k1〜k12）・"asml"・"canon"・"nikon"（Shot 高次補正の式）・"custom"（カスタム k1〜k38）
 %     perShot      ：Shot ごとの成分（Shot ごとに別の係数）：shotCommon と同じ選択肢（"none"・"linear"・"quadratic"・"asml"・
 %                    "canon"・"nikon"・"custom"）。以前の設定の "translation"（並進 k1・k2）も読める
+%     shortage     ："reduce"（既定。Shot ごとの成分で、点が項の数より少ない Shot だけ、項を次数の高い方から次数ごとに減らす）・
+%                    "none"（減らさない。決まらない係数は 0 にする）
 %     excludedTerms：使わない項（alignest.overlayTermKeys の文字："成分|dx|x のべき,y のべき"）。0次・1次の項は外さない
 %   未知の座標の推定値を足すと Shot 内の点が増えるので、「2. 面内推定の設定」の Overlay 補正（基準の補正）より高次の式で
 %   補正できる。設定が無い（以前の設定）・読めない値は初期値（alignest.defaultSettings）を使う。
@@ -47,6 +49,11 @@ choice.shotTerms = [];
 choice.perShot = perShot;
 choice.perShotTerms = [];
 choice.excludedTerms = reshape(string(source.excludedTerms), 1, []);
+shortage = lower(string(source.shortage));
+if ~(isscalar(shortage) && any(shortage == ["reduce", "none"]))
+    error('alignest:targetCorrection', '点が足りない Shot の扱いは reduce・none のどちらかです: %s', strjoin(shortage, "・"));
+end
+choice.perShotReduce = shortage == "reduce";   % alignest.overlayDesign：点が足りない Shot だけ項を次数ごとに減らす
 choice.enabled = waferOrder > 0 || shotCommon ~= "none" || perShot ~= "none";
 choice.modelName = "「5. 未知の座標の推定」の補正モデル";
 parts = strings(1, 0);
@@ -66,5 +73,8 @@ else
 end
 if ~isempty(choice.excludedTerms)
     choice.description = choice.description + sprintf("（外した項 %d）", numel(choice.excludedTerms));
+end
+if choice.perShotReduce && perShot ~= "none"
+    choice.description = choice.description + "（点が足りない Shot は項を次数ごとに減らす）";
 end
 end

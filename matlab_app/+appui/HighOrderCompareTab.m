@@ -509,16 +509,17 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
             c.highOrderCompareTable = uitable(uigridlayout(c.highOrderCompareTableTab, [1, 1], 'Padding', 4), ...
                 'RowName', {}, 'Data', table(), 'ColumnWidth', {170, 40, 90, 90, 90, 90, 90, 90, 90, 76, 90, 60, 60, 60, 70, 'auto'});
             c.highOrderCompareChartTab = uitab(results, 'Title', '図');
-            chartGrid = uigridlayout(c.highOrderCompareChartTab, [2, 3], 'RowHeight', {'fit', '1x'}, 'ColumnWidth', ...
-                {'fit', 260, '1x'}, 'Padding', 4, 'RowSpacing', 2);
+            chartGrid = uigridlayout(c.highOrderCompareChartTab, [2, 4], 'RowHeight', {'fit', '1x'}, 'ColumnWidth', ...
+                {'fit', 260, '1x', 'fit'}, 'Padding', 4, 'RowSpacing', 2);
             label(chartGrid, '図の値', 1, 1);
             c.highOrderCompareMetric = uidropdown(chartGrid, 'Items', {'高次補正の |平均|+3σ', ...
                 '高次補正の |残差| 95% 点', '高次補正の |残差| 中央値', '内周の Shot の |平均|+3σ', ...
                 '外周の Shot の |平均|+3σ'}, 'ItemsData', {'highOrder', 'highOrderP95', 'highOrderMedian', ...
                 'highOrderInner', 'highOrderOuter'}, 'ValueChangedFcn', @(~, ~) app.drawHighOrderComparisonChart());
             place(c.highOrderCompareMetric, 1, 2);
+            place(figureOutputButtons(app, chartGrid, "highOrderCompare", "Shot高次補正の比較.png"), 1, 4);
             c.highOrderComparePanel = uipanel(chartGrid, 'BorderType', 'none');
-            place(c.highOrderComparePanel, 2, [1, 3]);
+            place(c.highOrderComparePanel, 2, [1, 4]);
             c.highOrderCompareAxes = uiaxes(uigridlayout(c.highOrderComparePanel, [1, 1], 'Padding', 0));
             c.highOrderCompareInfo = uilabel(grid, 'WordWrap', 'on', 'Text', '');
             place(c.highOrderCompareInfo, 3, 1);
@@ -727,7 +728,8 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
             tab = uitab(outputs, 'Title', 'Wafer の比較');
             c.highOrderWaferTab = tab;
             grid = uigridlayout(tab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 6, 'RowSpacing', 4);
-            controls = uigridlayout(grid, [1, 6], 'ColumnWidth', {'fit', '1.4x', 'fit', '0.6x', 'fit', '1x'}, 'Padding', 0);
+            controls = uigridlayout(grid, [1, 7], 'ColumnWidth', {'fit', '1.4x', 'fit', '0.6x', 'fit', '1x', 'fit'}, ...
+                'Padding', 0);
             onDraw = @(~, ~) app.drawHighOrderWaferComparison();
             label(controls, '表示', 1, 1);
             c.highOrderWaferView = uidropdown(controls, 'Items', {'k パラメータ', '残差'}, 'ItemsData', {'value', 'residual'}, ...
@@ -742,6 +744,7 @@ classdef (Abstract) HighOrderCompareTab < appui.Core
             c.highOrderWaferStatistic = uidropdown(controls, 'Items', {'|平均|+3σ', '|残差| 95% 点', '|残差| 中央値'}, ...
                 'ItemsData', {'meanPlus3Sigma', 'p95', 'median'}, 'ValueChangedFcn', onDraw);
             place(c.highOrderWaferStatistic, 1, 6);
+            place(figureOutputButtons(app, controls, "highOrderWafer", "Waferの比較.png"), 1, 7);
             panel = uipanel(grid, 'BorderType', 'none');
             place(panel, 2, 1);
             % 残差は dx・dy の図を左右に並べる（k パラメータは左の図だけ。右の列は幅 0）

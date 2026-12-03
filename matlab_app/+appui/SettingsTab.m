@@ -6,6 +6,7 @@ classdef (Abstract) SettingsTab < appui.Core
 
     properties (Constant, Access = {?appui.Core})
         METHOD_COLUMN_SPACING = 16    % 「比べる手法」の3列の間隔 [px]
+        DESIGN_ORDER_MAX = 8          % 最適計画の基準モデルの次数の上限（alignest.designModels と同じ）
         METHOD_LIST_HEIGHT = 64       % 「比べる手法」の連続値の列・その他の列の一覧の高さ [px]
         METHOD_KERNEL_HEIGHT = 170    % 「比べる手法」の GPR のカーネルの一覧の高さ [px]（質的変数の扱いの6行と同じくらい）
         METHOD_NUMBER_WIDTH = 70      % 「比べる手法」の次数・ν・λ の入力欄の幅 [px]
@@ -242,14 +243,15 @@ classdef (Abstract) SettingsTab < appui.Core
             heading(s, 'I 最適・D 最適（交換法）', 20);
             label(s, 'I 最適の基準モデル', 21, [1, 2]);
             % I 最適の基準モデル：次数と説明変数（X・Y・半径、または X・Y の多項式。alignest.basis.designPolynomial）
-            designGrid = uigridlayout(s, [1, 2], 'ColumnWidth', {70, '1x'}, 'Padding', 0);
+            designGrid = uigridlayout(s, [1, 2], 'ColumnWidth', {90, '1x'}, 'Padding', 0);
             place(designGrid, 22, 1);
-            c.designOrder = uispinner(designGrid, 'Limits', [1, 8], 'RoundFractionalValues', 'on', 'ValueChangedFcn', ...
-                onChange, 'Tooltip', '基準モデルの多項式の次数。');
-            c.designFeatures = uidropdown(designGrid, 'Items', {'X, Y, 半径', 'X, Y'}, 'ItemsData', {'XYR', 'XY'}, ...
-                'ValueChangedFcn', onChange, 'Tooltip', ['基準モデルの説明変数。X, Y, 半径：X・Y・半径 r の多項式' ...
-                '（r の偶数乗は X・Y の多項式と同じなので、X・Y の多項式と r × X・Y の多項式。5次で 36 項）。X, Y：X・Y の' ...
-                '多項式（5次で 21 項）。']);
+            c.designOrder = uieditfield(designGrid, 'text', 'Value', '5', 'ValueChangedFcn', onChange, 'Tooltip', ...
+                ['基準モデルの多項式の次数（1〜8）。空白で区切って複数入れると（例：3 4 5）、次数ごとに I 最適・D 最適の' ...
+                '学習パターンを作って比べます（学習パターンの名前に「（5次 XY半径）」のように付きます）。']);
+            c.designFeatures = uidropdown(designGrid, 'Items', {'X, Y, 半径', 'X, Y', 'X, Y と X, Y, 半径を比べる'}, ...
+                'ItemsData', {'XYR', 'XY', 'both'}, 'ValueChangedFcn', onChange, 'Tooltip', ['基準モデルの説明変数。' ...
+                'X, Y, 半径：X・Y・半径 r の多項式（r の偶数乗は X・Y の多項式と同じなので、X・Y の多項式と r × X・Y の' ...
+                '多項式。5次で 36 項）。X, Y：X・Y の多項式（5次で 21 項）。比べる：両方で学習パターンを作って比べます。']);
             % 初期配置の数の欄は文字の右隣。時間の目安は下の行（目安の文が長くても入力欄が縦に伸びないように格子に入れる）
             startsGrid = uigridlayout(s, [1, 2], 'ColumnWidth', {'fit', app.SAMPLING_SPINNER_WIDTH}, 'Padding', 0);
             place(startsGrid, 23, [1, 2]);
@@ -727,8 +729,12 @@ classdef (Abstract) SettingsTab < appui.Core
             c.quadrants.Value = s.sampling.constraints.quadrants;
             c.scanConstraint.Value = s.sampling.constraints.scanDirection;
             c.slack.Value = s.sampling.constraints.slack;
-            c.designOrder.Value = s.sampling.designOrder;
-            c.designFeatures.Value = char(string(fieldOr(s.sampling, "designFeatures", "XYR")));
+            c.designOrder.Value = char(strjoin(string(s.sampling.designOrder(:).'), " "));
+            features = unique(string(fieldOr(s.sampling, "designFeatures", "XYR")));
+            if numel(features) > 1
+                features = "both";   % 両方を比べる
+            end
+            c.designFeatures.Value = char(features);
             c.exchangeStarts.Value = s.sampling.exchangeStarts;
             c.outerRadius.Value = s.evaluation.outerRadiusMm;
             c.removeLinear.Value = s.evaluation.removeLinear;
@@ -927,8 +933,15 @@ classdef (Abstract) SettingsTab < appui.Core
             s.sampling.constraints.quadrants = c.quadrants.Value;
             s.sampling.constraints.scanDirection = c.scanConstraint.Value;
             s.sampling.constraints.slack = c.slack.Value;
-            s.sampling.designOrder = c.designOrder.Value;
-            s.sampling.designFeatures = string(c.designFeatures.Value);
+            [orders, ok] = parseNumbers(c.designOrder.Value);
+            if ok && ~isempty(orders) && all(orders == round(orders)) && all(orders >= 1 & orders <= app.DESIGN_ORDER_MAX)
+                s.sampling.designOrder = unique(orders);   % 正しくないときは前の値のまま（validateSettings で知らせる）
+            end
+            features = string(c.designFeatures.Value);
+            if features == "both"
+                features = ["XY", "XYR"];
+            end
+            s.sampling.designFeatures = features;
             s.sampling.exchangeStarts = c.exchangeStarts.Value;
             s.evaluation.outerRadiusMm = c.outerRadius.Value;
             s.evaluation.removeLinear = c.removeLinear.Value;
@@ -1074,6 +1087,11 @@ classdef (Abstract) SettingsTab < appui.Core
             if c.zoneConstraint.Value && (~ok || isempty(values) || any(values <= 0 | values >= radiusMm))
                 text = sprintf("⚠ 半径の制約の区切りは 0 より大きく %g mm より小さい半径 [mm] を空白で区切って入れて" + ...
                     "ください（使わないなら「半径」のチェックを外す）。", radiusMm);
+            end
+            [orders, ok] = parseNumbers(c.designOrder.Value);
+            if ~ok || isempty(orders) || any(orders ~= round(orders)) || any(orders < 1 | orders > app.DESIGN_ORDER_MAX)
+                text = strtrim(text + " " + sprintf("⚠ 最適計画の基準モデルの次数は 1〜%d の整数を空白で区切って入れて" + ...
+                    "ください（例：5、または 3 4 5）。", app.DESIGN_ORDER_MAX));
             end
             c.zoneError.Text = text;
             messages = [messages; text(text ~= "")];

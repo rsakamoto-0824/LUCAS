@@ -4,7 +4,8 @@ function varianceBars(valueAx, percentAx, result, axisName, options)
 %   alignest.plot.varianceBars(valueAx, percentAx, result, axisName)
 %   alignest.plot.varianceBars(..., quantity="sigma3", unitLabel="nm", showLegend=true, categoryLabels=棒の名前)
 %   quantity："sigma3"（全体の 3σ を段の分散の割合で分けた「3σ の配分」の積み上げ。分散は足せるので、棒の高さは全体の
-%   3σ（◆）と同じ）・"variance"（段の分散の積み上げ。足すと全体の分散）。
+%   3σ（◆）と同じ）・"sigma3Each"（段ごとに分散を分けてから 3√（段の分散）にした値を、段ごとの棒で並べる。足しても
+%   全体の 3σ にはならないので積み上げない。◆ は全体の 3σ）・"variance"（段の分散の積み上げ。足すと全体の分散）。
 %   棒は result.categories（横に並べる）、色は段（result.components。Lot 間・Wafer 間・Shot 間・その他。段の色は図を
 %   またいで同じ）。割合の図には、5% 以上の段に割合の数字を書く。axisName：描く軸（result.axes の1つ）。
 arguments
@@ -12,7 +13,7 @@ arguments
     percentAx
     result struct
     axisName (1, 1) string
-    options.quantity (1, 1) string {mustBeMember(options.quantity, ["sigma3", "variance"])} = "sigma3"
+    options.quantity (1, 1) string {mustBeMember(options.quantity, ["sigma3", "sigma3Each", "variance"])} = "sigma3"
     options.unitLabel (1, 1) string = "nm"
     options.showLegend (1, 1) logical = true
     options.categoryLabels (1, :) string = strings(1, 0)
@@ -46,7 +47,7 @@ mine = result.table(result.table.axis == axisName, :);
 totals = result.totals(result.totals.axis == axisName, :);
 nCategories = numel(categories);
 nComponents = numel(components);
-[variances, sigmas, percents] = deal(zeros(nCategories, nComponents));
+[variances, sigmas, percents, eachSigmas] = deal(zeros(nCategories, nComponents));
 totalSigma = zeros(nCategories, 1);
 for c = 1:nCategories
     for k = 1:nComponents
@@ -54,6 +55,7 @@ for c = 1:nCategories
         if ~isempty(row)
             variances(c, k) = row.variance(1);
             sigmas(c, k) = row.sigma3Share(1);   % 3σ の配分（全体の 3σ × 分散の割合。足すと全体の 3σ）
+            eachSigmas(c, k) = row.sigma3(1);    % 段だけの 3σ（3√段の分散）
             percents(c, k) = row.percent(1);
         end
     end
@@ -64,12 +66,17 @@ for c = 1:nCategories
 end
 variances(~isfinite(variances)) = 0;
 sigmas(~isfinite(sigmas)) = 0;
+eachSigmas(~isfinite(eachSigmas)) = 0;
 percents(~isfinite(percents)) = 0;
 totalSigma(~isfinite(totalSigma)) = 0;
 if options.quantity == "sigma3"
     values = sigmas;
     valueLabel = "3σ [" + options.unitLabel + "]";
     valueTitle = "3σ の配分の積み上げ（" + axisName + "。全体の 3σ を分散の割合で分ける）";
+elseif options.quantity == "sigma3Each"
+    values = eachSigmas;
+    valueLabel = "3σ [" + options.unitLabel + "]";
+    valueTitle = "段ごとの 3σ（" + axisName + "。3√段の分散。◆ は全体の 3σ）";
 else
     values = variances;
     valueLabel = "分散 [" + options.unitLabel + "²]";
@@ -84,17 +91,27 @@ for p = 1:2
     cla(ax, 'reset');
     legend(ax, 'off');
     ax.Visible = 'on';
+    style = 'stacked';
+    if p == 1 && options.quantity == "sigma3Each"
+        style = 'grouped';   % 段だけの 3σ は足せないので積み上げない
+    end
     if nCategories == 1
         % 1本だけのときは、空の2本目を足す（行が1つだと段ごとの棒と読まれるため）
-        bars = bar(ax, [1, 2], [data{p}; nan(1, size(data{p}, 2))], 'stacked');
+        bars = bar(ax, [1, 2], [data{p}; nan(1, size(data{p}, 2))], style);
     else
-        bars = bar(ax, 1:nCategories, data{p}, 'stacked');
+        bars = bar(ax, 1:nCategories, data{p}, style);
     end
     for k = 1:numel(bars)
         set(bars(k), 'FaceColor', colors(k, :), 'EdgeColor', 'none', 'DisplayName', components(k));
         if nCategories <= NARROW_COUNT
             bars(k).BarWidth = NARROW_BAR_WIDTH;
         end
+    end
+    if p == 1 && options.quantity == "sigma3Each"
+        hold(ax, 'on');
+        plot(ax, 1:nCategories, totalSigma, 'd', 'MarkerSize', TOTAL_MARKER_SIZE, 'MarkerFaceColor', TOTAL_COLOR, ...
+            'MarkerEdgeColor', TOTAL_COLOR, 'LineStyle', 'none', 'DisplayName', TOTAL_NAME);
+        hold(ax, 'off');
     end
     if p == 1 && options.quantity == "sigma3"
         drawSigmaLabels(ax, values, totalSigma, textColors, struct("markerSize", TOTAL_MARKER_SIZE, ...
@@ -116,6 +133,12 @@ for p = 1:2
     box(ax, 'on');
 end
 ylim(percentAx, [0, 100]);
+if options.quantity == "sigma3Each"
+    top = max([values(:); totalSigma]);
+    if top > 0
+        ylim(valueAx, [0, 1.08 * top]);
+    end
+end
 if options.quantity == "sigma3"
     top = max([sum(values, 2); totalSigma]);
     if top > 0
@@ -137,7 +160,7 @@ for c = 1:nCategories
 end
 hold(percentAx, 'off');
 if ~isempty(options.legendAxes)
-    drawSharedLegend(options.legendAxes, components, colors, options.quantity == "sigma3", TOTAL_NAME, TOTAL_COLOR, ...
+    drawSharedLegend(options.legendAxes, components, colors, options.quantity ~= "variance", TOTAL_NAME, TOTAL_COLOR, ...
         TOTAL_MARKER_SIZE);
 elseif options.showLegend
     legend(percentAx, 'Location', 'eastoutside', 'Interpreter', 'none', 'Box', 'off');

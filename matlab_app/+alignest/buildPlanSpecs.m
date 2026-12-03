@@ -30,6 +30,10 @@ function specs = buildPlanSpecs(sampling)
 %   group は結果を集計するときの列（ランダムの繰り返しは同じ group にまとめる）。選び方が1つなら "20 Shot"、
 %   2つ以上なら選び方の名前を付けて "I最適 20 Shot"・"D最適 20 Shot" のようにする（Excel のパターンは名前、優先順は
 %   名前と Shot 数。Excel の列が2つ以上の優先順・パターンと優先順が混ざるときも名前を付ける）。
+%   最適計画（ioptimal・doptimal・mark・markd）は、基準モデルの組（sampling.designOrder の次数 × designFeatures の説明変数。
+%   alignest.designModels）ごとに作る。組が2つ以上なら、名前と group に組の名前を付ける（"I最適 20 Shot（5次 XY）"）。
+%   組が2つ以上なら spec.designOrder・designFeatures がその組（組が1つのとき・ほかの選び方は NaN・""で、計画を作るときの
+%   sampling の値を使う）。
 %   選び方は、選んだ順によらず画面の表示順（I 最適 → D 最適 → Sobol 列 → ポアソンディスク → ランダム → Excel → Mark 単位
 %   （I・D・Sobol 列・ポアソンディスク・ランダム））に並べる。
 ORDER = ["ioptimal", "doptimal", "sobol", "poisson", "random", "excel", alignest.markPlanTypes()];
@@ -46,13 +50,32 @@ if isempty(methods)
     error('alignest:samplingMethod', '計測点の選び方を1つ以上選んでください。');
 end
 methods = ORDER(ismember(ORDER, methods));
-compare = numel(methods) > 1;
+% 最適計画（I 最適・D 最適、Mark 単位も）は、基準モデルの組（次数 × 説明変数。alignest.designModels）ごとに作る。組が2つ
+% 以上なら、学習パターンの名前に組の名前を付けて比べる（例："I最適 20 Shot（5次 XY）"）
+[designOrders, designFeatures, designLabels] = alignest.designModels(sampling);
+optimalMethods = ["ioptimal", "doptimal", "mark", "markd"];
+compareModels = numel(designOrders) > 1;
+compare = numel(methods) > 1 || (compareModels && any(ismember(methods, optimalMethods)));
 specs = struct("type", {}, "nShots", {}, "rate", {}, "repeat", {}, "label", {}, "group", {}, "shotNos", {}, ...
-    "markPerShot", {}, "markNos", {}, "required", {}, "markCount", {});
+    "markPerShot", {}, "markNos", {}, "required", {}, "markCount", {}, "designOrder", {}, "designFeatures", {});
 for method = methods
     prefix = PREFIX.(method);
     switch method
-        case {"ioptimal", "doptimal", "sobol"}
+        case {"ioptimal", "doptimal"}
+            [sizes, sizeTexts, rates] = trainingSizes(sampling);
+            for m = 1:numel(designOrders)
+                modelPrefix = prefix + ternaryText(compareModels, "（" + designLabels(m) + "）", "");
+                for k = 1:numel(sizes)
+                    item = spec(method, sizes(k), rates(k), 1, prefix + " " + sizeTexts(k) + ...
+                        ternaryText(compareModels, "（" + designLabels(m) + "）", ""), ...
+                        groupName(compare, modelPrefix, sizeTexts(k)), [], NaN);
+                    if compareModels   % 組が1つなら NaN のまま（計画を作るときの設定の値を使う）
+                        [item.designOrder, item.designFeatures] = deal(designOrders(m), designFeatures(m));
+                    end
+                    specs(end + 1) = item; %#ok<AGROW>
+                end
+            end
+        case "sobol"
             [sizes, sizeTexts, rates] = trainingSizes(sampling);
             for k = 1:numel(sizes)
                 specs(end + 1) = spec(method, sizes(k), rates(k), 1, prefix + " " + sizeTexts(k), ...
@@ -68,7 +91,21 @@ for method = methods
             end
         case "excel"
             specs = [specs, excelSpecs(sampling, compare)]; %#ok<AGROW>
-        case {"mark", "markd", "marksobol"}
+        case {"mark", "markd"}
+            [perShot, rates, sizeTexts, counts] = markSizes(sampling);
+            for m = 1:numel(designOrders)
+                modelPrefix = prefix + ternaryText(compareModels, "（" + designLabels(m) + "）", "");
+                for k = 1:numel(sizeTexts)
+                    item = spec(method, NaN, rates(k), 1, prefix + " " + sizeTexts(k) + ...
+                        ternaryText(compareModels, "（" + designLabels(m) + "）", ""), ...
+                        groupName(compare, modelPrefix, sizeTexts(k)), [], perShot(k), zeros(1, 0), false(1, 0), counts(k));
+                    if compareModels   % 組が1つなら NaN のまま（計画を作るときの設定の値を使う）
+                        [item.designOrder, item.designFeatures] = deal(designOrders(m), designFeatures(m));
+                    end
+                    specs(end + 1) = item; %#ok<AGROW>
+                end
+            end
+        case "marksobol"
             [perShot, rates, sizeTexts, counts] = markSizes(sampling);
             for k = 1:numel(sizeTexts)
                 specs(end + 1) = spec(method, NaN, rates(k), 1, prefix + " " + sizeTexts(k), ...
@@ -101,7 +138,16 @@ if nargin < 11
     markCount = NaN;
 end
 item = struct("type", type, "nShots", nShots, "rate", rate, "repeat", repeat, "label", label, "group", group, ...
-    "shotNos", shotNos, "markPerShot", markPerShot, "markNos", markNos, "required", required, "markCount", markCount);
+    "shotNos", shotNos, "markPerShot", markPerShot, "markNos", markNos, "required", required, "markCount", markCount, ...
+    "designOrder", NaN, "designFeatures", "");   % 最適計画の基準モデル（ほかの選び方は NaN・""：設定の値を使う）
+end
+
+function text = ternaryText(condition, whenTrue, whenFalse)
+if condition
+    text = whenTrue;
+else
+    text = whenFalse;
+end
 end
 
 function name = groupName(compare, prefix, sizeText)
@@ -116,7 +162,7 @@ function specs = excelSpecs(sampling, compare)
 % Excel 取込：パターン（type "manual"）は1つずつ、優先順（type "file"）は Shot 数・計測率（Mark 単位は
 % 1 Shot あたりの Mark 数・計測率）ごと
 specs = struct("type", {}, "nShots", {}, "rate", {}, "repeat", {}, "label", {}, "group", {}, "shotNos", {}, ...
-    "markPerShot", {}, "markNos", {}, "required", {}, "markCount", {});
+    "markPerShot", {}, "markNos", {}, "required", {}, "markCount", {}, "designOrder", {}, "designFeatures", {});
 plans = alignest.parseLayoutPlans(string(fieldOr(sampling, "layoutPlans", strings(0, 1))));
 if isempty(plans)
     error('alignest:layoutPlans', ['Excel 取込する学習パターンがありません。「Excel ファイルを読み込む…」で' ...

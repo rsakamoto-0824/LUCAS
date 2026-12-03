@@ -51,6 +51,21 @@ classdef (Abstract) ResultsTab < appui.Core
             showEstimatedCorrection(app);
         end
 
+        function setCorrectionVarianceComponent(app, component)
+            %SETCORRECTIONVARIANCECOMPONENT 「補正残差のばらつき分解」の分け方「成分」で描く成分（表の値の列の名前。
+            %   "" ならすべて）を選ぶ（画面の「描く成分」と同じ）。分け方が成分でなければ、次に成分で分けたときに使う。
+            ensureTab(app, "results");
+            component = string(component);
+            if component ~= "" && ~isempty(app.CorrectionVariance) && isfield(app.CorrectionVariance, "components") && ...
+                    ~any(app.CorrectionVariance.components == component)
+                error('alignest:varianceDecomposition', '成分「%s」がありません。', component);
+            end
+            app.CorrectionComponentChoice = char(component);
+            if ~isempty(app.CorrectionVariance)
+                showVarianceDecomposition(app, app.CorrectionVariance, "correction");
+            end
+        end
+
         function result = decomposeCorrectionVariance(app, methodPlan, scope, kind)
             %DECOMPOSECORRECTIONVARIANCE 「補正残差のばらつき分解」：補正前の値と、実測値・推定値で補正した残差（補正の段階ごと）の
             %   ばらつきを、Lot 間・Wafer 間・Shot 間・その他に分けて並べる（段ごとの 3σ か分散。Wafer が複数のとき、補正で
@@ -1141,7 +1156,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 'CellEditCallback', @(~, event) app.onCandidateChecked(event), 'Tooltip', ['「足す」にチェックを入れた候補だけを、' ...
                 '「必ず計測の欄に入れる」で必ず計測に足します。']);
             place(c.candidateTable, 1, 1);
-            selectGrid = uigridlayout(candidateTableGrid, [1, 3], 'ColumnWidth', {'fit', 'fit', '1x'}, 'Padding', 0);
+            selectGrid = uigridlayout(candidateTableGrid, [1, 4], 'ColumnWidth', {'fit', 'fit', '1x', 'fit'}, 'Padding', 0);
             place(selectGrid, 2, 1);
             c.selectAllCandidatesButton = uibutton(selectGrid, 'Text', 'すべて選ぶ', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.selectMeasurementCandidates(true));
@@ -1149,6 +1164,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.clearCandidatesButton = uibutton(selectGrid, 'Text', 'すべて外す', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.selectMeasurementCandidates(false));
             place(c.clearCandidatesButton, 1, 2);
+            place(figureOutputButtons(app, selectGrid, "candidate", "計測を足す場所.png"), 1, 4);   % 右の図の保存・コピー
             c.candidateAxes = uiaxes(candidateGrid);
             place(c.candidateAxes, 3, 2);
             c.candidateInfo = uilabel(candidateGrid, 'WordWrap', 'on', 'Text', '');
@@ -1157,7 +1173,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.layoutCompareTab = uitab(groups(2), 'Title', '計測配置の比較');
             layoutGrid = uigridlayout(c.layoutCompareTab, [3, 2], 'RowHeight', {'fit', '1x', 'fit'}, ...
                 'ColumnWidth', {'1.2x', '1x'}, 'Padding', 8, 'ColumnSpacing', 12);
-            layoutControls = uigridlayout(layoutGrid, [1, 6], 'ColumnWidth', {'fit', '1x', 'fit', 220, 'fit', 280}, ...
+            layoutControls = uigridlayout(layoutGrid, [1, 7], 'ColumnWidth', {'fit', '1x', 'fit', 220, 'fit', 240, 'fit'}, ...
                 'Padding', 0);
             place(layoutControls, 1, [1, 2]);
             label(layoutControls, '手法', 1, 1);
@@ -1181,6 +1197,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 '95% 信頼区間：平均の確からしさ（正規近似。集計が平均以外のときも同じ幅を目安として描く）。' ...
                 '最小〜最大：Wafer の値の範囲。Wafer が1枚の列は、標準偏差・信頼区間を描きません。']);
             place(c.compareLayoutErrorBar, 1, 6);
+            place(figureOutputButtons(app, layoutControls, "layoutCompare", "計測配置の比較.png"), 1, 7);
             c.compareLayoutAxes = uiaxes(layoutGrid);
             place(c.compareLayoutAxes, 2, 1);
             c.compareLayoutTable = uitable(layoutGrid, 'RowName', {}, 'ColumnName', {'選び方', '列', '学習 Shot 数', ...
@@ -1194,8 +1211,8 @@ classdef (Abstract) ResultsTab < appui.Core
             degradationGrid = uigridlayout(c.degradationTab, [3, 2], 'RowHeight', {'fit', '1x', 'fit'}, ...
                 'ColumnWidth', {'1x', 300}, 'Padding', 8, 'ColumnSpacing', 12);
             registerResponsiveColumn(app, degradationGrid, 2);
-            degradationControls = uigridlayout(degradationGrid, [1, 7], 'ColumnWidth', {'fit', 200, 'fit', 170, 'fit', ...
-                220, 'fit'}, 'Padding', 0);
+            degradationControls = uigridlayout(degradationGrid, [1, 9], 'ColumnWidth', {'fit', 200, 'fit', 170, 'fit', ...
+                220, 'fit', '1x', 'fit'}, 'Padding', 0);
             place(degradationControls, 1, 1);
             onDegradation = @(~, ~) app.drawOverlayDegradation();
             label(degradationControls, '横軸', 1, 1);
@@ -1226,6 +1243,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.degradationWafers = uicheckbox(degradationControls, 'Text', 'Wafer ごとの点', 'Enable', 'off', ...
                 'ValueChangedFcn', onDegradation);
             place(c.degradationWafers, 1, 7);
+            place(figureOutputButtons(app, degradationControls, "degradation", "補正の悪化.png"), 1, 9);
             degradationAxesGrid = uigridlayout(degradationGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 8);
             place(degradationAxesGrid, 2, 1);
             c.degradationAxes = [uiaxes(degradationAxesGrid), uiaxes(degradationAxesGrid)];
@@ -1448,6 +1466,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.measureTimingButton = uibutton(timingControls, 'Text', '測る', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onMeasureTiming());
             place(c.measureTimingButton, 2, 5);
+            place(figureOutputButtons(app, timingControls, "timing", "処理時間の内訳.png"), 1, 5);
             timingAxesGrid = uigridlayout(timingGrid, [1, 2], 'ColumnWidth', {'1x', '1.2x'}, 'Padding', 0, 'ColumnSpacing', 12);
             c.timingAxes = [uiaxes(timingAxesGrid), uiaxes(timingAxesGrid)];
             set(c.timingAxes, 'Visible', 'off');
@@ -1507,8 +1526,8 @@ classdef (Abstract) ResultsTab < appui.Core
             c.correctionVarianceTab = uitab(groups(4), 'Title', '補正残差のばらつき分解');
             varianceGrid = uigridlayout(c.correctionVarianceTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 6);
-            varianceControls = uigridlayout(varianceGrid, [1, 11], 'ColumnWidth', {'fit', 280, 'fit', 150, 'fit', 'fit', 110, ...
-                'fit', 200, '1x', 'fit'}, 'Padding', 0);
+            varianceControls = uigridlayout(varianceGrid, [1, 13], 'ColumnWidth', {'fit', 240, 'fit', 130, 'fit', 'fit', 190, ...
+                'fit', 200, 'fit', 190, '1x', 'fit'}, 'Padding', 0);
             label(varianceControls, '手法｜学習パターン', 1, 1);
             c.correctionVarianceMethodPlan = uidropdown(varianceControls, 'Items', {'—'}, 'ItemsData', {''}, ...
                 'Enable', 'off', 'ValueChangedFcn', @(~, ~) app.onCorrectionVarianceChanged());
@@ -1535,13 +1554,20 @@ classdef (Abstract) ResultsTab < appui.Core
                 '補正した残差の分散成分。成分：「1. データ読込」のばらつき分解と同じく、Wafer ごとの全体 Shift・Wafer 倍率・' ...
                 '回転・Shot 倍率・回転の回帰係数・残留 3σ・|平均|+3σ を、補正前・実測値で補正・推定値で補正の順に並べます。']);
             place(c.correctionVarianceKind, 1, 9);
+            label(varianceControls, '描く成分', 1, 10);
+            c.correctionVarianceComponent = uidropdown(varianceControls, 'Items', {'すべて'}, 'ItemsData', {''}, ...
+                'Enable', 'off', 'ValueChangedFcn', @(~, ~) app.onCorrectionComponentChanged(), 'Tooltip', ['分け方「成分」で、' ...
+                '表の値の列（全体 Shift・倍率・回転・残留・|平均|+3σ）から描く成分を選びます。1つ選ぶと、その成分だけを' ...
+                '大きく描きます。']);
+            place(c.correctionVarianceComponent, 1, 11);
             [outputGrid, c.correctionVarianceOutputs] = varianceOutputButtons(app, varianceControls, "correction");   % 右端
-            place(outputGrid, 1, 11);
+            place(outputGrid, 1, 13);
             c.correctionVarianceViews = uitabgroup(varianceGrid);
             c.correctionVarianceChartTab = uitab(c.correctionVarianceViews, 'Title', '図');
             varianceTableTab = uitab(c.correctionVarianceViews, 'Title', '表');
             [c.correctionVarianceChartGrid, c.correctionVarianceAxesGrid, c.correctionVarianceAxes, ...
-                c.correctionVarianceLegendAxes, c.correctionCoefficientAxes] = varianceChartLayout(app, c.correctionVarianceChartTab);
+                c.correctionVarianceLegendAxes, c.correctionCoefficientAxes, c.correctionCoefficientLegendAxes] = ...
+                varianceChartLayout(app, c.correctionVarianceChartTab);
             c.correctionVarianceTable = uitable(uigridlayout(varianceTableTab, [1, 1], 'Padding', 4), 'RowName', {}, ...
                 'Data', table());
             c.correctionVarianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', app.CORRECTION_VARIANCE_NOTE);
@@ -1687,6 +1713,14 @@ classdef (Abstract) ResultsTab < appui.Core
                 decomposeCorrectionVariance(app);
             catch err
                 c.correctionVarianceInfo.Text = ['⚠ ばらつきを分けられませんでした：' err.message];
+            end
+        end
+
+        function onCorrectionComponentChanged(app)
+            % 「描く成分」を変えた：選択を覚えて描き直す（分け直さない）
+            app.CorrectionComponentChoice = app.Controls.correctionVarianceComponent.Value;
+            if ~isempty(app.CorrectionVariance)
+                showVarianceDecomposition(app, app.CorrectionVariance, "correction");
             end
         end
 

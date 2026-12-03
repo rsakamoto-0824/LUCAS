@@ -688,8 +688,8 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationVariabilityTab = uitab(outputs, 'Title', 'ばらつき');
             spread = uigridlayout(c.rotationVariabilityTab, [3, 1], 'RowHeight', {'fit', '1.4x', '1x'}, 'Padding', 6, ...
                 'RowSpacing', 6);
-            spreadControls = uigridlayout(spread, [1, 8], 'ColumnWidth', {'fit', 130, 'fit', 'fit', 110, 'fit', 110, '1x'}, ...
-                'Padding', 0);
+            spreadControls = uigridlayout(spread, [1, 9], 'ColumnWidth', {'fit', 130, 'fit', 'fit', 110, 'fit', 110, '1x', ...
+                'fit'}, 'Padding', 0);
             label(spreadControls, '右の図', 1, 1);
             redrawSpread = @(~, ~) app.setRotationSpreadView();
             c.rotationSpreadView = uidropdown(spreadControls, 'Items', {'3σ の分布', '半径と指標'}, ...
@@ -709,6 +709,7 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationSpreadCircles = uieditfield(spreadControls, 'text', 'Value', '', 'ValueChangedFcn', ...
                 @(~, ~) app.onRotationCirclesChanged("spread"), 'Tooltip', 'この図に、Wafer 中心からこの半径の円を重ねます（空白で区切っていくつでも。例：120 140）。空欄なら描きません。');
             place(c.rotationSpreadCircles, 1, 7);
+            place(figureOutputButtons(app, spreadControls, "rotationSpread", "ばらつき.png"), 1, 9);
             spreadAxes = uigridlayout(spread, [1, 2], 'ColumnWidth', {'1x', '1x'}, 'Padding', 0, 'ColumnSpacing', 8);
             c.rotationSpreadAxes = [uiaxes(spreadAxes), uiaxes(spreadAxes)];
             axesPlaceholder(app, c.rotationSpreadAxes, '② の「ばらつきを求める」を押すと、ここに Shot・Mark ごとの 3σ が出ます。');
@@ -716,7 +717,8 @@ classdef (Abstract) RotationTab < appui.Core
 
             c.rotationMapTab = uitab(outputs, 'Title', '計測マップ');
             mapsGrid = uigridlayout(c.rotationMapTab, [3, 1], 'RowHeight', {'fit', '1x', 120}, 'Padding', 6, 'RowSpacing', 6);
-            mapControls = uigridlayout(mapsGrid, [1, 6], 'ColumnWidth', {'fit', 260, 120, '1x', 'fit', 'fit'}, 'Padding', 0);
+            mapControls = uigridlayout(mapsGrid, [1, 7], 'ColumnWidth', {'fit', 260, 120, '1x', 'fit', 'fit', 'fit'}, ...
+                'Padding', 0);
             label(mapControls, '描く・書き出すマップ', 1, 1);
             c.rotationMapList = uilistbox(mapControls, 'Items', {}, 'Multiselect', 'on', 'Value', {}, ...
                 'ValueChangedFcn', @(~, ~) app.drawRotationMaps(), 'Tooltip', ['描く計測マップ（6枚まで並べる）と、' ...
@@ -739,6 +741,7 @@ classdef (Abstract) RotationTab < appui.Core
                 'Tooltip', ['選んだ計測マップを、「2. 面内推定の設定」の計測点の選び方「Excel 取込」の学習パターン（マップごとに' ...
                 '1つ）にします。I 最適・D 最適などの選び方と並べて評価できます（Pro 版）。']);
             place(c.rotationUseForEvaluation, 1, 6);
+            place(figureOutputButtons(app, mapControls, "rotationMap", "計測マップ.png"), 1, 7);
             % 並べたマップ（左）と、1つだけの凡例（右。見えない図の凡例）。凡例でマップの大きさが変わらないようにする
             c.rotationMapArea = uigridlayout(mapsGrid, [1, 2], 'ColumnWidth', {'1x', 0}, 'Padding', 0, 'ColumnSpacing', 4);
             c.rotationMapAxesGrid = uigridlayout(c.rotationMapArea, [2, 3], 'Padding', 0, 'RowSpacing', 6, 'ColumnSpacing', 6);
@@ -761,7 +764,7 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationAssignTab = uitab(outputs, 'Title', '振り分けの比較');
             assignGrid = uigridlayout(c.rotationAssignTab, [3, 1], 'RowHeight', {'fit', '1.6x', '1x'}, 'Padding', 6, ...
                 'RowSpacing', 6);
-            assignControls = uigridlayout(assignGrid, [1, 4], 'ColumnWidth', {'fit', 'fit', 160, '1x'}, 'Padding', 0);
+            assignControls = uigridlayout(assignGrid, [1, 5], 'ColumnWidth', {'fit', 'fit', 160, '1x', 'fit'}, 'Padding', 0);
             c.rotationCompareAssignButton = primaryButton(app, assignControls, '振り分け方を比べる', ...
                 @(~, ~) app.onCompareRotationAssignments());
             place(c.rotationCompareAssignButton, 1, 1);
@@ -776,13 +779,17 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationAssignInfo = uilabel(assignControls, 'WordWrap', 'on', 'Text', ['③ の優先度・計測マップの数のまま、' ...
                 'すべての振り分け方で計測マップを作って比べます（どの指標も小さいほど良い）。']);
             place(c.rotationAssignInfo, 1, 4);
+            place(figureOutputButtons(app, assignControls, "rotationAssign", "振り分けの比較.png"), 1, 5);
             assignAxesGrid = uigridlayout(assignGrid, [1, 1], 'Padding', 0);   % 図は枠に入れる（ほかのタブと同じ置き方）
             c.rotationAssignAxes = uiaxes(assignAxesGrid);
             axesPlaceholder(app, c.rotationAssignAxes, '「振り分け方を比べる」を押すと、ここに振り分け方ごとの指標が出ます。');
             c.rotationAssignTable = uitable(assignGrid, 'RowName', {}, 'Data', table());
 
             c.rotationRunTab = uitab(outputs, 'Title', 'FB の検証');
-            runGrid = uigridlayout(c.rotationRunTab, [3, 1], 'RowHeight', {'1x', '1x', 'fit'}, 'Padding', 6, 'RowSpacing', 6);
+            runGrid = uigridlayout(c.rotationRunTab, [4, 1], 'RowHeight', {'fit', '1x', '1x', 'fit'}, 'Padding', 6, ...
+                'RowSpacing', 6);
+            runControls = uigridlayout(runGrid, [1, 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', 0);   % 図の保存・コピー（右端）
+            place(figureOutputButtons(app, runControls, "rotationRun", "FBの検証.png"), 1, 2);
             runAxes = uigridlayout(runGrid, [1, 2], 'Padding', 0, 'ColumnSpacing', 8);
             c.rotationRunAxes = [uiaxes(runAxes), uiaxes(runAxes)];
             axesPlaceholder(app, c.rotationRunAxes, '④ の「検証する」を押すと、ここに FB 側・検証側の補正残差が出ます。');
@@ -820,12 +827,13 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationCompareTab = uitab(outputs, 'Title', '条件の比較');
             compareGrid = uigridlayout(c.rotationCompareTab, [4, 1], 'RowHeight', {'fit', '1x', '1x', 'fit'}, 'Padding', 6, ...
                 'RowSpacing', 6);
-            compareControls = uigridlayout(compareGrid, [1, 3], 'ColumnWidth', {'fit', 'fit', '1x'}, 'Padding', 0);
+            compareControls = uigridlayout(compareGrid, [1, 4], 'ColumnWidth', {'fit', 'fit', '1x', 'fit'}, 'Padding', 0);
             c.rotationCompareButton = uibutton(compareControls, 'Text', '選んだ条件を並べる', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.compareRotationConditions());
             c.rotationRemoveButton = uibutton(compareControls, 'Text', '選んだ条件を消す', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.removeRotationConditions(app.RotationHistorySelection));
             label(compareControls, '表で行を選んで（Ctrl・Shift で複数）並べます。選ばなければすべて。', 1, 3);
+            place(figureOutputButtons(app, compareControls, "rotationCompare", "条件の比較.png"), 1, 4);
             c.rotationHistoryTable = uitable(compareGrid, 'RowName', {}, 'Data', table(), ...
                 'CellSelectionCallback', @(~, event) app.onRotationHistorySelected(event));
             compareAxes = uigridlayout(compareGrid, [1, 2], 'ColumnWidth', {'2x', '1x'}, 'Padding', 0, 'ColumnSpacing', 8);
@@ -1684,11 +1692,11 @@ classdef (Abstract) RotationTab < appui.Core
             sampling = app.Settings.sampling;
             features = "XYR";   % 以前の設定（designFeatures が無い）は X・Y・半径
             if isfield(sampling, "designFeatures") && ~isempty(sampling.designFeatures)
-                features = string(sampling.designFeatures);
+                features = string(sampling.designFeatures(1));   % 複数入れたときは1つ目の組
             end
             nameValues = {"thresholdKind", string(c.rotationThresholdKind.Value), "outerRadiusMm", outerRadius, ...
                 "seed", sampling.seed, "priorityShotNos", priorityShotNos, "waferRadiusMm", app.Settings.data.waferRadiusMm, ...
-                "designOrder", sampling.designOrder, "designFeatures", features};
+                "designOrder", sampling.designOrder(1), "designFeatures", features};
         end
 
         function onCompareRotationAssignments(app)
