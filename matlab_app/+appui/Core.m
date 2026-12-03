@@ -30,8 +30,7 @@ classdef (Abstract) Core < handle
         MIN_CONTENT_SIZE = [1200, 700]     % 窓がこれより小さいときは、中身をこの大きさに保ってスクロールで見る（欄が詰まって崩れないように）
         PRIMARY_COLOR = [0.0, 0.36, 0.67]
         NAVIGATION_TEXT_COLOR = [0, 0, 0]
-        ROTATION_SPREAD_COLOR = [0.0, 0.48, 0.45]   % 「8. 計測Mapローテ」の「ばらつきを求める」の色（青緑）
-        ROTATION_MAP_COLOR = [0.0, 0.36, 0.67]      % 同じく「計測マップを作る」の色（青）
+        ROTATION_MAP_COLOR = [0.0, 0.36, 0.67]      % 「8. 計測Mapローテ」の「ばらつきを求める」「計測マップを作る」の色（青）
         TARGET_COMPARE_TABLE_HEIGHT = 160   % 「5. 未知の座標の推定」の補正の比較の表の高さ [px]（補正 4 行が見える）
         VARIANCE_LEGEND_WIDTH = 150     % ばらつき分解の図の右の、凡例だけの列の幅 [px]（4つの図の大きさをそろえる）
         ARROW_COLORS = [0.0, 0.33, 0.62; 0.0, 0.33, 0.62; 0.75, 0.25, 0.10]  % 楕円と重ねるときの矢印（計測値・推定値・残差）
@@ -49,6 +48,12 @@ classdef (Abstract) Core < handle
         MARKER_SIZE_LIMITS = [1, 400]
         UNIT_CHOICES = {'mm', 'µm', 'nm', 'm'}  % 座標の入力単位の選択肢（µm は内部では um として扱う）
         TABLE_FONT_SIZE = 13            % 列の多い表（座標の単位・検定の結果）の文字の大きさ
+        LIST_MIN_HEIGHT = 40            % 複数選べる一覧の高さの下限 [px]（下の端のドラッグ・右クリックで変える。setListHeight）
+        LIST_MAX_HEIGHT = 600           % 同じく上限 [px]
+        LIST_RESIZE_STEP = 40           % 右クリックの「一覧を広げる・狭める」で変える高さ [px]
+        LIST_GRIP_PIXELS = 6            % 一覧の下の端から、この距離 [px] の中で押すとドラッグで高さを変える
+        RAW_PREVIEW_ROW_COUNT = 10      % 「② 列の対応」の下に出す、読み込んだ表の先頭の行数
+        MAPPING_SAMPLE_COUNT = 3        % 列の対応の表の「値の例」に出す値の数（先頭の行から）
         LIST_PREVIEW_COUNT = 12         % 学習 Shot 数の並びを画面に出す数（多いときは途中を省く）
         EXCEL_MAX_DATA_ROWS = 1048575   % Excel の最大行数から見出しの1行を除いた数
         MAX_MATERN_NU = 50              % Matérn の ν の上限（alignest.models.maternNuCheck と同じ）
@@ -76,6 +81,8 @@ classdef (Abstract) Core < handle
         TARGET_LEFT_PANEL_WIDTH = 638   % 「5. 未知の座標の推定」の左の欄の幅 [px]（点を作るボタンが横に並ぶので少し広い）
         COLLAPSE_STRIP_WIDTH = 26       % 左の欄を畳むボタンの列の幅 [px]（畳んだときは、この列だけが残る）
         COLLAPSE_BUTTON_HEIGHT = 30     % その畳むボタンの高さ [px]
+        SQL_EDITOR_SIZE = [1000, 720]   % 「SQL を大きな窓で編集…」の窓の大きさ [px]（標準の文字の大きさのとき）
+        SQL_EDITOR_FONT = 'Consolas'    % SQL の窓の入力欄の文字（等幅。無い環境では標準の文字になる）
         DB_SQL_HEIGHT = 74              % 「1. データ読込」の DB の SQL の欄の高さ [px]（3行ほど見える）
     end
 
@@ -124,6 +131,8 @@ classdef (Abstract) Core < handle
         Edition = "pro"                % 版："pro"（Pro 版。すべての設定）・"standard"（通常版。RT モデル・計測点の選び方・
                                        % Overlay の式・表示・指標を絞る。alignest.editionSettings）
         ResponsiveColumns = struct("grid", {}, "column", {}, "width", {})  % 窓の幅に合わせて狭める欄（registerResponsiveColumn）
+        ResizableLists = gobjects(1, 0)  % 高さを変えられる複数選べる一覧（registerResizableLists）
+        ListDrag = struct("list", {}, "startY", {}, "startHeight", {})   % 一覧の高さを変えるドラッグの途中（onListResizeStart）
         TargetSelection = zeros(0, 1)  % 推定する点の表で選んでいる行（「選んだ行を削除」で使う）
         FontSize = 16           % 画面の文字の大きさ [pt]。setFontSize で変える（FONT_SIZE との比を図・表・決まった幅の欄にも掛ける）
         LegendLocation = "auto" % すべての図の凡例の位置（LEGEND_CHOICES の1つ）。setLegendLocation で変える
@@ -170,6 +179,7 @@ classdef (Abstract) Core < handle
         MarkLayoutSelection = zeros(0, 1)  % 「候補の Mark」の表で選んでいる行（「選んだ行を消す」で使う）
         MarkLayoutShapes = []   % 「乱数で Shot を生成する」で作った形（shapes：alignest.randomShotShapes、key：作ったときの条件）
         HelpWindow = []         % ヘルプの窓（メニュー「ヘルプ」で開く。閉じていれば []）
+        SqlEditor = []          % SQL を大きな窓で編集する窓の部品（openSqlEditor。閉じていれば []）
         MarkLayoutValuesAuto = false       % 座標だけの入力のため「評価に使う値」を自動で乱数にした（値のある入力で実測値に戻す）
         CollapsiblePanels = struct()       % 畳める欄（名前ごとに kind・outer・index・host・button・collapsed など。setPanelCollapsed）
         DataSource = "file"                % 「1. データ読込」で読み込んだ表のもと（"file"・"highOrder"・"markLayout"・"rotation"・"db"）
@@ -201,6 +211,9 @@ classdef (Abstract) Core < handle
             end
             if ~isempty(app.LogWindow) && isvalid(app.LogWindow)
                 delete(app.LogWindow);
+            end
+            if ~isempty(app.SqlEditor) && isvalid(app.SqlEditor.figure)
+                delete(app.SqlEditor.figure);
             end
             if ~isempty(app.Figure) && isvalid(app.Figure)
                 delete(app.Figure);
@@ -352,6 +365,8 @@ classdef (Abstract) Core < handle
             end
             prepareFonts(app, app.Figure);
             watchTables(app, app.Figure);   % ダークモードで空の表が白く浮かないように（Display.watchTables）
+            registerResizableLists(app, app.Figure);   % 複数選べる一覧は下の端のドラッグ・右クリックで高さを変えられる
+            app.Figure.WindowButtonDownFcn = @(~, ~) app.onListResizeStart();
             settingsToControls(app);
             refreshRunSummary(app);
             if app.DefaultsSource ~= ""

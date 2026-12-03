@@ -6,7 +6,9 @@ function [settings, changes] = editionSettings(settings, edition)
 %     RT モデルは使わない）。GPR の質的変数の扱いは「使わない」と「加法カーネル」だけ（ほかの扱い方を選んでいれば
 %     加法カーネルにする）
 %   - 計測点の選び方：Shot 単位の I 最適・D 最適・ランダム（alignest.standardSamplingMethods。Sobol 列・ポアソンディスク・
-%     Excel 取込・Mark 単位は使わない。Mark 単位の選び方は同じアルゴリズムの Shot 単位にする。残らなければ I 最適）
+%     Excel 取込・Mark 単位は使わない。Mark 単位の選び方は同じアルゴリズムの Shot 単位にする。残らなければ I 最適）。
+%     ただし「8. 計測Mapローテ」の計測マップから取り込んだ学習パターン（alignest.rotationLayoutSource）は「Excel 取込」と
+%     して使える（Mark ごとのマップなら、マップの Mark を学習に使う）
 %   - Overlay 補正の成分：組み込みの式だけ（「式を入力」は使わない。Wafer 成分は次数、Shot 共通成分は「なし」、
 %     Shot ごとの成分は「1次」にする）
 %   changes：直した項目の説明（設定を読み込んだときの知らせに使う。直すものが無ければ空）。
@@ -60,8 +62,10 @@ if isfield(sampling, "unit") && string(sampling.unit) == "mark"
 end
 [~, names] = alignest.samplingUnitMethods("shot");
 shotMethods = alignest.samplingUnitMethods("shot");
-removedMethods = setdiff(chosen, STANDARD_SAMPLING, 'stable');
-kept = chosen(ismember(chosen, STANDARD_SAMPLING));
+[~, fromRotation] = alignest.rotationLayoutSource(sampling);   % 計測マップから取り込んだ学習パターンは使える
+allowed = [STANDARD_SAMPLING, repmat("excel", 1, fromRotation)];
+removedMethods = setdiff(chosen, allowed, 'stable');
+kept = chosen(ismember(chosen, allowed));
 if isempty(kept)
     kept = "ioptimal";
 end
@@ -71,11 +75,13 @@ if ~isempty(removedMethods)
 end
 sampling.unit = "shot";
 sampling.method = kept;
-if isfield(sampling, "layoutPlans")
-    sampling.layoutPlans = strings(0, 1);   % Excel 取込の学習パターン（選んでいれば上の「Excel 取込」で知らせる）
-end
-if isfield(sampling, "layoutFile")
-    sampling.layoutFile = "";
+if ~fromRotation
+    if isfield(sampling, "layoutPlans")
+        sampling.layoutPlans = strings(0, 1);   % Excel 取込の学習パターン（選んでいれば上の「Excel 取込」で知らせる）
+    end
+    if isfield(sampling, "layoutFile")
+        sampling.layoutFile = "";
+    end
 end
 settings.sampling = sampling;
 % Overlay 補正の成分（式を入力しない）

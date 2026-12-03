@@ -202,9 +202,116 @@ classdef (Abstract) Display < appui.Core
             drawnow;
             exportapp(app.Figure, filePath);
         end
+
+        function height = setListHeight(app, list, height)
+            %SETLISTHEIGHT 複数選べる一覧（Wafer・手法・条件など）の高さを height [px] にする（下の端のドラッグ・右クリックの
+            %   メニューと同じ。LIST_MIN_HEIGHT〜LIST_MAX_HEIGHT に収める）。一覧の入っている格子の行の高さを変える。
+            %   height：変えた後の高さ [px]。
+            if ~isa(list.Parent, 'matlab.ui.container.GridLayout')
+                error('alignest:listHeight', '格子に入っていない一覧の高さは変えられません。');
+            end
+            height = min(max(round(height), app.LIST_MIN_HEIGHT), app.LIST_MAX_HEIGHT);
+            grid = list.Parent;
+            rows = list.Layout.Row;
+            % 何行かにまたがる一覧は、最後の行で高さを合わせる（ほかの行の決まった高さと行の間を引く）
+            others = 0;
+            for row = rows(1:end - 1)
+                if isnumeric(grid.RowHeight{row})
+                    others = others + grid.RowHeight{row} + grid.RowSpacing;
+                end
+            end
+            grid.RowHeight{rows(end)} = max(height - others, app.LIST_MIN_HEIGHT);
+        end
     end
 
     methods (Access = {?appui.Core})
+        % ================= 複数選べる一覧の高さ =================
+        function registerResizableLists(app, root)
+            % root の中の複数選べる一覧（uilistbox）を、下の端のドラッグと右クリックのメニューで高さを変えられるようにする
+            % （起動のときは画面全体、後から作るタブはそのタブ）
+            lists = reshape(findall(root, 'Type', 'uilistbox', 'Multiselect', 'on'), 1, []);
+            for list = lists
+                if any(app.ResizableLists == list) || ~isa(list.Parent, 'matlab.ui.container.GridLayout')
+                    continue
+                end
+                rows = list.Layout.Row;
+                base = list.Parent.RowHeight{rows(end)};   % 「元の高さに戻す」で使う（決まった高さは標準の文字の大きさのとき）
+                if isnumeric(base)
+                    base = base / app.FontScale;
+                end
+                setappdata(list, 'ListBaseRowHeight', base);
+                if isempty(list.ContextMenu)
+                    menu = uicontextmenu(app.Figure);
+                    uimenu(menu, 'Text', '一覧を広げる', 'MenuSelectedFcn', @(~, ~) app.stepListHeight(list, 1));
+                    uimenu(menu, 'Text', '一覧を狭める', 'MenuSelectedFcn', @(~, ~) app.stepListHeight(list, -1));
+                    uimenu(menu, 'Text', '元の高さに戻す', 'Separator', 'on', ...
+                        'MenuSelectedFcn', @(~, ~) app.resetListHeight(list));
+                    list.ContextMenu = menu;
+                end
+                hint = '（一覧の高さは、下の端をドラッグするか、右クリックのメニューで変えられます）';
+                tooltip = strjoin(cellstr(list.Tooltip), newline);
+                if ~contains(tooltip, hint)
+                    list.Tooltip = strtrim([tooltip, hint]);
+                end
+                app.ResizableLists(end + 1) = list;
+            end
+        end
+
+        function stepListHeight(app, list, direction)
+            % 右クリックの「一覧を広げる」（direction = 1）・「一覧を狭める」（-1）
+            setListHeight(app, list, listPixelHeight(list) + direction * app.LIST_RESIZE_STEP);
+        end
+
+        function resetListHeight(app, list)
+            % 右クリックの「元の高さに戻す」（作ったときの行の高さ。決まった高さは今の文字の大きさに合わせる）
+            if isappdata(list, 'ListBaseRowHeight') && isvalid(list.Parent)
+                rows = list.Layout.Row;
+                base = getappdata(list, 'ListBaseRowHeight');
+                if isnumeric(base)
+                    base = round(base * app.FontScale);
+                end
+                list.Parent.RowHeight{rows(end)} = base;
+            end
+        end
+
+        function onListResizeStart(app)
+            % 窓の中でマウスのボタンを押したとき：見えている一覧の下の端（± LIST_GRIP_PIXELS）なら、高さを変え始める
+            point = app.Figure.CurrentPoint;
+            app.ResizableLists = app.ResizableLists(isvalid(app.ResizableLists));
+            for list = app.ResizableLists
+                if ~isShownOnScreen(list)
+                    continue
+                end
+                position = getpixelposition(list, true);
+                insideX = point(1) >= position(1) && point(1) <= position(1) + position(3);
+                if insideX && abs(point(2) - position(2)) <= app.LIST_GRIP_PIXELS
+                    app.ListDrag = struct("list", list, "startY", point(2), "startHeight", position(4));
+                    app.Figure.WindowButtonMotionFcn = @(~, ~) app.onListResizeMove();
+                    app.Figure.WindowButtonUpFcn = @(~, ~) app.onListResizeEnd();
+                    app.Figure.Pointer = 'bottom';
+                    return
+                end
+            end
+        end
+
+        function onListResizeMove(app)
+            % ドラッグ中：下へ動かした分だけ一覧を高くする（窓の座標は下から上へ増える）
+            if isempty(app.ListDrag) || ~isvalid(app.ListDrag.list)
+                onListResizeEnd(app);
+                return
+            end
+            drag = app.ListDrag;
+            setListHeight(app, drag.list, drag.startHeight + drag.startY - app.Figure.CurrentPoint(2));
+        end
+
+        function onListResizeEnd(app)
+            % ドラッグを終える
+            app.ListDrag = struct("list", {}, "startY", {}, "startHeight", {});
+            app.Figure.WindowButtonMotionFcn = '';
+            app.Figure.WindowButtonUpFcn = '';
+            app.Figure.Pointer = 'arrow';
+        end
+
         % ================= ヘルプ =================
         function updateHelpView(app)
             % 開いているヘルプの窓の色と文字の大きさを、今の表示の設定に合わせる
@@ -309,6 +416,7 @@ classdef (Abstract) Display < appui.Core
                 themeObjects(findall(root), themePalette("light"), app.Palette);
             end
             watchTables(app, root);
+            registerResizableLists(app, root);
         end
 
         function prepareFonts(app, root)
@@ -911,5 +1019,31 @@ for item = reshape(findall(ax, 'Type', 'text'), 1, [])
 end
 for item = reshape(findall(ax, 'Tag', 'foreground'), 1, [])
     item.Color = new.text;   % 長さの目安の矢印など、背景と反対の色で描くもの
+end
+end
+
+function height = listPixelHeight(list)
+% 一覧の今の高さ [px]（行の高さが決まっていればその値、'fit'・'1x' なら画面での大きさ）
+rows = list.Layout.Row;
+height = list.Parent.RowHeight{rows(end)};
+if ~isnumeric(height) || numel(rows) > 1
+    height = list.Position(4);
+end
+end
+
+function shown = isShownOnScreen(item)
+% 部品が今の画面に出ているか（どの親も見えていて、入っているタブが選ばれている）
+shown = true;
+while ~isempty(item) && ~isa(item, 'matlab.ui.Figure')
+    if isprop(item, 'Visible') && item.Visible == "off"
+        shown = false;
+        return
+    end
+    parent = item.Parent;
+    if isa(item, 'matlab.ui.container.Tab') && parent.SelectedTab ~= item
+        shown = false;
+        return
+    end
+    item = parent;
 end
 end

@@ -406,11 +406,13 @@ classdef (Abstract) RotationTab < appui.Core
             alignest.exportRotationMaps(string(filePath), maps, selection, app.RotationVariability.description);
         end
 
-        function summary = drawRotationFeedbackFields(app, wafer, view)
-            %DRAWROTATIONFEEDBACKFIELDS 「FB 検証のベクトル場」：検証側の Wafer（wafer。省略すると画面の選択）の実測値・
-            %   補正値（FB で求めた補正量）・補正残差（実測値 − 補正値）を左から並べて描く。view："wafer"（Wafer マップ）・
-            %   "stack"（Shot スタック）・"grid"（グリッド：Shot ごとに点の値を内挿した Shot の形）。矢印・変位の倍率は3つの図で
-            %   そろえる。summary は図ごとの点の数と |平均|+3σ（X・Y）の表。
+        function summary = drawRotationFeedbackFields(app, wafer, view, mode, shotNo)
+            %DRAWROTATIONFEEDBACKFIELDS 「FB 検証のベクトル場」：検証側の Wafer（wafer。省略・空なら画面の選択）の実測値・
+            %   補正値（FB で求めた補正量）・補正残差（実測値 − 補正値）を左から並べて描く（「6. Shot高次補正」のマップと同じ
+            %   選び方）。view："wafer"（Wafer 上）・"stack"（Shot を重ねる）・"shot"（1つの Shot。shotNo で選ぶ）、
+            %   mode："vector"・"X"・"Y"（色）・"grid"（Shot ごとに点の値を内挿して Shot の枠を変形させる）。以前の
+            %   view = "grid" は Wafer 上のグリッド。矢印・変位の倍率と色の範囲は3つの図でそろえる。summary は図ごとの点の数と
+            %   |平均|+3σ（X・Y）の表。
             ensureTab(app, "rotation");
             c = app.Controls;
             run = app.RotationRun;
@@ -420,28 +422,61 @@ classdef (Abstract) RotationTab < appui.Core
             if nargin >= 2 && ~isempty(wafer)
                 c.rotationFieldWafer.Value = char(wafer);
             end
+            modeGiven = nargin >= 4;
+            if nargin >= 3 && string(view) == "grid"
+                [view, mode, modeGiven] = deal("wafer", "grid", true);   % 以前の「グリッド（Shot の形）」
+            end
             if nargin >= 3
                 c.rotationFieldView.Value = char(view);
             end
+            if modeGiven
+                c.rotationFieldMode.Value = char(mode);
+            end
             wafer = string(c.rotationFieldWafer.Value);
             view = string(c.rotationFieldView.Value);
+            mode = string(c.rotationFieldMode.Value);
             points = run.points(string(run.points.wafer) == wafer, :);
             if isempty(points)
                 error('alignest:rotationRun', '検証側の Wafer「%s」の点がありません。', wafer);
             end
+            % 1つの Shot：この Wafer の点のある Shot を選択肢にする
+            numbers = unique(points.shotNo(isfinite(points.shotNo)));
+            if isempty(numbers)
+                setChoices(c.rotationFieldShot, "—", {0});
+            else
+                setChoices(c.rotationFieldShot, "Shot " + string(numbers(:)), num2cell(numbers(:)));
+            end
+            if nargin >= 5 && any(numbers == shotNo)
+                c.rotationFieldShot.Value = shotNo;
+            end
+            c.rotationFieldShot.Enable = onOff(view == "shot" && ~isempty(numbers));
+            if view == "shot"
+                points = points(points.shotNo == c.rotationFieldShot.Value, :);
+            end
             names = ["実測値", "補正値（FB の補正量）", "補正残差（実測値 − 補正値）"];
             values = {[points.valueX, points.valueY], [points.correctionX, points.correctionY], ...
                 [points.residualX, points.residualY]};
-            scale = alignest.plot.vectorScale(vertcat(values{:}));
+            together = vertcat(values{:});
+            local = [points.localX, points.localY];
+            allPoints = run.points(string(run.points.wafer) == wafer, :);   % Shot の大きさは Wafer のすべての点から決める
+            sizeMm = 2 * [max(abs(allPoints.localX)), max(abs(allPoints.localY))];
+            sizeMm(~(sizeMm > 0)) = 1;
+            stacked = view ~= "wafer";
+            if stacked
+                scale = alignest.plot.vectorScale(together) * min(sizeMm) * 0.18 / 12;   % Shot の短い辺の 18% が95%点
+            else
+                scale = alignest.plot.vectorScale(together);
+            end
+            column = 1 + (mode == "Y");
+            colorLimit = max([abs(together(isfinite(together(:, column)), column)); eps]);
             magnitude = max([hypot(values{1}(:, 1), values{1}(:, 2)); hypot(values{3}(:, 1), values{3}(:, 2)); eps], ...
                 [], 'omitnan');
-            local = [points.localX, points.localY];
-            sizeMm = 2 * [max(abs(points.localX)), max(abs(points.localY))];
-            sizeMm(~(sizeMm > 0)) = 1;
             [shotNos, first] = unique(points.shotNo(isfinite(points.shotNo)), 'stable');
             finiteRows = find(isfinite(points.shotNo));
             shots = table(shotNos, points.Xc(finiteRows(first)), points.Yc(finiteRows(first)), 'VariableNames', ...
                 ["shotNo", "Xc", "Yc"]);
+            viewText = ternary(view == "shot", sprintf("（Shot %d）", c.rotationFieldShot.Value), ...
+                ternary(view == "stack", "（Shot を重ねる）", ""));
             gridScale = 0;
             [n, sigmaX, sigmaY] = deal(zeros(3, 1));
             for k = 1:3
@@ -450,21 +485,21 @@ classdef (Abstract) RotationTab < appui.Core
                 colorbar(ax, 'off');
                 legend(ax, 'off');
                 ax.Visible = 'on';
-                titleText = wafer + newline + names(k);
-                switch view
-                    case "stack"
-                        alignest.plot.shotStackMap(ax, local, values{k}, mode="vector", shotSizeMm=sizeMm, ...
-                            scaleMmPerNm=scale, titleText=titleText, showLegend=k == 3);
-                    case "grid"
-                        displacement = @(positions) shotValuesAt(points, values{k}, shots, positions);
-                        grid_ = alignest.plot.shotGridMap(ax, [shots.Xc, shots.Yc], sizeMm, displacement, ...
-                            titleText=titleText, waferRadiusMm=app.Settings.data.waferRadiusMm, scaleMmPerNm=gridScale);
-                        gridScale = grid_.scaleMmPerNm;   % 3つの図の変位の倍率をそろえる（1つ目の図で決める）
-                        legend(ax, 'off');
-                    otherwise
-                        alignest.plot.waferMap(ax, [points.x, points.y], values{k}, mode="vector", scaleMmPerNm=scale, ...
-                            magnitudeLimit=magnitude, titleText=titleText, waferRadiusMm=app.Settings.data.waferRadiusMm, ...
-                            showLegend=false, shotCenters=[shots.Xc, shots.Yc], shotSizeMm=sizeMm);
+                titleText = wafer + newline + names(k) + viewText;
+                if mode == "grid"
+                    displacement = @(positions) shotValuesAt(points, values{k}, shots, positions);
+                    grid_ = alignest.plot.shotGridMap(ax, [shots.Xc, shots.Yc], sizeMm, displacement, stack=stacked, ...
+                        titleText=titleText, waferRadiusMm=app.Settings.data.waferRadiusMm, scaleMmPerNm=gridScale);
+                    gridScale = grid_.scaleMmPerNm;   % 3つの図の変位の倍率をそろえる（1つ目の図で決める）
+                    legend(ax, 'off');
+                elseif stacked
+                    alignest.plot.shotStackMap(ax, local, values{k}, mode=mode, shotSizeMm=sizeMm, ...
+                        scaleMmPerNm=scale, colorLimit=colorLimit, titleText=titleText, showLegend=k == 3);
+                else
+                    alignest.plot.waferMap(ax, [points.x, points.y], values{k}, mode=mode, scaleMmPerNm=scale, ...
+                        colorLimit=colorLimit, magnitudeLimit=magnitude, titleText=titleText, ...
+                        waferRadiusMm=app.Settings.data.waferRadiusMm, showLegend=false, shotCenters=[shots.Xc, shots.Yc], ...
+                        shotSizeMm=sizeMm);
                 end
                 finite = all(isfinite(values{k}), 2);
                 n(k) = nnz(finite);
@@ -474,20 +509,19 @@ classdef (Abstract) RotationTab < appui.Core
             styleAxes(app, c.rotationFieldAxes, app.AXES_FONT_SIZE);
             summary = table(names(:), n, sigmaX, sigmaY, 'VariableNames', ["value", "n", "meanPlus3SigmaX", ...
                 "meanPlus3SigmaY"]);
-            c.rotationFieldInfo.Text = char(wafer + "：" + strjoin(compose("%s %d 点・|平均|+3σ X %.3f・Y %.3f", ...
+            c.rotationFieldInfo.Text = char(wafer + viewText + "：" + strjoin(compose("%s %d 点・|平均|+3σ X %.3f・Y %.3f", ...
                 names(:), n, sigmaX, sigmaY), "、") + "。補正値は FB 側の Wafer で求めた補正量（FB 側で計測していない" + ...
-                " Shot・Mark は補正しないので、補正値・残差の図には出ません）。");
+                " Shot・Mark は補正しないので、補正値・残差の図には出ません）。" + ternary(mode == "grid", ...
+                "グリッドは Shot ごとに点の値を内挿します（3点以上で面を決められない Shot は描きません）。", ""));
         end
 
         function layouts = useRotationMapsForEvaluation(app, selection)
             %USEROTATIONMAPSFOREVALUATION 「面内推定の評価に使う」：選んだ計測マップ（selection：マップの番号。省略すると
             %   「計測マップ」のタブで選んでいるマップ）を、「2. 面内推定の設定」の計測点の選び方「Excel 取込」の学習パターン
-            %   （マップごとに1パターン）にする（Pro 版。書き出した Excel を読むのと同じ。alignest.exportRotationMaps・
-            %   readLayoutPlans）。前に取り込んだ指定は置き換える。layouts は取り込んだ学習パターン。
+            %   （マップごとに1パターン）にする（通常版でも使える。書き出した Excel を読むのと同じ。
+            %   alignest.exportRotationMaps・readLayoutPlans・rotationLayoutSource）。前に取り込んだ指定は置き換える。
+            %   layouts は取り込んだ学習パターン。
             ensureTab(app, "rotation");
-            if ~isPro(app)
-                error('alignest:edition', '計測マップを評価に使う（Excel 取込）は Pro 版の機能です。');
-            end
             if nargin < 2
                 selection = cell2mat(app.Controls.rotationMapList.Value);
             end
@@ -499,12 +533,11 @@ classdef (Abstract) RotationTab < appui.Core
             cleanup = onCleanup(@() rmdir(folder, 's'));
             file = fullfile(folder, "計測マップ.xlsx");
             exportRotationMapsTo(app, file, selection);
-            layouts = loadLayoutPlans(app, file);
-            app.Settings.sampling.layoutFile = "8. 計測Mapローテの計測マップ";
-            settingsToControls(app);
-            refreshRunSummary(app);
-            app.Controls.rotationMapInfo.Text = char(sprintf("計測マップ %d 枚を「2. 面内推定の設定」の「Excel 取込」の" + ...
-                "学習パターンにしました。「2. 面内推定の設定」で評価してください。", numel(selection)));
+            layouts = alignest.readLayoutPlans(file);
+            applyLayoutPlans(app, layouts, alignest.rotationLayoutSource());
+            app.Controls.rotationMapInfo.Text = char(sprintf("計測マップ %d 枚を「2. 面内推定の設定」の計測点の選び方" + ...
+                "「%s」の学習パターンにしました。「2. 面内推定の設定」で評価してください。", numel(selection), ...
+                layoutMethodName(app)));
         end
     end
 
@@ -520,8 +553,6 @@ classdef (Abstract) RotationTab < appui.Core
                 'Padding', [0, 0, 6, 0], 'RowSpacing', 5, 'Scrollable', 'on');
             place(left, 1, 1);
             sectionTitle = @(text, row) set(label(left, text, row, 1), 'FontWeight', 'bold');   % 左の欄の見出し（1列なので private の heading は使わない）
-            % ②〜④ の見出しは、右にその段のボタンを置く（スクロールしなくても押せるように）
-            sectionHeader = @(text, row) headerGrid(left, text, row);
             sectionTitle('① 入力', 1);
             inputGrid = uigridlayout(left, [5, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 5), 'Padding', 0);
             place(inputGrid, 2, 1);
@@ -557,7 +588,7 @@ classdef (Abstract) RotationTab < appui.Core
                 'Text', '');
             place(c.rotationInputInfo, 3, 1);
 
-            spreadHeader = sectionHeader('② ばらつき', 4);   % Shot・Mark ごとの Wafer 間の 3σ（1行に収める）
+            sectionTitle('② ばらつき', 4);   % Shot・Mark ごとの Wafer 間の 3σ
             spreadGrid = uigridlayout(left, [2, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 2), ...
                 'Padding', 0);
             place(spreadGrid, 5, 1);
@@ -570,13 +601,14 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationShotStatistic = uidropdown(spreadGrid, 'Items', {'最大の Mark', '平均'}, 'ItemsData', {'max', 'mean'}, ...
                 'Enable', 'off', 'Tooltip', 'Shot ごとのとき、Shot の中の Mark の 3σ のうち、最も大きい値か平均を Shot の値にします。');
             place(c.rotationShotStatistic, 2, 2);
-            % ②・③ の手順のボタンは色を付けて目立たせる（Tag "primary" で、画面の色を変えても色を残す）
-            c.rotationComputeVariability = uibutton(spreadHeader, 'Text', 'ばらつきを求める', 'Enable', 'off', ...
-                'ButtonPushedFcn', @(~, ~) app.onComputeRotationVariability(), 'BackgroundColor', app.ROTATION_SPREAD_COLOR, ...
+            % ②〜④ の手順のボタンは、その段の入力欄の下に置き、色を付けて目立たせる（②・③ は同じ色。Tag "primary" で、
+            % 画面の色を変えても色を残す）
+            c.rotationComputeVariability = uibutton(left, 'Text', 'ばらつきを求める', 'Enable', 'off', ...
+                'ButtonPushedFcn', @(~, ~) app.onComputeRotationVariability(), 'BackgroundColor', app.ROTATION_MAP_COLOR, ...
                 'FontColor', [1, 1, 1], 'FontWeight', 'bold', 'Tag', 'primary');
-            place(c.rotationComputeVariability, 1, 2);
+            place(c.rotationComputeVariability, 6, 1);
 
-            mapHeader = sectionHeader('③ 計測の優先度と計測マップ', 7);
+            sectionTitle('③ 計測の優先度と計測マップ', 7);
             mapGrid = uigridlayout(left, [9, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 9), ...
                 'Padding', 0);
             place(mapGrid, 8, 1);
@@ -631,12 +663,12 @@ classdef (Abstract) RotationTab < appui.Core
                 '図の Shot に shotNo を重ねます。取り込んだデータに shotNo の列があるときだけ選べます（列が無く、座標から' ...
                 '番号を付けたときは選べません）。']);
             place(c.rotationShotNumbers, 9, [1, 2]);
-            c.rotationMakeMaps = uibutton(mapHeader, 'Text', '計測マップを作る', 'Enable', 'off', ...
+            c.rotationMakeMaps = uibutton(left, 'Text', '計測マップを作る', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onMakeRotationMaps(), 'BackgroundColor', app.ROTATION_MAP_COLOR, ...
                 'FontColor', [1, 1, 1], 'FontWeight', 'bold', 'Tag', 'primary');
-            place(c.rotationMakeMaps, 1, 2);
+            place(c.rotationMakeMaps, 9, 1);
 
-            fbHeader = sectionHeader('④ FB の検証', 10);
+            sectionTitle('④ FB の検証', 10);
             fbGrid = uigridlayout(left, [6, 3], 'ColumnWidth', {'fit', '1x', 70}, 'RowHeight', repmat({'fit'}, 1, 6), ...
                 'Padding', 0);
             place(fbGrid, 11, 1);
@@ -673,10 +705,9 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationCompareFull = uicheckbox(fbGrid, 'Text', '全計測とも比べる', 'Value', true, 'Tooltip', ...
                 '同じ分け方で、FB 側の全点を計測したときの検証も「条件の比較」に足します。');
             place(c.rotationCompareFull, 6, [1, 3]);
-            c.rotationRunButton = primaryButton(app, fbHeader, '検証する', @(~, ~) app.onRunRotationFeedback());
-            place(c.rotationRunButton, 1, 2);
+            c.rotationRunButton = primaryButton(app, left, '検証する', @(~, ~) app.onRunRotationFeedback());
+            place(c.rotationRunButton, 12, 1);
             c.rotationRunButton.Enable = 'off';
-            left.RowHeight([6, 9, 12]) = {0, 0, 0};   % 以前のボタンの行（ボタンは見出しの右に移した）
             c.rotationInfo = uilabel(left, 'WordWrap', 'on', 'Text', '');
             place(c.rotationInfo, 13, 1);
             c.rotationError = errorLabel(app, left, 14, 1);
@@ -737,9 +768,9 @@ classdef (Abstract) RotationTab < appui.Core
                 '（「2. 面内推定の設定」の「Excel 取込」で読める形）。']);
             place(c.rotationExport, 1, 5);
             c.rotationUseForEvaluation = uibutton(mapControls, 'Text', '面内推定の評価に使う', 'Enable', 'off', ...
-                'ButtonPushedFcn', @(~, ~) app.onUseRotationMapsForEvaluation(), 'Visible', onOff(isPro(app)), ...
-                'Tooltip', ['選んだ計測マップを、「2. 面内推定の設定」の計測点の選び方「Excel 取込」の学習パターン（マップごとに' ...
-                '1つ）にします。I 最適・D 最適などの選び方と並べて評価できます（Pro 版）。']);
+                'ButtonPushedFcn', @(~, ~) app.onUseRotationMapsForEvaluation(), ...
+                'Tooltip', ['選んだ計測マップを、「2. 面内推定の設定」の計測点の選び方の学習パターン（マップごとに1つ）に' ...
+                'します。I 最適・D 最適などの選び方と並べて評価できます。']);
             place(c.rotationUseForEvaluation, 1, 6);
             place(figureOutputButtons(app, mapControls, "rotationMap", "計測マップ.png"), 1, 7);
             % 並べたマップ（左）と、1つだけの凡例（右。見えない図の凡例）。凡例でマップの大きさが変わらないようにする
@@ -806,19 +837,31 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationFieldTab = uitab(outputs, 'Title', 'FB 検証のベクトル場');
             fieldGrid = uigridlayout(c.rotationFieldTab, [3, 1], 'RowHeight', {'fit', '1x', 'fit'}, 'Padding', 6, ...
                 'RowSpacing', 6);
-            fieldControls = uigridlayout(fieldGrid, [1, 6], 'ColumnWidth', {'fit', 260, 'fit', 200, '1x', 'fit'}, 'Padding', 0);
+            fieldControls = uigridlayout(fieldGrid, [1, 10], 'ColumnWidth', {'fit', 220, 'fit', 120, 'fit', 110, 'fit', 90, ...
+                '1x', 'fit'}, 'Padding', 0);
             onField = @(~, ~) app.onRotationFieldChanged();
             label(fieldControls, '検証側の Wafer', 1, 1);
             c.rotationFieldWafer = uidropdown(fieldControls, 'Items', {'—'}, 'ItemsData', {''}, 'Enable', 'off', ...
                 'ValueChangedFcn', onField);
             place(c.rotationFieldWafer, 1, 2);
-            label(fieldControls, '表示', 1, 3);
-            c.rotationFieldView = uidropdown(fieldControls, 'Items', {'Wafer マップ', 'Shot スタック', 'グリッド（Shot の形）'}, ...
-                'ItemsData', {'wafer', 'stack', 'grid'}, 'Value', 'wafer', 'Enable', 'off', 'ValueChangedFcn', onField, ...
-                'Tooltip', ['Wafer マップ：Wafer 上の矢印。Shot スタック：全 Shot を Shot 内の座標で重ね、位置ごとの平均を' ...
-                '濃い矢印で描く。グリッド：Shot ごとに点の値を内挿して、Shot の形を変形させたグリッドで描く。']);
+            % 図・表示・Shot は「6. Shot高次補正」のマップと同じ選び方
+            label(fieldControls, '図', 1, 3);
+            c.rotationFieldView = uidropdown(fieldControls, 'Items', {'Wafer 上', 'Shot を重ねる', '1つの Shot'}, ...
+                'ItemsData', {'wafer', 'stack', 'shot'}, 'Value', 'wafer', 'Enable', 'off', 'ValueChangedFcn', onField, ...
+                'Tooltip', ['Shot を重ねる：全 Shot の点を Shot 内の座標で1つの Shot に重ね、位置ごとの平均を濃い矢印（色の図は' ...
+                '黒い枠の四角）で描きます。1つの Shot：右の「Shot」で選んだ Shot だけを描きます。']);
             place(c.rotationFieldView, 1, 4);
-            place(figureOutputButtons(app, fieldControls, "rotationField", "FB検証のベクトル場.png"), 1, 6);
+            label(fieldControls, '表示', 1, 5);
+            c.rotationFieldMode = uidropdown(fieldControls, 'Items', {'ベクトル', 'X（色）', 'Y（色）', 'グリッド'}, ...
+                'ItemsData', {'vector', 'X', 'Y', 'grid'}, 'Value', 'vector', 'Enable', 'off', 'ValueChangedFcn', onField, ...
+                'Tooltip', ['X・Y（色）：ヒートマップ。グリッド：Shot ごとに点の値を内挿して、値の分だけ Shot の枠を変形させた' ...
+                'グリッドで描きます。']);
+            place(c.rotationFieldMode, 1, 6);
+            label(fieldControls, 'Shot', 1, 7);
+            c.rotationFieldShot = uidropdown(fieldControls, 'Items', {'—'}, 'ItemsData', {0}, 'Enable', 'off', ...
+                'ValueChangedFcn', onField, 'Tooltip', '「図」を「1つの Shot」にしたときに描く Shot。');
+            place(c.rotationFieldShot, 1, 8);
+            place(figureOutputButtons(app, fieldControls, "rotationField", "FB検証のベクトル場.png"), 1, 10);
             fieldAxesGrid = uigridlayout(fieldGrid, [1, 3], 'Padding', 0, 'ColumnSpacing', 8);
             c.rotationFieldAxes = [uiaxes(fieldAxesGrid), uiaxes(fieldAxesGrid), uiaxes(fieldAxesGrid)];
             axesPlaceholder(app, c.rotationFieldAxes, '④ の「検証する」を押すと、ここに検証側の実測値・補正値・残差が出ます。');
@@ -1529,7 +1572,7 @@ classdef (Abstract) RotationTab < appui.Core
             run = app.RotationRun;
             if isempty(run) || ~isfield(run, "points") || isempty(run.points)
                 setChoices(c.rotationFieldWafer, "—", {''});
-                set([c.rotationFieldWafer, c.rotationFieldView], 'Enable', 'off');
+                set([c.rotationFieldWafer, c.rotationFieldView, c.rotationFieldMode, c.rotationFieldShot], 'Enable', 'off');
                 for ax = c.rotationFieldAxes
                     cla(ax, 'reset');
                     colorbar(ax, 'off');
@@ -1545,20 +1588,26 @@ classdef (Abstract) RotationTab < appui.Core
             if any(wafers == previous)
                 c.rotationFieldWafer.Value = char(previous);
             end
-            set([c.rotationFieldWafer, c.rotationFieldView], 'Enable', 'on');
+            set([c.rotationFieldWafer, c.rotationFieldView, c.rotationFieldMode], 'Enable', 'on');
             drawRotationFeedbackFields(app);
         end
 
         function onRotationFieldChanged(app)
             runWithAlert(app, @() app.drawRotationFeedbackFields(), "ベクトル場を描けませんでした", ...
-                "検証側の Wafer と表示を選び直してください。");
+                "検証側の Wafer・図・表示を選び直してください。");
         end
 
         function onUseRotationMapsForEvaluation(app)
             if runWithAlert(app, @() app.useRotationMapsForEvaluation(), "計測マップを評価に使えませんでした", ...
                     "計測マップを作り、使うマップを選んでから、もう一度試してください。")
-                uialert(app.Figure, ['計測マップを「2. 面内推定の設定」の「Excel 取込」の学習パターンにしました。' ...
-                    '「2. 面内推定の設定」で評価してください。'], '評価に使う計測マップ', 'Icon', 'success');
+                openSettings = '「2. 面内推定の設定」を開く';
+                answer = uiconfirm(app.Figure, char("計測マップを「2. 面内推定の設定」の計測点の選び方「" + ...
+                    layoutMethodName(app) + "」の学習パターンにしました。I 最適・D 最適などと並べて評価できます。"), ...
+                    '評価に使う計測マップ', 'Options', {openSettings, '閉じる'}, 'DefaultOption', 1, 'CancelOption', 2, ...
+                    'Icon', 'success');
+                if strcmp(answer, openSettings)
+                    openTab(app, "settings");
+                end
             end
         end
 
@@ -2021,14 +2070,6 @@ if ~isempty(values)
 end
 end
 
-function grid = headerGrid(parent, text, row)
-% 左の欄の段の見出し：太字の見出しと、右にその段のボタンを置く格子（ボタンは呼んだ側で place(button, 1, 2)）
-grid = uigridlayout(parent, [1, 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', 0);
-place(grid, row, 1);
-title_ = uilabel(grid, 'Text', text, 'FontWeight', 'bold', 'WordWrap', 'on');
-place(title_, 1, 1);
-end
-
 function value = meanPlus3Sigma(values)
 % |平均| + 3σ（σ は不偏標準偏差）。点が2点未満なら NaN
 values = values(isfinite(values));
@@ -2036,4 +2077,15 @@ value = NaN;
 if numel(values) >= 2
     value = abs(mean(values)) + 3 * std(values);
 end
+end
+
+function name = layoutMethodName(app)
+% 計測マップを取り込んだ選び方の名前（Pro 版は「Excel 取込」、通常版は取り込み元の名前。SettingsTab の samplingChoices）
+names = string(app.Controls.samplingMethod.Items);
+data = string(app.Controls.samplingMethod.ItemsData);
+name = names(data == "excel");
+if isempty(name)
+    name = "Excel 取込";
+end
+name = name(1);
 end

@@ -183,8 +183,8 @@ classdef TestCorrectionModelsAndInputs < matlab.unittest.TestCase
             variability = app.computeRotationVariability("mark", "max");
             testCase.verifyEqual(variability.nWafers, numel(data.units));
             testCase.verifyTrue(contains(variability.description, "6. Shot高次補正"));
-            % 「ばらつきを求める」と「計測マップを作る」は色が違う
-            testCase.verifyNotEqual(c.rotationComputeVariability.BackgroundColor, c.rotationMakeMaps.BackgroundColor);
+            % 「ばらつきを求める」と「計測マップを作る」は同じ色（2026-12 にそろえた）
+            testCase.verifyEqual(c.rotationComputeVariability.BackgroundColor, c.rotationMakeMaps.BackgroundColor);
         end
 
         function darkModeHidesEmptyTablesAndTabsHaveColors(testCase)
