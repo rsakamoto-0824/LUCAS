@@ -1,4 +1,4 @@
-function plan = planTrainingShots(unit, spec, sampling, waferRadiusMm, chosenShots)
+function plan = planTrainingShots(unit, spec, sampling, waferRadiusMm, chosenShots, chosenMarks)
 %PLANTRAININGSHOTS 1つの Wafer（評価の単位）で、学習に使う Shot を選ぶ。
 %   候補は、X か Y の有効な計測値を1点以上持つ Shot。選ばなかった候補 Shot の Mark を評価に使う。
 %   I 最適の基準モデルは、説明変数 X・Y・半径（sampling.designFeatures = "XYR"、既定）か X・Y（"XY"）の多項式
@@ -10,7 +10,8 @@ function plan = planTrainingShots(unit, spec, sampling, waferRadiusMm, chosenSho
 %   乱数は sampling.seed・Shot 数・繰り返し番号から決めるので、候補が同じ Wafer では同じ Shot が選ばれる。
 %   plan = alignest.planTrainingShots(unit, spec, sampling, waferRadiusMm, chosenShots)：Shot を選ばず、chosenShots（unit.shots の
 %   番号）を学習に使うとして、学習に使う Mark の数と I 基準・D 基準・効率だけを求める（同じ配置の別の Wafer の学習パターンを
-%   使い回すとき。alignest.cachedTrainingPlan）。
+%   使い回すとき。alignest.cachedTrainingPlan）。chosenShots を [] にして chosenMarks（unit.marks の番号）を渡すと、Mark 単位の
+%   計画の Mark の組で同じものを求める。
 %   Excel で指定したパターン（type "manual"）：spec.shotNos の Shot（spec.markNos があれば、その Shot・Mark の組の Mark）を
 %   学習に使う。Excel で指定した優先順（type "file"）：spec.required の項目は必ず学習に使い、残りを spec.shotNos の順に
 %   足して学習 Shot 数にする（Mark 単位は、Mark の数 = round(spec.markPerShot × 候補 Shot 数)、計測率で決めるときは
@@ -57,6 +58,21 @@ if isfield(spec, "designOrder") && isfinite(spec.designOrder)
 end
 shots = unit.shots;
 candidates = find(shots.nValidX + shots.nValidY > 0);
+if nargin >= 6
+    % 選んだ Mark の組の Mark の数と I 基準・D 基準だけ（Mark は選び直さない）
+    plan = struct("shotIndex", unique(unit.marks.shotIndex(chosenMarks(:))), "nMarks", numel(chosenMarks), ...
+        "criterionI", NaN, "criterionD", NaN, "efficiencyI", NaN, "efficiencyD", NaN);
+    markCandidates = find(ismember(unit.marks.shotIndex, candidates) & (unit.marks.validX | unit.marks.validY));
+    try
+        blocks = markBlocks(unit, markCandidates, sampling, waferRadiusMm);
+        [~, selected] = ismember(chosenMarks(:), markCandidates);
+        [plan.criterionI, plan.criterionD, plan.efficiencyI, plan.efficiencyD] = ...
+            alignest.designCriteria(blocks(selected(selected > 0)));
+    catch
+        % 候補の Mark が基準モデルの項数より少ないときは求めない（NaN のまま）
+    end
+    return
+end
 if nargin >= 5
     % 選んだ Shot の組の Mark の数と I 基準・D 基準だけ（Shot は選び直さない）
     plan = struct("shotIndex", sort(chosenShots(:)));

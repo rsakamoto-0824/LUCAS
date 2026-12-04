@@ -30,6 +30,8 @@ classdef (Abstract) Core < handle
         MIN_CONTENT_SIZE = [1200, 700]     % 窓がこれより小さいときは、中身をこの大きさに保ってスクロールで見る（欄が詰まって崩れないように）
         PRIMARY_COLOR = [0.0, 0.36, 0.67]
         NAVIGATION_TEXT_COLOR = [0, 0, 0]
+        ROTATION_FIELD_WIDTH = 150      % 「8. 計測Mapローテ」の ②・③ の入力欄の幅 [px]（2つずつ横に並べる）
+        ROTATION_BUTTON_WIDTH = 180     % 同じく ②〜④ の手順のボタンの幅 [px]（左に寄せる）
         ROTATION_MAP_COLOR = [0.0, 0.36, 0.67]      % 「8. 計測Mapローテ」の「ばらつきを求める」「計測マップを作る」の色（青）
         TARGET_COMPARE_TABLE_HEIGHT = 160   % 「5. 未知の座標の推定」の補正の比較の表の高さ [px]（補正 4 行が見える）
         VARIANCE_LEGEND_WIDTH = 150     % ばらつき分解の図の右の、凡例だけの列の幅 [px]（4つの図の大きさをそろえる）
@@ -66,8 +68,13 @@ classdef (Abstract) Core < handle
         IMAGE_GAP_PIXELS = 20           % 図を横に並べて1枚の画像にするときの間 [px]
         COPY_NOTICE_SECONDS = 2         % 「図をコピー」の後、ボタンに「コピーしました」と出しておく時間 [秒]
         COPY_TOOLTIP = 'PowerPoint・Teams・メールなどに貼り付けられるように、保存と同じ画像をクリップボードにコピーします。'
+        METHOD_SELECT_WIDTH = 260       % 結果一覧・Waferごとのマップの手法を選ぶ欄の幅 [px]（手法の名前が読める幅。広げすぎない）
+        PLAN_SELECT_WIDTH = 240         % 同じく学習パターンを選ぶ欄の幅 [px]（"Mark最適 計測率 20%" などが切れない幅）
+        WAFER_SELECT_WIDTH = 200        % 同じく Wafer を選ぶ欄の幅 [px]
         MAX_MEASURE_PANELS = 6          % 計測マップを並べる数の上限（Wafer × 学習パターン）
+        MEASURE_COMPARE_LIST_HEIGHT = 84   % 計測マップの「並べて比べる」の Wafer・学習パターンの一覧の高さ [px]
         TIMING_REPEAT_LIMITS = [1, 10]  % 処理時間の内訳を測る回数の範囲
+        TIMING_LIST_HEIGHT = 60         % 処理時間の内訳の学習パターン（アルゴリズム・計測数・その他の条件）と手法の一覧のうち、Wafer の欄より下の高さ [px]（一覧は Wafer の欄の高さ＋この高さ）
         TARGET_GRID_PITCH_MM = 10       % 「格子で置く」の間隔の初期値 [mm]
         TARGET_GRID_RADIUS_MM = 140     % 「格子で置く」の半径の初期値 [mm]（有効半径 150 mm の少し内側）
         TARGET_ALL_TRAINING = "all"     % 学習データの選択肢「計測値のある全 Mark」の値（評価の学習パターンの名前と区別する）
@@ -171,6 +178,7 @@ classdef (Abstract) Core < handle
                                      %  Wafer ごとのデータ（alignest.prepareHighOrderData。まだなら []）、mapping・directionRule）
         WaferRanking = []       % 「3. 結果一覧」の「Waferベスト/ワースト」の結果（alignest.waferRanking。結果が変わると求め直す）
         MeasureRangeStart = []  % 「2. 面内推定の設定」の計測マップで「範囲で選ぶ」の1点目（Wafer・図の種類・角の座標・図・印。無ければ []）
+        TimingPlanParts = []    % 処理時間の内訳で選べる学習パターンの名前の分け方（alignest.planLabelParts の表）
         MeasurementCandidates = []  % 「3. 結果一覧」の「計測を足す場所」で最後に出した候補（alignest.measurementCandidates の表と条件）
         MarkLayoutFile = []     % 「7. Mark配置最適化」で読み込んだ Excel・CSV（raw・info：alignest.readHighOrderFile、mapping、
                                 %  wafers・coordinates・dataInfo：選んだ列で整理した入力（alignest.markLayoutFileData。まだなら dataInfo は []））
@@ -548,6 +556,7 @@ classdef (Abstract) Core < handle
             app.ImportedEstimates = [];
             app.Analysis = [];
             app.Timing = [];
+            app.TimingPlanParts = [];
             app.ResultFilter = alignest.defaultPointFilter();
             app.MapCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             app.WaferRanking = [];
@@ -596,7 +605,7 @@ classdef (Abstract) Core < handle
                 c.drawScatterButton, c.distributionMethod, c.distributionGroup, c.distributionWafer, c.distributionAxis, ...
                 c.compareDistributionsButton, c.mapScanFrames, c.mapRings, c.mapView, c.mapShot, ...
                 c.mapShotNumbers, c.residualVariableMethod, c.residualVariableGroup, c.residualVariableWafer, ...
-                c.residualVariableName, c.drawResidualVariableButton, c.boxFactor, c.timingWafer, c.timingPlan, c.timingMethods, c.timingRepeats, c.measureTimingButton, ...
+                c.residualVariableName, c.drawResidualVariableButton, c.boxFactor, c.timingWafer, c.timingAlgorithms, c.timingCounts, c.timingOthers, c.timingMethods, c.timingRepeats, c.measureTimingButton, ...
                 c.estimatedCorrectionMethods, c.estimatedCorrectionGroup, c.estimatedCorrectionWafer, c.compareEstimatedCorrectionButton, ...
                 c.correctionVarianceButton, c.correctionVarianceMethodPlan, c.correctionVarianceScope, ...
                 c.compareLayoutMethod, c.compareLayoutXAxis, c.compareLayoutErrorBar, ...
@@ -606,7 +615,10 @@ classdef (Abstract) Core < handle
                 c.candidateMethod, c.candidateGroup, c.candidateWafer, c.candidateCriterion, c.candidateAxis, ...
                 c.candidateStatistic, c.candidateLevel, c.candidateMode, c.candidateCount, c.candidateThreshold, ...
                 c.findCandidatesButton, c.addCandidatesButton, c.addCandidateShotsButton, c.selectAllCandidatesButton, c.clearCandidatesButton, ...
-                c.filterResults.apply, c.filterMap.apply], 'Enable', 'off');
+                c.filterResults.apply, c.filterMap.apply, c.planMapWafer, c.planMapCount, c.planMapTypes], 'Enable', 'off');
+            delete(c.planMapPanel.Children);
+            placeholder(app, c.planMapPanel, '評価すると、計測点の選び方ごとの計測マップをここに並べます。');
+            c.planMapInfo.Text = '';
             showFilter(app);
             showWaferRanking(app);
             drawOverlayDegradation(app);
@@ -660,6 +672,8 @@ classdef (Abstract) Core < handle
                     drawResidualBoxplot(app);
                 elseif ~isempty(app.Distribution) && event.NewValue == c.distributionTab
                     drawDistributionHistograms(app);
+                elseif ~isempty(app.Results) && event.NewValue == c.planMapTab
+                    drawPlanMaps(app);   % 並べ方は枠の大きさで決めるので、開いたときに描く
                 end
             catch
                 % 描き直せなくても、前に描いた図のままにする（表示を変えるだけなので止めない）
@@ -1213,7 +1227,8 @@ classdef (Abstract) Core < handle
                 "targetResidual", "target", "targetCompare", "target", ...
                 "highOrder", "highOrder", "highOrderPair", "highOrder", "highOrderHistogram", "highOrder", ...
                 "markLayoutChart", "markLayout", "markLayoutMap", "markLayout", "markLayoutShape", "markLayout", ...
-                "candidate", "results", "layoutCompare", "results", "degradation", "results", "timing", "results", ...
+                "candidate", "results", "layoutCompare", "results", "planMaps", "results", "degradation", "results", ...
+                "timing", "results", ...
                 "highOrderCompare", "highOrder", "highOrderWafer", "highOrder", "highOrderHistory", "highOrder", ...
                 "highOrderSweep", "highOrder", "markLayoutCandidate", "markLayout", ...
                 "rotationSpread", "rotation", "rotationMap", "rotation", "rotationAssign", "rotation", ...
@@ -1295,6 +1310,9 @@ classdef (Abstract) Core < handle
                     items = c.candidateAxes;   % 3. 結果一覧の計測を足す場所
                 case "layoutCompare"
                     items = c.compareLayoutAxes;   % 計測配置の比較
+                case "planMaps"
+                    c.planMapTab.Parent.SelectedTab = c.planMapTab;   % 計測Mapの比較（並べた図の tiledlayout）
+                    items = findobj(c.planMapPanel.Children, 'flat', 'Type', 'tiledlayout');
                 case "degradation"
                     items = c.degradationAxes;   % 補正の悪化（X・Y）
                 case "timing"

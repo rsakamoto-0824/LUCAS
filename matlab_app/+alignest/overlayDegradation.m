@@ -35,7 +35,7 @@ summaryX = alignest.summarizeResults(results, yKind + "_X", statistic);
 summaryY = alignest.summarizeResults(results, yKind + "_Y", statistic);
 perX = alignest.perUnitValues(results, yKind + "_X");
 perY = alignest.perUnitValues(results, yKind + "_Y");
-perAxis = unitAxisValues(results, xKind, groups);   % 手法 × 列 の cell（Wafer ごとの横軸の値）
+perAxis = unitAxisValues(results, xKind);   % 手法 × 列 の cell（Wafer ごとの横軸の値）
 if xKind == "error"
     groupAxis = alignest.summarizeResults(results, "RMSE_XY", statistic).values;
 else
@@ -84,7 +84,7 @@ if numel(values) >= 2
 end
 end
 
-function perAxis = unitAxisValues(results, xKind, groups)
+function perAxis = unitAxisValues(results, xKind)
 % Wafer ごとの横軸の値（手法 × 列 の cell。各要素は Wafer 数の列。値の無い Wafer は NaN）。
 % 推定誤差・学習 Shot 数は結果の行から（ランダムのくり返しは平均）、計測する Mark の数は学習パターンから（Mark 単位も）
 nMethods = numel(results.methods);
@@ -94,21 +94,7 @@ switch xKind
     case "shots"
         perAxis = alignest.perUnitValues(results, "nShots");
     otherwise
-        nUnits = numel(results.unitLabels);
-        plans = results.plans;
-        counts = nan(nUnits, numel(groups));
-        if isfield(plans, "nMarks") && isfield(plans, "unitIndex")
-            planGroups = string({plans.group});
-            for g = 1:numel(groups)
-                for u = 1:nUnits
-                    mine = [plans(planGroups == groups(g) & [plans.unitIndex] == u).nMarks];
-                    mine = mine(mine > 0);
-                    if ~isempty(mine)
-                        counts(u, g) = mean(mine);
-                    end
-                end
-            end
-        end
+        counts = alignest.planCountValues(results, "marks");
         perAxis = repmat(num2cell(counts, 1), nMethods, 1);   % 計測する Mark の数は手法によらない
 end
 end

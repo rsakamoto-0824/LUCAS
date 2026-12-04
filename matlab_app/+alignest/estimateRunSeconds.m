@@ -8,10 +8,10 @@ function [seconds, detail] = estimateRunSeconds(units, settings)
 %   ν = 0.75 は matern52 の約 3.3 倍、ν = 2.5 は約 1.6〜2 倍。2026-10-23、M1 Mac）。ν を複数入れると、
 %   ν ごとに手法が増える（alignest.buildMethodList）ので、その数も目安に入る。
 %   ほかの手法・学習 Shot 数で時間は違うが、目安は分かりやすさのため一律にする（会社の PC での使い方に合わせた値）。
-%   学習パターンを作る時間 = 配置の種類（alignest.planLayoutKey。Shot 単位の計画は候補の Shot が同じ Wafer、Mark 単位の計画は
-%   使える Mark が同じ Wafer で学習パターンを使い回す）ごとの alignest.planSecondsGuide の和。交換法で解く I 最適・D 最適
-%   （Shot 単位・Mark 単位）だけ数える。Mark 単位の計画は Mark を1つずつ入れ替えるので長く、値の無い Mark が Wafer ごとに
-%   違うと Wafer ごとに作り直すため、1枚あたりの時間が伸びる（Shot 単位は Shot の中の Mark の欠けでは作り直さない）。
+%   学習パターンを作る時間 = 配置の種類（alignest.planLayoutKey。Shot・Mark の座標と Scan 方向が同じ Wafer で学習パターンを
+%   使い回す。計測値の有無は見ない）ごとの alignest.planSecondsGuide の和。交換法で解く I 最適・D 最適（Shot 単位・Mark 単位）
+%   だけ数える。値の無い Shot・Mark が違う Wafer は、作った学習パターンからその点を外して使う（alignest.cachedTrainingPlan）
+%   ので、作り直す時間は数えない。
 %   Wafer は評価に使う Wafer（alignest.evaluationUnitIndex。settings.evaluation の枚数・割合）だけを数える。
 %   detail.nRuns は条件の数（推定の回数）、detail.secondsPerRun は1条件あたりの秒数（基本）、
 %   detail.nMaternNuMethods は ν を指定した Matérn の手法の数、detail.maternNuFactor はその倍率、

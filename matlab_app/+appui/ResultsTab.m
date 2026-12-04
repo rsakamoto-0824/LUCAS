@@ -489,9 +489,11 @@ classdef (Abstract) ResultsTab < appui.Core
                 error('alignest:noResults', ['処理時間は、計測データを読み込んで評価した結果で測れます' ...
                     '（Excel から読み込んだ結果では測れません）。']);
             end
+            planLabels = selectedTimingPlans(app);
             if nargin >= 2
                 c.timingWafer.Value = unitIndex;
-                c.timingPlan.Value = cellstr(string(planLabel));
+                planLabels = reshape(string(planLabel), 1, []);
+                selectTimingPlans(app, planLabels);   % 3つの一覧も、渡した学習パターンに合わせる
                 c.timingMethods.Value = num2cell(methodIndex);
             end
             if nargin >= 5
@@ -511,9 +513,9 @@ classdef (Abstract) ResultsTab < appui.Core
             else
                 specs = alignest.buildPlanSpecs(runSettings.sampling);
             end
-            planLabels = reshape(string(c.timingPlan.Value), 1, []);
             if isempty(planLabels)
-                error('alignest:timingBreakdown', '学習パターンを1つ以上選んでください。');
+                error('alignest:timingBreakdown', ['アルゴリズム・計測数・その他の条件の組み合わせに当たる学習パターンが' ...
+                    'ありません。3つの一覧で1つ以上ずつ選んでください。']);
             end
             [found, position] = ismember(planLabels, string({specs.label}));
             if ~all(found)
@@ -936,6 +938,64 @@ classdef (Abstract) ResultsTab < appui.Core
                 end
             end
         end
+
+        function plans = drawPlanMaps(app)
+            %DRAWPLANMAPS 「計測Mapの比較」：選んだ Wafer・計測数の学習パターンを、計測点の選び方ごとに並べて描く
+            %   （「2. 面内推定の設定」の計測マップと同じ図。学習に使った Shot・Mark を塗る）。plans は描いた学習パターン。
+            c = app.Controls;
+            plans = repmat(alignest.planTemplate(), 0, 1);
+            units = dataUnits(app);
+            if isempty(app.Results) || isempty(units) || c.planMapWafer.Enable == "off"
+                return
+            end
+            results = app.Results;
+            unitIndex = c.planMapWafer.Value;
+            count = string(c.planMapCount.Value);
+            types = reshape(string(c.planMapTypes.Value), 1, []);
+            mine = results.plans([results.plans.unitIndex] == unitIndex);
+            parts = alignest.planLabelParts(results, string({mine.label}));
+            picked = zeros(1, 0);
+            for type = types
+                first = find(parts.algorithm == type & parts.count == count, 1);   % 繰り返しのある選び方は1つ目
+                if ~isempty(first)
+                    picked(end + 1) = first; %#ok<AGROW>
+                end
+            end
+            delete(c.planMapPanel.Children);
+            if isempty(picked)
+                placeholder(app, c.planMapPanel, '選んだ計測数・計測点の選び方の学習パターンがありません。選び直してください。');
+                c.planMapInfo.Text = '';
+                return
+            end
+            nPanels = min(numel(picked), app.MAX_MEASURE_PANELS);
+            [nRows, nColumns] = tileShape(c.planMapPanel, nPanels);
+            layout = tiledlayout(c.planMapPanel, nRows, nColumns, 'TileSpacing', 'tight', 'Padding', 'tight');
+            unit = units(unitIndex);
+            radius = fieldOr(fieldOr(results.settings, "data", struct()), "waferRadiusMm", app.Settings.data.waferRadiusMm);
+            axesList = gobjects(1, nPanels);
+            lines = strings(nPanels, 1);
+            for k = 1:nPanels
+                plan = mine(picked(k));
+                ax = nexttile(layout);
+                alignest.plot.measurementMap(ax, unit, plan, radius, parts.algorithm(picked(k)) + "｜" + plan.label, ...
+                    showLegend=false, allCategories=k == 1, scanStyle=scanStyle(app));
+                axesList(k) = ax;
+                plans(end + 1, 1) = orderfields(plan, alignest.planTemplate()); %#ok<AGROW>
+                lines(k) = sprintf("%s：%d Shot・%d Mark（I 効率 %.1f%%・D 効率 %.1f%%）", plan.label, plan.nShots, ...
+                    plan.nMarks, 100 * plan.efficiencyI, 100 * plan.efficiencyD);
+            end
+            items = flipud(findobj(axesList(1), '-regexp', 'DisplayName', '.+'));
+            names = regexprep(string(get(items, 'DisplayName')), '（\d+）$', '');
+            shown = legend(axesList(1), items, cellstr(names), 'Box', 'off', 'FontSize', app.SMALL_AXES_FONT_SIZE);
+            shown.Layout.Tile = 'east';
+            styleAxes(app, axesList, app.SMALL_AXES_FONT_SIZE);
+            app.Controls.planMapAxes = axesList;
+            note = "";
+            if numel(picked) > nPanels
+                note = sprintf("（選んだ %d 通りのうち、はじめの %d 通り）", numel(picked), nPanels);
+            end
+            c.planMapInfo.Text = char(unit.label + note + "　" + strjoin(lines, "　／　"));
+        end
     end
 
     methods (Access = {?appui.Core})
@@ -985,13 +1045,15 @@ classdef (Abstract) ResultsTab < appui.Core
             c.resultControls = controls;
             c.filterResults = buildFilterControls(app, grid, "results");
 
-            % 表・グラフ・比較・誤差の分布は、それぞれ画面の幅いっぱいに出す（手法の名前が切れないように）
-            % 中のタブは4つのまとまり（表・グラフ／計測配置／誤差の分析／補正の比較）に分け、その中にタブを並べる
+            % 表・グラフ・比較・誤差の分布は、それぞれ画面の幅いっぱいに出す（手法の名前が切れないように）。
+            % 手法・学習パターン・Wafer を選ぶ欄は決まった幅（METHOD_SELECT_WIDTH など）にそろえ、学習パターンの名前が
+            % 切れないようにする（手法の欄が広がりすぎて、学習パターンの欄が狭くならないように）
+            % 中のタブは4つのまとまり（推定手法比較／計測の評価／誤差の分析／補正の比較）に分け、その中にタブを並べる
             % （15 個を1列に並べると、矢印を押さないと見えないタブが出るため）。分布の比較と処理時間の内訳は、まとまりと
             % 同じ段の5つ目・6つ目のタブ。開くタブは showResultTab で選ぶ
             c.resultTabs = uitabgroup(grid, 'SelectionChangedFcn', @(~, ~) app.onResultCategoryChanged());
             onInner = @(~, event) app.onResultTabChanged(event);
-            categoryTabs = [uitab(c.resultTabs, 'Title', '表・グラフ'), uitab(c.resultTabs, 'Title', '計測配置'), ...
+            categoryTabs = [uitab(c.resultTabs, 'Title', '推定手法比較'), uitab(c.resultTabs, 'Title', '計測の評価'), ...
                 uitab(c.resultTabs, 'Title', '誤差の分析'), uitab(c.resultTabs, 'Title', '補正の比較')];
             groups = gobjects(1, numel(categoryTabs));
             for k = 1:numel(categoryTabs)
@@ -1008,10 +1070,12 @@ classdef (Abstract) ResultsTab < appui.Core
                 'Padding', 0);
             place(chartControls, 1, 1);
             label(chartControls, '横軸', 1, 1);
-            c.chartXAxis = uidropdown(chartControls, 'Items', {'学習 Shot 数', ...
-                'I 基準と D 基準', 'I 効率と D 効率（全計測に対する）'}, 'ItemsData', {'plan', 'criteria', 'efficiency'}, ...
-                'Tooltip', ['学習 Shot の組の I 基準 tr(M⁻¹) と D 基準 det(M)^(−1/p)（「2. 面内推定の設定」の I 最適の基準モデル）、または全計測に' ...
-                '対する I 効率・D 効率 [%] に対する推定誤差。点は学習パターンの列ごとの Wafer の集計。基準・効率は Wafer の平均。'], ...
+            c.chartXAxis = uidropdown(chartControls, 'Items', {'学習 Shot 数', '学習 Mark 数', '計測率', ...
+                'I 基準と D 基準', 'I 効率と D 効率（全計測に対する）'}, 'ItemsData', {'plan', 'marks', 'rate', 'criteria', ...
+                'efficiency'}, 'Tooltip', ['学習 Shot 数（学習パターンの列）、学習 Mark 数（学習に使った Mark の数）、計測率' ...
+                '（学習 Mark 数 ÷ 全計測の Mark 数 [%]）、学習 Shot の組の I 基準 tr(M⁻¹) と D 基準 det(M)^(−1/p)（「2. 面内推定の' ...
+                '設定」の I 最適の基準モデル）、または全計測に対する I 効率・D 効率 [%] に対する推定誤差。点は学習パターンの列ごとの' ...
+                ' Wafer の集計。学習 Mark 数・計測率・基準・効率は Wafer の平均。'], ...
                 'ValueChangedFcn', @(~, ~) app.drawChart());
             place(c.chartXAxis, 1, 2);
             label(chartControls, 'エラーバー', 1, 3);
@@ -1036,7 +1100,8 @@ classdef (Abstract) ResultsTab < appui.Core
             c.chartAxes = uiaxes(c.chartAxesGrid);
             c.chartAxes2 = uiaxes(c.chartAxesGrid, 'Visible', 'off');
             label(chartGrid, 'グラフに描く手法', 1, 2);
-            chartListGrid = uigridlayout(chartGrid, [3, 1], 'RowHeight', {'1x', 'fit', app.SELECTION_LIST_HEIGHT}, ...
+            % 「グラフに描く手法」と「計測点の選び方」の一覧は同じ高さ（どちらも項目が多くなる）
+            chartListGrid = uigridlayout(chartGrid, [3, 1], 'RowHeight', {'1x', 'fit', '1x'}, ...
                 'Padding', 0, 'RowSpacing', 4);
             place(chartListGrid, 2, 2);
             c.chartMethods = uilistbox(chartListGrid, 'Items', {}, 'Multiselect', 'on', 'ValueChangedFcn', @(~, ~) app.drawChart());
@@ -1055,7 +1120,7 @@ classdef (Abstract) ResultsTab < appui.Core
             rankingGrid = uigridlayout(c.waferRankingTab, [4, 2], 'RowHeight', {'fit', '1x', '1x', 'fit'}, ...
                 'ColumnWidth', {'1x', 300}, 'Padding', 8, 'RowSpacing', 8, 'ColumnSpacing', 12);
             registerResponsiveColumn(app, rankingGrid, 2);
-            rankingControls = uigridlayout(rankingGrid, [2, 2], 'ColumnWidth', {'1x', 220}, 'RowHeight', {'fit', 'fit'}, ...
+            rankingControls = uigridlayout(rankingGrid, [2, 3], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, '1x'}, 'RowHeight', {'fit', 'fit'}, ...
                 'Padding', 0);
             place(rankingControls, 1, 1);
             label(rankingControls, '手法', 1, 1);
@@ -1082,7 +1147,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.candidateTab = uitab(groups(2), 'Title', '計測を足す場所');
             candidateGrid = uigridlayout(c.candidateTab, [4, 2], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, ...
                 'ColumnWidth', {'1x', '1x'}, 'Padding', 8, 'RowSpacing', 6, 'ColumnSpacing', 12);
-            chooseGrid = uigridlayout(candidateGrid, [2, 3], 'ColumnWidth', {'1x', 220, 220}, 'RowHeight', {'fit', 'fit'}, ...
+            chooseGrid = uigridlayout(candidateGrid, [2, 4], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, '1x'}, 'RowHeight', {'fit', 'fit'}, ...
                 'Padding', 0);
             place(chooseGrid, 1, [1, 2]);
             label(chooseGrid, '手法', 1, 1);
@@ -1174,7 +1239,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.layoutCompareTab = uitab(groups(2), 'Title', '計測配置の比較');
             layoutGrid = uigridlayout(c.layoutCompareTab, [3, 2], 'RowHeight', {'fit', '1x', 'fit'}, ...
                 'ColumnWidth', {'1.2x', '1x'}, 'Padding', 8, 'ColumnSpacing', 12);
-            layoutControls = uigridlayout(layoutGrid, [1, 7], 'ColumnWidth', {'fit', '1x', 'fit', 220, 'fit', 240, 'fit'}, ...
+            layoutControls = uigridlayout(layoutGrid, [1, 8], 'ColumnWidth', {'fit', app.METHOD_SELECT_WIDTH, 'fit', 220, 'fit', 240, 'fit', '1x'}, ...
                 'Padding', 0);
             place(layoutControls, 1, [1, 2]);
             label(layoutControls, '手法', 1, 1);
@@ -1207,6 +1272,33 @@ classdef (Abstract) ResultsTab < appui.Core
             place(c.compareLayoutTable, 2, 2);
             c.compareLayoutInfo = uilabel(layoutGrid, 'WordWrap', 'on', 'Text', '');
             place(c.compareLayoutInfo, 3, [1, 2]);
+            % 計測Mapの比較：同じ Wafer・計測数で、計測点の選び方ごとの計測マップ（学習に使った Shot・Mark）を並べる
+            c.planMapTab = uitab(groups(2), 'Title', '計測Mapの比較');
+            planMapGrid = uigridlayout(c.planMapTab, [3, 2], 'RowHeight', {'fit', '1x', 'fit'}, ...
+                'ColumnWidth', {'1x', 240}, 'Padding', 8, 'ColumnSpacing', 12);
+            registerResponsiveColumn(app, planMapGrid, 2);
+            planMapControls = uigridlayout(planMapGrid, [1, 6], 'ColumnWidth', {'fit', app.WAFER_SELECT_WIDTH, 'fit', 160, '1x', 'fit'}, ...
+                'Padding', 0);
+            place(planMapControls, 1, 1);
+            onPlanMap = @(~, ~) app.drawPlanMaps();
+            label(planMapControls, 'Wafer', 1, 1);
+            c.planMapWafer = uidropdown(planMapControls, 'Items', {'—'}, 'Enable', 'off', 'ValueChangedFcn', onPlanMap);
+            place(c.planMapWafer, 1, 2);
+            label(planMapControls, '計測数', 1, 3);
+            c.planMapCount = uidropdown(planMapControls, 'Items', {'—'}, 'Enable', 'off', 'ValueChangedFcn', onPlanMap, ...
+                'Tooltip', '並べる学習パターンの計測数（学習 Shot 数・計測率・Mark の数）。');
+            place(c.planMapCount, 1, 4);
+            place(figureOutputButtons(app, planMapControls, "planMaps", "計測Mapの比較.png"), 1, 6);
+            c.planMapPanel = uipanel(planMapGrid, 'BorderType', 'none');
+            place(c.planMapPanel, 2, 1);
+            placeholder(app, c.planMapPanel, '評価すると、計測点の選び方ごとの計測マップをここに並べます。');
+            label(planMapGrid, '計測点の選び方', 1, 2);
+            c.planMapTypes = uilistbox(planMapGrid, 'Items', {}, 'Multiselect', 'on', 'Enable', 'off', ...
+                'ValueChangedFcn', onPlanMap, 'Tooltip', ['並べる計測点の選び方（Ctrl・Shift で複数。最大 6 つ。ランダムなど' ...
+                '繰り返しのある選び方は1つ目）。']);
+            place(c.planMapTypes, 2, 2);
+            c.planMapInfo = uilabel(planMapGrid, 'WordWrap', 'on', 'Text', '');
+            place(c.planMapInfo, 3, [1, 2]);
             % 補正の悪化：推定誤差・計測数に対する、推定による重ね合わせ補正（Overlay 補正）の悪化（alignest.overlayDegradation）
             c.degradationTab = uitab(groups(2), 'Title', '補正の悪化');
             degradationGrid = uigridlayout(c.degradationTab, [3, 2], 'RowHeight', {'fit', '1x', 'fit'}, ...
@@ -1265,7 +1357,7 @@ classdef (Abstract) ResultsTab < appui.Core
             analysisTab = uitab(groups(3), 'Title', '推定値と誤差の分布');
             analysisGrid = uigridlayout(analysisTab, [5, 1], 'RowHeight', {'fit', '3x', 96, '1x', 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 8);
-            analysisControls = uigridlayout(analysisGrid, [2, 6], 'ColumnWidth', {'1x', 150, 220, 'fit', 300, 'fit'}, ...
+            analysisControls = uigridlayout(analysisGrid, [2, 7], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, 'fit', 300, 'fit', '1x'}, ...
                 'RowHeight', {'fit', app.ANALYSIS_METHOD_LIST_HEIGHT}, 'Padding', 0);
             arrayfun(@(column) registerResponsiveColumn(app, analysisControls, column), [2, 3, 5]);
             label(analysisControls, '手法', 1, 1);
@@ -1333,7 +1425,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.scatterTab = uitab(groups(3), 'Title', '推定値と実測値の散布図');
             scatterGrid = uigridlayout(c.scatterTab, [4, 1], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 8);
-            scatterControls = uigridlayout(scatterGrid, [2, 5], 'ColumnWidth', {'1x', 150, 220, 240, 'fit'}, ...
+            scatterControls = uigridlayout(scatterGrid, [2, 6], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, 240, 'fit', '1x'}, ...
                 'RowHeight', {'fit', 'fit'}, 'Padding', 0);
             label(scatterControls, '手法', 1, 1);
             label(scatterControls, '学習パターン', 1, 2);
@@ -1380,7 +1472,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.residualVariableTab = uitab(groups(3), 'Title', '残差と説明変数');
             variableGrid = uigridlayout(c.residualVariableTab, [4, 1], 'RowHeight', {'fit', '1x', 118, 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 8);
-            variableControls = uigridlayout(variableGrid, [2, 5], 'ColumnWidth', {'1x', 150, 220, 250, 'fit'}, ...
+            variableControls = uigridlayout(variableGrid, [2, 6], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, 250, 'fit', '1x'}, ...
                 'RowHeight', {'fit', 'fit'}, 'Padding', 0);
             label(variableControls, '手法', 1, 1);
             label(variableControls, '学習パターン', 1, 2);
@@ -1414,7 +1506,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.distributionTab = uitab(c.resultTabs, 'Title', '分布の比較');
             distributionGrid = uigridlayout(c.distributionTab, [4, 1], 'RowHeight', {'fit', '1.5x', '1x', 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 8);
-            distributionControls = uigridlayout(distributionGrid, [2, 5], 'ColumnWidth', {'1x', 150, 220, 90, 'fit'}, ...
+            distributionControls = uigridlayout(distributionGrid, [2, 6], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, 90, 'fit', '1x'}, ...
                 'RowHeight', {'fit', 'fit'}, 'Padding', 0);
             label(distributionControls, '手法', 1, 1);
             label(distributionControls, '学習パターン', 1, 2);
@@ -1448,26 +1540,41 @@ classdef (Abstract) ResultsTab < appui.Core
             c.timingTab = uitab(c.resultTabs, 'Title', '処理時間の内訳');
             timingGrid = uigridlayout(c.timingTab, [4, 1], 'RowHeight', {'fit', '1x', 120, 'fit'}, 'Padding', 8, ...
                 'RowSpacing', 8);
-            timingControls = uigridlayout(timingGrid, [2, 5], 'ColumnWidth', {220, 220, '1x', 110, 'fit'}, ...
-                'RowHeight', {'fit', 66}, 'Padding', 0);
+            % 学習パターンは「アルゴリズム」「計測数」「その他の条件」の3つの一覧で選ぶ（3つとも選んだ組み合わせを測る。
+            % alignest.planLabelParts）。1つの一覧に名前を並べると、長い名前が切れて読めないため
+            % 一覧は2・3行目にまたがらせ、Wafer・測る回数・「測る」は2行目だけに置く（一覧の高さに合わせて縦に伸びないように）
+            timingControls = uigridlayout(timingGrid, [3, 8], 'ColumnWidth', {app.WAFER_SELECT_WIDTH, 190, 130, 130, app.METHOD_SELECT_WIDTH, 90, 'fit', '1x'}, ...
+                'RowHeight', {'fit', 'fit', app.TIMING_LIST_HEIGHT}, 'Padding', 0);
+            registerResponsiveColumn(app, timingControls, 2);
             label(timingControls, 'Wafer', 1, 1);
-            label(timingControls, '学習パターン', 1, 2);
-            label(timingControls, '手法', 1, 3);
-            label(timingControls, '測る回数', 1, 4);
+            label(timingControls, 'アルゴリズム', 1, 2);
+            label(timingControls, '計測数', 1, 3);
+            label(timingControls, 'その他の条件', 1, 4);
+            label(timingControls, '手法', 1, 5);
+            label(timingControls, '測る回数', 1, 6);
             c.timingWafer = uidropdown(timingControls, 'Items', {'—'}, 'Enable', 'off');
             place(c.timingWafer, 2, 1);
-            c.timingPlan = uilistbox(timingControls, 'Items', {'—'}, 'Multiselect', 'on', 'Enable', 'off', ...
-                'Tooltip', '測る学習パターン（Ctrl・Shift で複数。複数選ぶと、学習パターンごとの処理時間を並べて比べます）。');
-            place(c.timingPlan, 2, 2);
+            planTip = ['測る学習パターンを、アルゴリズム・計測数・その他の条件（ランダムの繰り返し番号・Excel の名前など）' ...
+                'で選びます（Ctrl・Shift で複数）。3つとも選んだ組み合わせの学習パターンを測り、2つ以上なら並べて比べます。'];
+            onTimingPlan = @(~, ~) app.refreshTimingPlanNote();
+            c.timingAlgorithms = uilistbox(timingControls, 'Items', {'—'}, 'Multiselect', 'on', 'Enable', 'off', ...
+                'Tooltip', planTip, 'ValueChangedFcn', onTimingPlan);
+            place(c.timingAlgorithms, [2, 3], 2);
+            c.timingCounts = uilistbox(timingControls, 'Items', {'—'}, 'Multiselect', 'on', 'Enable', 'off', ...
+                'Tooltip', planTip, 'ValueChangedFcn', onTimingPlan);
+            place(c.timingCounts, [2, 3], 3);
+            c.timingOthers = uilistbox(timingControls, 'Items', {'—'}, 'Multiselect', 'on', 'Enable', 'off', ...
+                'Tooltip', planTip, 'ValueChangedFcn', onTimingPlan);
+            place(c.timingOthers, [2, 3], 4);
             c.timingMethods = uilistbox(timingControls, 'Items', {}, 'Multiselect', 'on', 'Enable', 'off');
-            place(c.timingMethods, 2, 3);
+            place(c.timingMethods, [2, 3], 5);
             c.timingRepeats = uispinner(timingControls, 'Limits', app.TIMING_REPEAT_LIMITS, 'Value', 3, ...
                 'RoundFractionalValues', 'on', 'Enable', 'off', 'Tooltip', '同じ計算を何回測って中央値をとるか（多いほど安定するが遅い）。');
-            place(c.timingRepeats, 2, 4);
+            place(c.timingRepeats, 2, 6);
             c.measureTimingButton = uibutton(timingControls, 'Text', '測る', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onMeasureTiming());
-            place(c.measureTimingButton, 2, 5);
-            place(figureOutputButtons(app, timingControls, "timing", "処理時間の内訳.png"), 1, 5);
+            place(c.measureTimingButton, 2, 7);
+            place(figureOutputButtons(app, timingControls, "timing", "処理時間の内訳.png"), 1, [7, 8]);
             timingAxesGrid = uigridlayout(timingGrid, [1, 2], 'ColumnWidth', {'1x', '1.2x'}, 'Padding', 0, 'ColumnSpacing', 12);
             c.timingAxes = [uiaxes(timingAxesGrid), uiaxes(timingAxesGrid)];
             set(c.timingAxes, 'Visible', 'off');
@@ -1477,7 +1584,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.estimatedCorrectionTab = uitab(groups(4), 'Title', '実測値と推定値の補正');
             correctionGrid = uigridlayout(c.estimatedCorrectionTab, [4, 1], 'RowHeight', {'fit', 'fit', '1x', 'fit'}, ...
                 'Padding', 8, 'RowSpacing', 6);
-            correctionControls = uigridlayout(correctionGrid, [2, 5], 'ColumnWidth', {'1x', 220, 220, 'fit', 'fit'}, ...
+            correctionControls = uigridlayout(correctionGrid, [2, 6], 'ColumnWidth', {app.METHOD_SELECT_WIDTH, app.PLAN_SELECT_WIDTH, app.WAFER_SELECT_WIDTH, 'fit', 'fit', '1x'}, ...
                 'RowHeight', {'fit', app.ANALYSIS_METHOD_LIST_HEIGHT}, 'Padding', 0);
             label(correctionControls, '手法', 1, 1);
             label(correctionControls, '学習パターン', 1, 2);
@@ -2142,6 +2249,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 list.ItemsData = typeItems;
                 list.Value = typeItems;
             end
+            refreshPlanMapChoices(app);
             set([c.degradationXAxis, c.degradationYAxis, c.degradationErrorBar, c.degradationWafers, ...
                 c.degradationMethods, c.degradationTypes], 'Enable', ...
                 onOff(isfield(results, "overlayEvaluated") && results.overlayEvaluated));
@@ -2249,13 +2357,20 @@ classdef (Abstract) ResultsTab < appui.Core
             c.timingWafer.Items = cellstr(results.unitLabels(evaluated));
             c.timingWafer.ItemsData = evaluated;
             c.timingWafer.Value = evaluated(1);
-            c.timingPlan.Items = cellstr(planLabels);
-            c.timingPlan.Value = cellstr(planLabels(end));
+            app.TimingPlanParts = alignest.planLabelParts(results, planLabels);
+            lists = [c.timingAlgorithms, c.timingCounts, c.timingOthers];
+            partNames = ["algorithm", "count", "other"];
+            for k = 1:numel(lists)
+                items = cellstr(unique(app.TimingPlanParts.(partNames(k)), 'stable'));
+                lists(k).Items = items;
+                lists(k).ItemsData = items;
+            end
+            selectTimingPlans(app, planLabels(end));   % 初めは最後の学習パターン（最も多い学習 Shot 数）
             c.timingMethods.Items = cellstr(labels);
             c.timingMethods.ItemsData = num2cell(1:numel(labels));
             c.timingMethods.Value = {order(1)};
-            set([c.timingWafer, c.timingPlan, c.timingMethods, c.timingRepeats, c.measureTimingButton], ...
-                'Enable', onOff(~imported && ~isempty(app.Data)));
+            set([c.timingWafer, c.timingAlgorithms, c.timingCounts, c.timingOthers, c.timingMethods, c.timingRepeats, ...
+                c.measureTimingButton], 'Enable', onOff(~imported && ~isempty(app.Data)));
             % 実測値と推定値の補正（計測データを読み込んで評価した結果だけ。初めは推定値と誤差の分布と同じ手法）
             c.estimatedCorrectionMethods.Items = cellstr(labels);
             c.estimatedCorrectionMethods.ItemsData = num2cell(1:numel(labels));
@@ -2379,15 +2494,21 @@ classdef (Abstract) ResultsTab < appui.Core
             selected = cell2mat(c.chartMethods.Value);
             cla(ax, 'reset');
             hold(ax, 'on');
+            xKind = string(c.chartXAxis.Value);
             positions = groupPositions(summary.groups);
+            if any(xKind == ["marks", "rate"])
+                % 学習 Mark 数・計測率：学習パターンの列ごとの Wafer の平均（値の無い列は描かない）
+                positions = mean(alignest.planCountValues(app.Results, xKind, dataUnits(app)), 1, 'omitnan');
+            end
             halfWidth = errorBarHalfWidth(app.Results, metric, string(c.chartErrorBars.Value));
             [series, seriesNames, split] = selectionSeries(app, c.chartTypes, summary.groups);   % 計測点の選び方ごとの列
             colors = ax.ColorOrder;
             for k = 1:numel(selected)
                 m = selected(k);
                 for j = 1:numel(series)
-                    [xs, order] = sort(positions(series{j}));
-                    columns = series{j}(order);
+                    columns = series{j}(isfinite(positions(series{j})));
+                    [xs, order] = sort(positions(columns));
+                    columns = columns(order);
                     look = seriesLook(app, k, j, split, summary.methodLabels(m), seriesNames(j), colors);
                     if isempty(halfWidth)
                         plot(ax, xs, summary.values(m, columns), look{:}, 'LineWidth', 1.5, 'MarkerSize', 7);
@@ -2399,22 +2520,102 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             hold(ax, 'off');
             [numbers, axisLabel] = groupNumbers(summary.groups);
-            ax.XTick = unique(positions);
-            if all(isfinite(numbers))
+            noCounts = false;
+            if any(xKind == ["marks", "rate"])
+                % 学習 Mark 数・計測率は数の軸（目盛りは自動）
+                xlabel(ax, ternary(xKind == "marks", "学習 Mark 数（Wafer の平均）", "計測率 [%]（学習 Mark 数 ÷ 全計測の Mark 数）"));
+                noCounts = all(~isfinite(positions));
+            elseif all(isfinite(numbers))
+                ax.XTick = unique(positions);
                 ax.XTickLabel = cellstr(string(unique(numbers)));
                 xlabel(ax, axisLabel);
             else
+                ax.XTick = unique(positions);
                 ax.XTickLabel = cellstr(summary.groups);
                 xlabel(ax, '学習パターン');
             end
             [names, labels] = alignest.metricNames(true, true, resultSpec(app));
             ylabel(ax, labels(names == metric));
             title(ax, "Wafer の" + statisticLabel(string(c.statistic.Value)) + errorBarCaption(string(c.chartErrorBars.Value)));
+            if noCounts
+                title(ax, "この結果には学習 Mark 数がありません（学習パターンの記録の無い、Excel から読み込んだ結果など）");
+            end
             grid(ax, 'on');
             if ~isempty(selected)
                 legend(ax, 'Location', 'northeast', 'NumColumns', 1, 'Interpreter', 'none', 'FontSize', 10, 'Box', 'off');
             end
             styleAxes(app, ax, app.AXES_FONT_SIZE);
+        end
+
+        function refreshPlanMapChoices(app)
+            % 計測Mapの比較の選択肢：評価した Wafer、学習パターンの計測数、計測点の選び方（初めはすべて）
+            c = app.Controls;
+            results = app.Results;
+            parts = alignest.planLabelParts(results);
+            evaluated = alignest.evaluatedUnits(results);
+            c.planMapWafer.Items = cellstr(results.unitLabels(evaluated));
+            c.planMapWafer.ItemsData = num2cell(evaluated);
+            counts = unique(parts.count, 'stable');
+            c.planMapCount.Items = cellstr(counts);
+            c.planMapCount.Value = char(counts(1));
+            types = cellstr(unique(parts.algorithm, 'stable'));
+            c.planMapTypes.Items = types;
+            c.planMapTypes.ItemsData = types;
+            c.planMapTypes.Value = types(1:min(app.MAX_MEASURE_PANELS, numel(types)));
+            hasPlans = ~isempty(dataUnits(app));
+            set([c.planMapWafer, c.planMapCount, c.planMapTypes], 'Enable', onOff(hasPlans));
+            delete(c.planMapPanel.Children);
+            message = ternary(hasPlans, '計測点の選び方ごとの計測マップを並べます（このタブを開くと描きます）。', ...
+                ['計測マップは、計測データを読み込んで評価した結果で描けます（Excel から読み込んだ結果や、別のデータを' ...
+                '読み込んだ後は描けません）。']);
+            placeholder(app, c.planMapPanel, message);
+            c.planMapInfo.Text = '';
+        end
+
+        function labels = selectedTimingPlans(app)
+            % 「処理時間の内訳」の3つの一覧（アルゴリズム・計測数・その他の条件）で選んだ組み合わせの学習パターン
+            c = app.Controls;
+            labels = strings(1, 0);
+            parts = app.TimingPlanParts;
+            if isempty(parts)
+                return
+            end
+            chosen = ismember(parts.algorithm, string(c.timingAlgorithms.Value)) & ...
+                ismember(parts.count, string(c.timingCounts.Value)) & ismember(parts.other, string(c.timingOthers.Value));
+            labels = reshape(parts.label(chosen), 1, []);
+        end
+
+        function selectTimingPlans(app, planLabels)
+            % 3つの一覧を、渡した学習パターンのアルゴリズム・計測数・その他の条件に合わせる
+            c = app.Controls;
+            parts = app.TimingPlanParts;
+            picked = parts(ismember(parts.label, string(planLabels)), :);
+            c.timingAlgorithms.Value = cellstr(unique(picked.algorithm, 'stable'));
+            c.timingCounts.Value = cellstr(unique(picked.count, 'stable'));
+            c.timingOthers.Value = cellstr(unique(picked.other, 'stable'));
+            refreshTimingPlanNote(app);
+        end
+
+        function refreshTimingPlanNote(app)
+            % 選んだ組み合わせに当たる学習パターンの数を、下の説明に出す
+            labels = selectedTimingPlans(app);
+            if isempty(labels)
+                app.Controls.timingInfo.Text = '選んだアルゴリズム・計測数・その他の条件の組み合わせに当たる学習パターンがありません。';
+            else
+                app.Controls.timingInfo.Text = char(sprintf("測る学習パターン（%d）：%s", numel(labels), ...
+                    previewList(labels, app.LIST_PREVIEW_COUNT)));
+            end
+        end
+
+        function units = dataUnits(app)
+            % 結果と同じ Wafer の読み込んだデータ（Wafer の名前と並びが結果と同じときだけ。違えば空）
+            units = struct([]);
+            if isempty(app.Data) || isempty(app.Results) || numel(app.Data.units) ~= numel(app.Results.unitLabels)
+                return
+            end
+            if isequal(reshape(string({app.Data.units.label}), [], 1), reshape(string(app.Results.unitLabels), [], 1))
+                units = app.Data.units;
+            end
         end
 
         function degradation = drawOverlayDegradation(app)

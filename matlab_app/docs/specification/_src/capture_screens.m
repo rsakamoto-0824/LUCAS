@@ -57,14 +57,14 @@ shoot('s08_settings_overlay.png');
 
 results = app.runEvaluationNow(false);
 app.openTab("results");
-selectTabs(app.Tabs.results, ["表・グラフ", "表"]);
+selectTabs(app.Tabs.results, ["推定手法比較", "表"]);
 shoot('s09_results_table.png');
-selectTabs(app.Tabs.results, ["表・グラフ", "グラフ"]);
+selectTabs(app.Tabs.results, ["推定手法比較", "グラフ"]);
 shoot('s10_results_chart.png');
 selectTabs(app.Tabs.results, ["誤差の分析", "推定値と誤差の分布"]);
 tryRun(@() app.analyzeResiduals(1, results.plans(1).label, 1));
 shoot('s11_results_analysis.png');
-selectTabs(app.Tabs.results, ["計測配置", "補正の悪化"]);
+selectTabs(app.Tabs.results, ["計測の評価", "補正の悪化"]);
 shoot('s12_results_degradation.png');
 
 app.openTab("map");

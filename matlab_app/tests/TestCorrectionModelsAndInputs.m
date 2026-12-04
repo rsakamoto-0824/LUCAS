@@ -125,7 +125,7 @@ classdef TestCorrectionModelsAndInputs < matlab.unittest.TestCase
             [second.marks.validX(mark), second.marks.validY(mark)] = deal(false);
             second.shots = refreshValidCounts(second);
             testCase.verifyEqual(alignest.planLayoutKey(first, "shot"), alignest.planLayoutKey(second, "shot"));
-            testCase.verifyNotEqual(alignest.planLayoutKey(first), alignest.planLayoutKey(second));
+            testCase.verifyNotEqual(alignest.planLayoutKey(first, "usable"), alignest.planLayoutKey(second, "usable"));
             spec = ioptimalSpec(settings);
             cache = containers.Map();
             plan1 = alignest.cachedTrainingPlan(first, spec, settings, cache);

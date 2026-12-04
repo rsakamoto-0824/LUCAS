@@ -74,11 +74,17 @@ classdef TestPlanTimeAndRadius < matlab.unittest.TestCase
                 "Mark 単位：初期配置 1 つ・Mark 1 点あたり約 0.013 秒");
             testCase.verifyEqual(seconds, detail.estimateSeconds + detail.planSeconds, 'AbsTol', 1e-9);
             testCase.verifyGreaterThan(detail.planSeconds, 0);
-            % 値の無い Mark が違う Wafer は、学習パターンを作り直すので時間が増える
+            % 値の無い Mark が違うだけの Wafer は、同じレイアウトの学習パターンを使い回す（その Mark を外すだけ）ので、
+            % 時間は増えない。座標が違う Wafer は作り直すので増える
             changed = units;
             changed(2).marks.validX(3) = false;
             changed(2).marks.validY(3) = false;
-            [~, more] = alignest.estimateRunSeconds(changed, settings);
+            [~, same] = alignest.estimateRunSeconds(changed, settings);
+            testCase.verifyEqual(same.nLayouts, detail.nLayouts);
+            testCase.verifyEqual(same.planSeconds, detail.planSeconds, 'AbsTol', 1e-9);
+            moved = units;
+            moved(2).marks.x(3) = moved(2).marks.x(3) + 1;
+            [~, more] = alignest.estimateRunSeconds(moved, settings);
             testCase.verifyEqual(more.nLayouts, detail.nLayouts + 1);
             testCase.verifyGreaterThan(more.planSeconds, detail.planSeconds);
             % Shot 単位の I 最適は exchangeSecondsGuide、ランダムは 0

@@ -1,4 +1,4 @@
-function results = runEvaluation(data, settings, progressFcn, previous, mode)
+function results = runEvaluation(data, settings, progressFcn, previous, mode, sharedPlanCache)
 %RUNEVALUATION 全 Wafer × 学習パターン × 手法 で推定し、指標を表にまとめる。
 %   results = alignest.runEvaluation(data, settings, progressFcn)
 %   results = alignest.runEvaluation(data, settings, progressFcn, previous)            % 一時中断した評価の続きから
@@ -15,6 +15,8 @@ function results = runEvaluation(data, settings, progressFcn, previous, mode)
 %   マップを描き直すときに使う）。results.runSettings は最後に実行したときの設定（続きから再開するときに比べる）。
 %   学習パターン（どの Shot を学習に使うか）は、候補 Shot と計測できた Mark が同じ Wafer どうしで共通にする
 %   （同じ Shot で比べるため。乱数も同じ値から始める）。
+%   sharedPlanCache（省略可。containers.Map）を渡すと、学習パターンをそこに記憶し、そこにあるものを使い回す（画面の
+%   計測マップと共通にして、計測マップで作った学習パターンを作り直さない。どちらも評価と同じ Wafer から作る）。
 %   1つの手法が失敗しても止めずに、その行の指標を NaN、note に理由を入れて続ける。
 %   評価に使う Wafer は settings.evaluation の waferSelection・waferCount・waferRate・waferOrder で決める
 %   （alignest.evaluationUnitIndex。既定はすべて）。results.evaluatedUnits は評価した Wafer の番号（data.units の何番目か）、
@@ -54,6 +56,9 @@ logLines = strings(0, 1);
 additions = strings(0, 1);
 mergedSettings = settings;
 planCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+if nargin >= 6 && isa(sharedPlanCache, 'containers.Map')
+    planCache = sharedPlanCache;
+end
 previousRow = containers.Map('KeyType', 'char', 'ValueType', 'double');   % 'Wafer番号|学習パターン|手法' → previous の行
 previousPlan = containers.Map('KeyType', 'char', 'ValueType', 'double');  % 'Wafer番号|学習パターン' → previous の学習パターン
 factorsChanged = false;
