@@ -111,9 +111,12 @@ classdef (Abstract) SettingsTab < appui.Core
             s = uigridlayout(samplingPanel, [26, 2], 'RowHeight', repmat({'fit'}, 1, 26), 'ColumnWidth', {'1x', '1x'}, ...
                 'Padding', 10, 'RowSpacing', 6, 'Scrollable', 'on');
             label(s, '① データの粒度', 1, 1);
-            c.samplingUnit = uidropdown(s, 'Items', {'Shot 単位', 'Mark 単位'}, 'ItemsData', {'shot', 'mark'}, ...
+            c.samplingUnit = uidropdown(s, 'Items', {'Shot 単位', 'Mark 単位', 'Shot 単位と Mark 単位を比べる'}, ...
+                'ItemsData', {'shot', 'mark', 'both'}, ...
                 'ValueChangedFcn', @(~, ~) app.onSamplingUnitChanged(), 'Tooltip', ['Shot 単位：計測する Shot を選び、' ...
-                'その Shot の Mark をすべて学習に使う。Mark 単位：計測する Mark を選ぶ。']);
+                'その Shot の Mark をすべて学習に使う。Mark 単位：計測する Mark を選ぶ。Shot 単位と Mark 単位を比べる：' ...
+                '選んだアルゴリズムを両方の粒度で作り、計測率をそろえて比べる（結果は「3. 結果一覧」の「計測配置の比較」の' ...
+                '「Shot と Mark の比較」）。']);
             place(c.samplingUnit, 1, 2);
             label(s, '② アルゴリズム（複数選べる）', 2, 1);
             label(s, '③ 制約（区画ごとの数をそろえる）', 2, 2);
@@ -725,7 +728,8 @@ classdef (Abstract) SettingsTab < appui.Core
             c.factorMarkY.Value = choiceY.mark;
             c.shotRowParityY.Value = choiceY.row;
             refreshFactorColumns(app, choice.columns, choiceY.columns);
-            c.samplingUnit.Value = char(s.sampling.unit);
+            c.samplingUnit.Value = char(ternary(logical(fieldOr(s.sampling, "compareUnits", false)), "both", ...
+                s.sampling.unit));
             showSamplingMethods(app, s.sampling.unit, s.sampling.method);
             c.markPerShot.Value = char(strjoin(string(fieldOr(s.sampling, "markPerShot", 1)), " "));
             balance = "none";
@@ -898,7 +902,7 @@ classdef (Abstract) SettingsTab < appui.Core
             s.factors.y.shotRowParity = c.shotRowParityY.Value;
             s.factors.y.columns = reshape(string(c.factorColumnsY.Value), 1, []);
             if ~isempty(c.samplingMethod.Value)
-                s.sampling.unit = string(c.samplingUnit.Value);
+                [s.sampling.unit, s.sampling.compareUnits] = samplingUnitChoice(c);
                 s.sampling.method = reshape(string(c.samplingMethod.Value), 1, []);   % 空のときは前の値のまま（欄の下に理由）
             end
             [values, ok] = parseNumbers(c.markPerShot.Value);
@@ -1241,6 +1245,10 @@ classdef (Abstract) SettingsTab < appui.Core
             c = app.Controls;
             set([c.factorScanY, c.factorMarkY, c.shotRowParityY, c.factorColumnsY], 'Enable', onOff(c.factorSeparate.Value));
             method = string(c.samplingMethod.Value);
+            [~, compareUnits] = samplingUnitChoice(c);
+            if compareUnits   % Shot 単位と Mark 単位を比べる：Mark 単位の同じアルゴリズムの欄も使う
+                method = unique([method, alignest.convertSamplingMethods(method, "mark")], 'stable');
+            end
             constrained = any(ismember(method, ["ioptimal", "doptimal", "random", "sobol", "poisson"])) || ...
                 (any(method == "excel") && hasPriorityPlans(app.Settings.sampling));   % Excel の優先順・Sobol 列なども Shot 数ごと
             markPlans = any(ismember(method, alignest.markPlanTypes()));   % Mark 単位の計画も計測率でスイープできる
@@ -1395,7 +1403,7 @@ classdef (Abstract) SettingsTab < appui.Core
             % その粒度の数にする（Shot 数と Mark 数は別に覚えておく）
             c = app.Controls;
             sampling = app.Settings.sampling;
-            sampling.unit = string(c.samplingUnit.Value);
+            [sampling.unit, sampling.compareUnits] = samplingUnitChoice(c);
             showCountControls(app, sampling);
             showSamplingMethods(app, sampling.unit, string(c.samplingMethod.Value));
             onSettingsChanged(app);
@@ -1407,7 +1415,16 @@ classdef (Abstract) SettingsTab < appui.Core
             % （markPerShot。markCountBy = "perShot"）
             c = app.Controls;
             byRate = string(fieldOr(sampling, "countBy", "shots")) == "rate";
-            if string(sampling.unit) == "mark"
+            if logical(fieldOr(sampling, "compareUnits", false))
+                % Shot 単位と Mark 単位を比べるときは、同じ計測の手間で比べられるように計測率だけで決める
+                c.countBy.Items = {'計測率 [%] で決める'};
+                c.countBy.ItemsData = {'rate'};
+                c.countBy.Value = 'rate';
+                c.countUnitLabel.Text = 'Shot 数';
+                [c.nShotsStart.Value, c.nShotsEnd.Value, c.nShotsStep.Value] = deal(sampling.nShotsStart, ...
+                    sampling.nShotsEnd, sampling.nShotsStep);
+                return
+            elseif string(sampling.unit) == "mark"
                 c.countBy.Items = {'Mark 数で決める', '計測率 [%] で決める', '1 Shot あたりの Mark 数で決める'};
                 c.countBy.ItemsData = {'count', 'rate', 'perShot'};
                 values = [double(fieldOr(sampling, "markCountStart", 100)), double(fieldOr(sampling, "markCountEnd", 300)), ...
@@ -1657,4 +1674,14 @@ function showErrorRow(item)
 % スクロールしなくても見えるように）
 grid = item.Parent;
 grid.RowHeight{item.Layout.Row} = ternary(strlength(string(item.Text)) > 0, 'fit', 0);
+end
+
+function [unit, compareUnits] = samplingUnitChoice(c)
+% ① データの粒度の選択：アルゴリズムの一覧に使う粒度（"shot"・"mark"）と、Shot 単位と Mark 単位を比べるか
+choice = string(c.samplingUnit.Value);
+compareUnits = choice == "both";
+unit = "shot";
+if choice == "mark"
+    unit = "mark";
+end
 end

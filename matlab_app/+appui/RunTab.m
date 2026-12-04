@@ -269,8 +269,7 @@ classdef (Abstract) RunTab < appui.Core
                     "計測配置の点Y", "差X", "差Y"])];
             end
             planSheet = cell2table(summary, 'VariableNames', ["学習パターン", "計測率[%]", "学習Shot数", ...
-                "必ず計測したShot数", "I基準tr(M⁻¹)", "D基準det(M)^(-1/p)", "I効率(全計測に対する)", ...
-                "D効率(全計測に対する)", "制約の違反量", "計測するshotNo", "メモ"]);
+                "必ず計測したShot数", "I基準", "D基準", "I効率", "D効率", "制約の違反量", "計測するshotNo", "メモ"]);
             if isfile(filePath)
                 delete(filePath);
             end
@@ -288,7 +287,8 @@ classdef (Abstract) RunTab < appui.Core
                 string(samplingControls(1).Items{strcmp(samplingControls(1).ItemsData, samplingControls(1).Value)}) + "：" + ...
                 strjoin(string(samplingControls(2).Items(ismember(samplingControls(2).ItemsData, ...
                 samplingControls(2).Value))), "、"); "学習パターンの列は 1 = 計測する（学習に使う）、0 = 計測しない（評価に使う）。" + ...
-                "最外周・指定で必ず計測は 1 = そうである。"; "「2. 面内推定の設定」の Overlay 補正（" + componentText + "）を、" + ...
+                "最外周・指定で必ず計測は 1 = そうである。I 基準 = tr(M⁻¹)、D 基準 = det(M)^(−1/p)（小さいほど良い）、" + ...
+                "I 効率・D 効率は全計測に対する効率（0〜1。1 なら全計測と同じ）。"; "「2. 面内推定の設定」の Overlay 補正（" + componentText + "）を、" + ...
                 "全計測と計測配置の点（計測する Mark）だけで X・Y 別に最小二乗で当てはめ、成分（Wafer 線形・Wafer 高次・" + ...
                 "Shot 共通 低次・Shot 共通 高次・合計）の補正量を全計測の Mark の位置で比べた。全計測の成分は全計測で求めた" + ...
                 "補正量の |平均|+3σ、差は 計測配置の点で求めた補正量 − 全計測で求めた補正量 の |平均|+3σ と絶対値の最大 [nm]。" + ...
@@ -695,7 +695,7 @@ classdef (Abstract) RunTab < appui.Core
             units = app.Data.units;
             level = alignest.planSpecLevel(spec);
             layout = alignest.planLayoutKey(units(unitIndex), level, app.Settings.sampling);
-            key = [char(spec.label), '|', char(level), '|', layout];
+            key = alignest.planCacheKey(units(unitIndex), spec, app.Settings);
             if spec.type ~= "manual" && ~isKey(app.MeasurementCache, key)
                 source = sourceUnitForLayout(app, unitIndex, level, layout);
                 if ~isempty(dialog)
@@ -853,10 +853,11 @@ classdef (Abstract) RunTab < appui.Core
             total = numel(methods) * nPlans * nUnits;
             seconds = 0;
             detail = struct("nEstimatedClasses", 0, "measuredOn", "", "machine", "", "planSeconds", 0, ...
-                "nLayouts", 0, "planSecondsEach", zeros(1, 0));
+                "nLayouts", 0, "planSecondsEach", zeros(1, 0), "nCachedPlans", 0);
             if nUnits > 0 && nPlans > 0
                 try
-                    [seconds, detail] = alignest.estimateRunSeconds(app.Data.units, app.Settings);
+                    % 前に作った学習パターン（計測マップ）は使い回すので、作る時間に数えない
+                    [seconds, detail] = alignest.estimateRunSeconds(app.Data.units, app.Settings, app.MeasurementCache);
                 catch
                     % 設定が正しくないときは目安を出さない（「2. 面内推定の設定」に理由が出る）
                 end
@@ -875,6 +876,9 @@ classdef (Abstract) RunTab < appui.Core
                 % 交換法の学習パターン（とくに Mark 単位）は作るのに時間がかかるので、目安に含めたことと1枚あたりを示す
                 planText = sprintf("。うち学習パターンを作る時間 約 %s（配置 %d 種類）、1枚あたり 約 %s", ...
                     durationText(detail.planSeconds), detail.nLayouts, durationText(seconds / nUnits));
+            end
+            if detail.nCachedPlans > 0
+                planText = planText + sprintf("。前に作った学習パターン %d 個は使い回します", detail.nCachedPlans);
             end
             text = sprintf("手法 %d 種類 × 学習パターン %d × Wafer %d 枚%s = %d 回の推定（目安 %s%s%s）", ...
                 numel(methods), nPlans, nUnits, unitText, total, durationText(seconds), planText, basisText);
@@ -934,7 +938,8 @@ classdef (Abstract) RunTab < appui.Core
             signature = {app.Settings.sampling, app.Settings.data.waferRadiusMm, numel(app.Data), ...
                 fieldOr(app.Settings, "evaluation", struct())};   % 評価に使う Wafer で、学習パターンを作る Wafer が変わる
             if ~isequaln(signature, c.measurePanel.UserData)
-                app.MeasurementCache = [];
+                % 学習パターンの使い回し（app.MeasurementCache）は消さない：目印（alignest.planCacheKey）に設定とレイアウトが
+                % 入っているので、設定を戻したときや同じレイアウトの Wafer では、前に作った学習パターンをそのまま使う
                 if ~isempty(c.measurePanel.Children)
                     clearMeasurePanel(app);
                     c.measureInfo.Value = {'設定またはデータが変わりました。「計測マップを作る」で作り直してください。'};

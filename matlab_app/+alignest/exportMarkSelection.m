@@ -25,10 +25,10 @@ if isfile(filePath)
     end
 end
 candidates = study.candidates(study.layouts.selected(:, k), :);
-writetable(table(candidates.no, candidates.xMm, candidates.yMm, candidates.required, 'VariableNames', ...
+alignest.writeExcelSheet(table(candidates.no, candidates.xMm, candidates.yMm, candidates.required, 'VariableNames', ...
     ["Markの番号", "X[mm]", "Y[mm]", "必ず計測"]), filePath, 'Sheet', '配置');
 items = ["Mark の数"; "I 効率 [%]"; "D 効率 [%]"; "補正の式と回帰"];
 values = [string(count); string(round(study.layouts.efficiency(k), 2)); string(round(study.layouts.dEfficiency(k), 2)); ...
     study.options.description];
-writetable(table(items, values, 'VariableNames', ["項目", "内容"]), filePath, 'Sheet', '説明');
+alignest.writeExcelSheet(table(items, values, 'VariableNames', ["項目", "内容"]), filePath, 'Sheet', '説明');
 end

@@ -23,6 +23,9 @@ function specs = buildPlanSpecs(sampling)
 %     "marksobol"（Mark 単位の Sobol 列）：Mark 単位の I 最適と同じ Mark の数ごとに1つ（"MarkSobol 1 点/Shot"）
 %     "markpoisson"（Mark 単位のポアソンディスク）：Mark 単位の I 最適と同じ Mark の数で、randomRepeats 回
 %                （"Markポアソン 1 点/Shot #1"。Mark どうしの距離が d 以上になるように乱数の順で選ぶ）
+%   sampling.compareUnits = true なら、選んだアルゴリズム（Excel 取込のほか）を Shot 単位と Mark 単位の両方で作り、
+%   大きさは計測率（sampling.countBy = "rate" とみなす）でそろえる（"I最適 計測率 20%"・"Mark最適 計測率 20%"。
+%   どちらの粒度が良いかは alignest.granularityComparison で比べる）。
 %   sampling.countBy = "rate" なら、Shot 数の代わりに計測率 [%]（rateStart・rateEnd・rateStep）ごとに作る
 %   （"I最適 計測率 20%" のように。Shot 数は Wafer の候補 Shot 数から planTrainingShots で決める。nShots は NaN）。
 %   Mark 単位の計画も計測率ごとに作る（"Mark最適 計測率 20%"。計測する Mark の数 = 計測率 × 候補の全 Mark の数。
@@ -48,6 +51,14 @@ if ~isempty(unknown)
 end
 if isempty(methods)
     error('alignest:samplingMethod', '計測点の選び方を1つ以上選んでください。');
+end
+if logical(fieldOr(sampling, "compareUnits", false))
+    % Shot 単位と Mark 単位を比べる：選んだアルゴリズムを両方の粒度で作り、同じ計測率で比べる
+    % （alignest.granularityComparison。Shot 数と Mark 数は数え方が違うので、大きさは計測率でそろえる）
+    algorithms = methods(methods ~= "excel");
+    methods = [methods, alignest.convertSamplingMethods(algorithms, "shot"), ...
+        alignest.convertSamplingMethods(algorithms, "mark")];
+    sampling.countBy = "rate";
 end
 methods = ORDER(ismember(ORDER, methods));
 % 最適計画（I 最適・D 最適、Mark 単位も）は、基準モデルの組（次数 × 説明変数。alignest.designModels）ごとに作る。組が2つ

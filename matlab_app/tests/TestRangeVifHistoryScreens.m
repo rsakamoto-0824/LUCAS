@@ -28,7 +28,7 @@ classdef TestRangeVifHistoryScreens < matlab.unittest.TestCase
             app.setSettings(old);
             testCase.verifyEqual(c.overlayPerShot.Value, 'linear');
             testCase.verifyEqual(c.designFeatures.Value, 'XYR');
-            testCase.verifyEqual(string(c.samplingUnit.ItemsData), ["shot", "mark"]);
+            testCase.verifyEqual(string(c.samplingUnit.ItemsData), ["shot", "mark", "both"]);
             testCase.verifyTrue(any(alignest.samplingUnitMethods("mark") == "markrandom"));
             % 計測マップのボタンは決まった幅（文字が切れないように）
             testCase.verifyTrue(all(cellfun(@isnumeric, c.drawMeasure.Parent.ColumnWidth)));
@@ -76,6 +76,16 @@ classdef TestRangeVifHistoryScreens < matlab.unittest.TestCase
             c.degradationXAxis.Value = 'marks';
             c.degradationXAxis.ValueChangedFcn([], []);
             testCase.verifyEqual(string(c.degradationAxes(2).XLabel.String), "計測する Mark の数");
+            % 横軸を計測率：計測する Mark の数 ÷ 値のある全 Mark の数 [%]
+            c.degradationXAxis.Value = 'rate';
+            c.degradationXAxis.ValueChangedFcn([], []);
+            testCase.verifyEqual(string(c.degradationAxes(2).XLabel.String), "計測率 [%]");
+            rateLines = findobj(c.degradationAxes(1), 'Type', 'line', 'LineStyle', '-');
+            testCase.verifyNotEmpty(rateLines);
+            xValues = [rateLines.XData];
+            testCase.verifyTrue(all(xValues > 0 & xValues <= 100), "計測率は 0〜100 %");
+            c.degradationXAxis.Value = 'marks';
+            c.degradationXAxis.ValueChangedFcn([], []);
             % エラーバー（Wafer 間のばらつき）
             c.degradationErrorBar.Value = 'sd';
             c.degradationErrorBar.ValueChangedFcn([], []);

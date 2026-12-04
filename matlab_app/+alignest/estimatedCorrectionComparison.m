@@ -128,7 +128,8 @@ end
 end
 
 function values = pointValues(unit, plan, out, projectors)
-% 1つの Wafer の点ごとの値：計測値（actual）、段階ごとの実測値で補正した残差・推定値で補正した残差（Mark 数 × 2 × 段階）、
+% 1つの Wafer の点ごとの値：計測値（actual）、推定値の場（estimate）、段階ごとの実測値で補正した残差・推定値で補正した残差
+% （Mark 数 × 2 × 段階）、
 % 推定対象の点（学習に使わなかった Mark）
 marks = unit.marks;
 n = numel(marks.x);
@@ -146,7 +147,12 @@ for s = 1:numel(projectors)
     measured(:, :, s) = correction.fields.residualActual;
     estimated(:, :, s) = correction.fields.residualEstimated;
 end
-values = struct("actual", actual, "measured", measured, "estimated", estimated, ...
+% 推定値の場：学習に使った Mark は計測値、ほかの Mark は推定値（推定値で補正するときに補正量を求める値。
+% alignest.overlayCorrection の fields.estimated と同じ）
+field = actual;
+field(out.testIndex.X, 1) = out.estimate.X;
+field(out.testIndex.Y, 2) = out.estimate.Y;
+values = struct("actual", actual, "estimate", field, "measured", measured, "estimated", estimated, ...
     "target", ~alignest.trainingMarks(unit, plan), "lot", repmat(string(unit.lotId), n, 1), ...
     "wafer", repmat(string(unit.label), n, 1), "scan", double(marks.direction(:)), "shot", double(marks.shotIndex(:)), ...
     "shotX", double(marks.Xmm(:)), "shotY", double(marks.Ymm(:)), "localX", double(marks.markXmm(:)), ...
@@ -161,10 +167,10 @@ measured = vertcat(items.measured);
 estimated = vertcat(items.estimated);
 points = table(repmat(string(methodLabel), n, 1), repmat(string(planLabel), n, 1), vertcat(items.lot), ...
     vertcat(items.wafer), vertcat(items.scan), vertcat(items.shot), vertcat(items.target), vertcat(items.actual), ...
-    squeeze3(measured(:, 1, :)), squeeze3(measured(:, 2, :)), squeeze3(estimated(:, 1, :)), squeeze3(estimated(:, 2, :)), ...
+    vertcat(items.estimate), squeeze3(measured(:, 1, :)), squeeze3(measured(:, 2, :)), squeeze3(estimated(:, 1, :)), squeeze3(estimated(:, 2, :)), ...
     vertcat(items.shotX), vertcat(items.shotY), vertcat(items.localX), vertcat(items.localY), ...
-    'VariableNames', ["method", "plan", "lot", "wafer", "scan", "shot", "target", "actual", "measuredX", "measuredY", ...
-    "estimatedX", "estimatedY", "shotX", "shotY", "localX", "localY"]);
+    'VariableNames', ["method", "plan", "lot", "wafer", "scan", "shot", "target", "actual", "estimate", "measuredX", ...
+    "measuredY", "estimatedX", "estimatedY", "shotX", "shotY", "localX", "localY"]);
 end
 
 function values = squeeze3(values)
@@ -175,7 +181,7 @@ end
 function joined = joinValues(parts)
 % Wafer ごとの点の値を縦につなぐ（すべての Wafer の行）
 items = [parts{:}];
-joined = struct("actual", vertcat(items.actual), "measured", vertcat(items.measured), ...
+joined = struct("actual", vertcat(items.actual), "estimate", vertcat(items.estimate), "measured", vertcat(items.measured), ...
     "estimated", vertcat(items.estimated), "target", vertcat(items.target));
 end
 

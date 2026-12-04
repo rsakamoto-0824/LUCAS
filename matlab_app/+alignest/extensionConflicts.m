@@ -42,6 +42,10 @@ settings.options = alignest.completeMethodSettings(settings.methods).options;
 if isfield(settings, "factors") && isfield(settings.factors, "evaluateSingles")
     settings.factors = rmfield(settings.factors, "evaluateSingles");   % 手法を足すだけなので、条件の追加でよい
 end
+if isfield(settings.sampling, "compareUnits") && ~logical(settings.sampling.compareUnits)
+    % 「Shot 単位と Mark 単位を比べる」が無い以前の設定と、比べない設定は同じ
+    settings.sampling = rmfield(settings.sampling, "compareUnits");
+end
 for name = countFields
     if isfield(settings.sampling, name)
         settings.sampling = rmfield(settings.sampling, name);

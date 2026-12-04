@@ -144,7 +144,7 @@ classdef TestGroupsScatterPriority < matlab.unittest.TestCase
             arrows = findall(ax, 'DisplayName', '値（矢印）');
             testCase.verifyEqual(string(arrows.Type), "patch");
             testCase.verifyEqual(string(ax.Colorbar.Title.String), "|v| [nm]");
-            % Shot 重ね合わせ：楕円を描くときは個々の Shot の矢印も単色、平均は黒
+            % Shot スタック：楕円を描くときは個々の Shot の矢印も単色、平均は黒
             units = testCase.Data.units;
             overlay = alignest.shotOverlay(units, 1:2, 0, 150);
             alignest.plot.shotOverlayMap(ax, overlay, ellipseSigma=1);

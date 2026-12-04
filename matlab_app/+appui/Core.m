@@ -23,6 +23,8 @@ classdef (Abstract) Core < handle
         CORRECTION_VARIANCE_NOTE = ['「計算する」で、「実測値と推定値の補正」の手法・学習パターン・Wafer の補正前の値と補正した残差を' ...
             '求め、ばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて並べます（Wafer が複数のとき、補正で Wafer 間の' ...
             'ばらつきがどう変わるかが分かります）。']
+        GRANULARITY_NOTE = ['「2. 面内推定の設定」の ① データの粒度で「Shot 単位と Mark 単位を比べる」を選んで評価すると、' ...
+            '同じアルゴリズム・同じ計測率の Shot 単位と Mark 単位の学習パターンを組にして、どちらの指標が良いかを並べます。']
         RESIZE_CHARTS = ["preview", "layout", "overlay", "variance", "map", "target", "highOrder"]   % 窓の大きさを変えたあと描き直す図
         LAZY_TABS = ["results", "target", "highOrder", "markLayout", "rotation"]   % 初めて開いたときに中身を作るタブ（ensureTab。
                                         % "results" は「3. 結果一覧」と「4. Waferごとのマップ」。部品が多いと起動・文字の大きさ・
@@ -119,7 +121,7 @@ classdef (Abstract) Core < handle
         Results = []
         MapCache
         Analysis = []   % 「推定値と誤差の分布」で最後に分析した結果（推定値の表と検定の結果）
-        MeasurementCache = []   % 計測マップの学習パターン（設定・データが変わったら作り直す）
+        MeasurementCache = []   % 計測マップ・評価の学習パターン（alignest.planCacheKey で見分けて使い回す。設定・データが変わっても消さない）
         RunLog = strings(0, 1)  % 評価の記録（データの確認・学習パターン・推定できなかった組み合わせなど。「記録を見る…」）
         LogWindow = []          % 記録を見る窓
         Distribution = []       % 「分布の比較」で最後に比べた結果（alignest.distributionComparison）
@@ -594,6 +596,8 @@ classdef (Abstract) Core < handle
             cla(c.compareLayoutAxes, 'reset');
             legend(c.compareLayoutAxes, 'off');
             c.compareLayoutTable.Data = {};
+            c.granularityTable.Data = table();
+            c.granularityInfo.Text = app.GRANULARITY_NOTE;
             c.compareLayoutInfo.Text = '';
             c.timingTable.Data = {};
             c.timingInfo.Text = '';
@@ -1305,7 +1309,7 @@ classdef (Abstract) Core < handle
                 case "dataLayout"
                     items = c.layoutAxes;   % Shot レイアウトと Shot 内の Mark の配置
                 case "shotOverlay"
-                    items = c.shotOverlayAxes;   % Shot 重ね合わせ（Scan 方向で分けた図も並べたときは3つ）
+                    items = c.shotOverlayAxes;   % Shot スタック（Scan 方向で分けた図も並べたときは3つ）
                 case "interaction"
                     items = c.interactionAxes;   % 質的変数の交互作用の図
                 case "candidate"

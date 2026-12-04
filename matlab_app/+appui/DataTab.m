@@ -1,5 +1,5 @@
 classdef (Abstract) DataTab < appui.Core
-    %DATATAB 「1. データ読込」タブ：ファイルの読み込み、列の対応・座標の単位、Wafer マップ・Shot レイアウト・Shot 重ね合わせ、
+    %DATATAB 「1. データ読込」タブ：ファイルの読み込み、列の対応・座標の単位、Wafer マップ・Shot レイアウト・Shot スタック、
     %   質的変数の交互作用、ばらつき分解（Lot 間・Wafer 間・Shot 間・その他、または成分の回帰係数）。
     %   AlignmentEstimationApp（画面の本体）の一部。画面の部品は Controls、データ・結果は Core のプロパティに持つ。
     %   ほかのタブの関数も同じように呼べる（どれも AlignmentEstimationApp の関数になる）。
@@ -71,11 +71,20 @@ classdef (Abstract) DataTab < appui.Core
 
         function exportVarianceTable(app, target, filePath)
             %EXPORTVARIANCETABLE ばらつき分解の表（画面の表と同じ）を、Excel（.xlsx。「値」シートと、表の名前と図の下の説明の
-            %   「説明」シート）か CSV（.csv。UTF-8）に書き出す（「表を保存…」と同じ。alignest.writeHighOrderTable）。
+            %   「説明」シート。補正残差を「成分」で分けたときは「実測値と推定値の成分」シートも）か CSV（.csv。UTF-8）に
+            %   書き出す（「表を保存…」と同じ。alignest.writeHighOrderTable）。
             %   target は copyVarianceTable と同じ。表が無ければエラー。
             [data, info] = varianceTableData(app, target);
             name = ternary(string(target) == "data", "ばらつき分解（1. データ読込）", "補正残差のばらつき分解（3. 結果一覧）");
             alignest.writeHighOrderTable(filePath, data, ["表", name; "説明", info]);
+            % 補正残差を分け方「成分」で分けたときは、実測値と推定値の成分の比べ（画面の「実測値と推定値の成分」）も Excel に足す
+            [~, ~, extension] = fileparts(string(filePath));
+            if string(target) == "correction" && lower(extension) == ".xlsx"
+                comparison = app.Controls.correctionValueComparisonTable.Data;
+                if istable(comparison) && height(comparison) > 0
+                    writetable(comparison, filePath, 'Sheet', '実測値と推定値の成分');
+                end
+            end
         end
 
         function loadFile(app, filePath, sheetName)
@@ -168,7 +177,8 @@ classdef (Abstract) DataTab < appui.Core
             app.Controls.layoutWafer.Items = cellstr(labels);
             app.Controls.layoutWafer.ItemsData = 1:numel(labels);
             app.Controls.layoutWafer.Value = 1;
-            app.MeasurementCache = [];
+            % 学習パターンの使い回し（app.MeasurementCache）は消さない：同じレイアウトの Wafer のデータを読み直したときも、
+            % 前に作った計測マップを使って評価の時間を短くする（目印は alignest.planCacheKey）
             refreshMeasurementChoices(app);
             refreshPreviewGroupBy(app);
             if isfield(app.Controls, 'requireAgaSample')
@@ -176,7 +186,7 @@ classdef (Abstract) DataTab < appui.Core
             end
             app.Controls.mappingStatus.Text = sprintf('読み込みました（%d 枚）。', summary.nUnits);
             app.Controls.mappingStatus.FontColor = app.Palette.text;
-            % 画面を出しているときは、見えていない図（Wafer マップ・Shot レイアウト・Shot 重ね合わせ・ばらつき分解）を、
+            % 画面を出しているときは、見えていない図（Wafer マップ・Shot レイアウト・Shot スタック・ばらつき分解）を、
             % そのタブを開いたときに描く（すべてを先に描くと読み込みが遅いため。redrawShownResizedCharts）
             deferCharts = app.Figure.Visible == "on";
             if ~deferCharts
@@ -233,7 +243,7 @@ classdef (Abstract) DataTab < appui.Core
 
         function overlay = drawShotOverlay(app, unitIndex, byScan)
             %DRAWSHOTOVERLAY 選んだ Wafer（unitIndex、省略時は画面の選択）のすべての Shot を Shot 内の座標で重ね合わせ、
-            %   個々の Shot の矢印・Mark の位置ごとの平均・共分散楕円を「Shot 重ね合わせ」に描く。
+            %   個々の Shot の矢印・Mark の位置ごとの平均・共分散楕円を「Shot スタック」に描く。
             %   byScan（省略時は画面の選択）が true なら、Scan 方向ごとに重ねた図も右に並べる。
             %   overlay は描いた図ごとの alignest.shotOverlay の結果（1つ目がすべての Shot）。
             c = app.Controls;
@@ -243,7 +253,7 @@ classdef (Abstract) DataTab < appui.Core
             end
             if alignest.valueSpec(app.Settings.data).scalar
                 showOverlayPanels(app, 0);
-                c.shotOverlayInfo.Value = {'Shot 重ね合わせは X・Y のベクトル場の図なので、1変数の推定では使いません。'};
+                c.shotOverlayInfo.Value = {'Shot スタックは X・Y のベクトル場の図なので、1変数の推定では使いません。'};
                 return
             end
             if nargin >= 2
@@ -753,7 +763,7 @@ classdef (Abstract) DataTab < appui.Core
             c.layoutAxes = [uiaxes(layoutAxesGrid), uiaxes(layoutAxesGrid)];
             set(c.layoutAxes, 'Visible', 'off');
 
-            c.shotOverlayTab = uitab(c.dataTabs, 'Title', 'Shot 重ね合わせ');
+            c.shotOverlayTab = uitab(c.dataTabs, 'Title', 'Shot スタック');
             overlayGrid = uigridlayout(c.shotOverlayTab, [1, 2], 'ColumnWidth', {320, '1x'}, 'Padding', 8, 'ColumnSpacing', 12);
             registerResponsiveColumn(app, overlayGrid, 1);
             overlayControls = uigridlayout(overlayGrid, [13, 1], 'RowHeight', {'fit', 110, 'fit', 'fit', 'fit', 'fit', ...
@@ -785,7 +795,7 @@ classdef (Abstract) DataTab < appui.Core
             place(c.shotOverlayScale, 11, 1);
             c.shotOverlayInfo = uitextarea(overlayControls, 'Editable', 'off', 'Value', {''});
             place(c.shotOverlayInfo, 12, 1);
-            place(figureOutputButtons(app, overlayControls, "shotOverlay", "Shot重ね合わせ.png"), 13, 1);
+            place(figureOutputButtons(app, overlayControls, "shotOverlay", "Shotスタック.png"), 13, 1);
             % すべての Shot の図と、Scan 方向で分けた図（使わない列は幅 0）
             c.shotOverlayAxesGrid = uigridlayout(overlayGrid, [1, 3], 'ColumnWidth', {'1x', 0, 0}, 'Padding', 0, ...
                 'ColumnSpacing', 8);
@@ -1402,7 +1412,7 @@ classdef (Abstract) DataTab < appui.Core
         end
 
         function showOverlayPanels(app, count)
-            % Shot 重ね合わせの図を count 枚だけ見せる（残りは消して幅 0 にする）
+            % Shot スタックの図を count 枚だけ見せる（残りは消して幅 0 にする）
             c = app.Controls;
             widths = repmat({0}, 1, numel(c.shotOverlayAxes));
             widths(1:count) = {'1x'};
@@ -1460,7 +1470,7 @@ end
 
 % ================= このファイルだけで使う小さな関数 =================
 function lines = overlayLines(overlay)
-% Shot 重ね合わせの Mark の位置ごとの平均・σ・相関（Shot・Wafer 間）の説明
+% Shot スタックの Mark の位置ごとの平均・σ・相関（Shot・Wafer 間）の説明
 average = overlay.average;
 lines = strings(size(average.points, 1), 1);
 for k = 1:numel(lines)

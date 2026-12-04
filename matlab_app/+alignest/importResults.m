@@ -1,7 +1,7 @@
 function results = importResults(filePath)
 %IMPORTRESULTS 「結果を Excel に書き出す」（alignest.exportResults）で書き出したファイルを読み、評価の結果に戻す。
 %   results = alignest.importResults(filePath)
-%   「Waferごと」シートから結果の表を、「学習Shot」から学習パターンを、「説明」から作成日時などを、
+%   「Waferごと」シートから結果の表を、「学習パターン」（以前の版は「学習Shot」）から学習パターンを、「説明」から作成日時などを、
 %   「設定」から評価の設定を作り直す。表・グラフ・基準の手法との比較（alignest.summarizeResults など）に使える。
 %   推定値そのものは Excel に無いので、Wafer マップ・推定値の分析は、計測ファイルを読み込んで評価し直すと使える。
 %   results.imported に読んだファイルを入れる（画面で読み込んだ結果と見分けるため）。
@@ -27,9 +27,10 @@ end
 
 % 結果の表（Waferごと）：見出しを結果の表の列名に戻す。無い列（以前の版のファイルなど）は空・NaN にする
 [allNames, allHeaders] = alignest.resultColumnNames(true);
-LEGACY_HEADERS = ["超パラメータ", "ハイパーパラメータ"];   % 以前の版の見出し → 今の見出し（1行に1組）
+LEGACY_HEADERS = ["超パラメータ", "ハイパーパラメータ"; "I基準tr(M⁻¹)", "I基準"; "D基準det(M)^(-1/p)", "D基準"; ...
+    "I効率(全計測に対する)", "I効率"; "D効率(全計測に対する)", "D効率"];   % 以前の版の見出し → 今の見出し（1行に1組）
 [raw, fileHeaders] = alignest.readSheetTable(filePath, "Waferごと", ...
-    [allHeaders(ismember(allNames, TEXT_COLUMNS)), LEGACY_HEADERS(:, 1).']);
+    [allHeaders(ismember(allNames, TEXT_COLUMNS)), LEGACY_HEADERS(1, 1)]);   % 文字の列（以前のハイパーパラメータの見出しも）
 for k = 1:size(LEGACY_HEADERS, 1)
     if any(fileHeaders == LEGACY_HEADERS(k, 1)) && ~any(fileHeaders == LEGACY_HEADERS(k, 2))
         raw = renamevars(raw, LEGACY_HEADERS(k, 1), LEGACY_HEADERS(k, 2));
@@ -115,8 +116,9 @@ for p = 1:numel(firstOfPair)
     plans(p).efficiencyD = table_.efficiencyD(row);
     plans(p).ok = ~any(startsWith(table_.note(inPlan), PLAN_FAILED_PREFIX));
 end
-if any(sheets == "学習Shot")
-    plans = addPlanDetails(plans, filePath);
+planSheet = sheets(ismember(sheets, ["学習パターン", "学習Shot"]));   % 以前の版は「学習Shot」
+if ~isempty(planSheet)
+    plans = addPlanDetails(plans, filePath, planSheet(1));
 end
 table_.planType = strings(nRows, 1);
 table_.repeat = zeros(nRows, 1);
@@ -137,7 +139,7 @@ results.unitLabels = unitLabels;
 results.groups = unique(table_.group, 'stable').';
 results.settings = settings;
 results.dataSummary = struct("messages", describedValues(descriptions, "データの確認"));
-results.cancelled = describedValue(descriptions, "途中で止めたか") == "true";
+results.cancelled = any(describedValue(descriptions, "途中で止めたか") == ["はい", "true"]);
 results.resume = [];
 results.nTotal = nRows;
 results.elapsedSeconds = str2double(describedValue(descriptions, "計算時間 [秒]"));
@@ -154,10 +156,11 @@ results.sourceFile = describedValue(descriptions, "読み込んだファイル")
 results.imported = filePath;
 end
 
-function plans = addPlanDetails(plans, filePath)
-% 「学習Shot」シートの Shot 番号・計算時間・メモなどを、Wafer と学習パターンの名前で合わせて入れる
-TEXT_HEADERS = ["Wafer", "学習パターン", "学習ShotのshotNo", "メモ"];
-[sheet, headers] = alignest.readSheetTable(filePath, "学習Shot", TEXT_HEADERS);
+function plans = addPlanDetails(plans, filePath, sheetName)
+% 「学習パターン」シート（以前の版は「学習Shot」）の Shot 番号・計算時間・メモなどを、Wafer と学習パターンの名前で合わせて
+% 入れる。見出しは今の版と以前の版のどちらも読む
+TEXT_HEADERS = ["Wafer", "学習パターン", "学習Shot（shotNo）", "学習ShotのshotNo", "前に作ったものを使った", "メモ"];
+[sheet, headers] = alignest.readSheetTable(filePath, sheetName, TEXT_HEADERS);
 if ~all(ismember(["Wafer", "学習パターン"], headers))
     return
 end
@@ -167,17 +170,24 @@ for p = 1:numel(plans)
     if isempty(row)
         continue
     end
-    if ismember("学習ShotのshotNo", headers)
-        shotNos = str2double(split(strtrim(sheet.("学習ShotのshotNo")(row))));
+    shotHeader = headers(ismember(headers, ["学習Shot（shotNo）", "学習ShotのshotNo"]));
+    if ~isempty(shotHeader)
+        shotNos = str2double(split(strtrim(sheet.(shotHeader(1))(row))));
         plans(p).shotNos = shotNos(isfinite(shotNos));
+    end
+    if ismember("計測Mark数", headers) && isfinite(sheet.("計測Mark数")(row))
+        plans(p).nMarks = sheet.("計測Mark数")(row);
     end
     if ismember("制約の違反量", headers)
         plans(p).violation = sheet.("制約の違反量")(row);
     end
-    if ismember("学習パターンの計算時間[秒]", headers)
-        plans(p).seconds = sheet.("学習パターンの計算時間[秒]")(row);
+    secondsHeader = headers(ismember(headers, ["作る時間[秒]", "学習パターンの計算時間[秒]"]));
+    if ~isempty(secondsHeader)
+        plans(p).seconds = sheet.(secondsHeader(1))(row);
     end
-    if ismember("同じ配置のWaferから使い回し", headers)
+    if ismember("前に作ったものを使った", headers)
+        plans(p).reused = sheet.("前に作ったものを使った")(row) == "はい";
+    elseif ismember("同じ配置のWaferから使い回し", headers)
         plans(p).reused = sheet.("同じ配置のWaferから使い回し")(row) == 1;
     end
     if ismember("メモ", headers)
