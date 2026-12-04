@@ -432,10 +432,12 @@ def build(output: Path, reference: Path):
             ["交換法の候補をまとめて計算", "blockSwapValues：入れ替えの候補の基準を一度に求める（選ぶ点・値は以前と同じ）", "I 最適・D 最適の学習パターン"],
             ["学習パターンを使い回す", "Shot 単位は候補の Shot が同じ Wafer、Mark 単位は使える Mark が同じ Wafer で作った計画を使う"
              "（Shot の中の Mark の欠けが違えば I・D 基準だけ求め直す）", "Wafer が多いときの評価の時間"],
-            ["時間の目安", "estimateRunSeconds・planSecondsGuide・exchangeSecondsGuide", "計算の前の見通し"]]
+            ["時間の目安", "estimateRunSeconds・runTimeModel（手法の種類ごとに PC で測った時間）・planSecondsGuide・"
+             "exchangeSecondsGuide", "計算の前の見通し"]]
     table(slide, CONTENT_LEFT, 1.5, [3.2, 5.9, 3.03], rows, size=10.5, header_size=11.5, row_h=0.55, bold_first=True)
-    text(slide, CONTENT_LEFT, 6.05, CONTENT_WIDTH, 0.8, "交換法の時間は初期配置の数にほぼ比例する（初期配置 1 つ・学習 Shot 1 つあたり約 0.01 秒、"
-         "M1 Mac・模擬データ）。Mark 単位は Mark を 1 つずつ入れ替えるので長い。", size=10.5, color=MUTED)
+    text(slide, CONTENT_LEFT, 6.05, CONTENT_WIDTH, 0.8, "交換法の時間は初期配置の数にほぼ比例する（初期配置 1 つ・学習 Shot 1 つあたり約 0.007 秒、"
+         "M1 Mac・模擬データ）。Mark 単位は Mark を 1 つずつ入れ替えるので長い。推定の時間は手法の種類ごとに測った "
+         "係数 × 学習 Mark 数 ^ 指数（docs/run_time_benchmark）。", size=10.5, color=MUTED)
 
     # 23 版
     slide = deck.body("06　性能・版・テスト・配布", "版（通常版・Pro 版）の実現")

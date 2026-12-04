@@ -331,9 +331,15 @@ if any(ismember(methods, ["ioptimal", "doptimal", "random", "sobol", "poisson"])
     if isfield(sampling, "requireOuterShots") && sampling.requireOuterShots
         required(end + 1) = "最外周の Shot";
     end
+    if isfield(sampling, "requireAgaSampleShots") && sampling.requireAgaSampleShots
+        required(end + 1) = "AGA Sample Shot";
+    end
     if ~isempty(required)
         label = label + "。必ず計測する Shot：" + strjoin(required, "・") + "（残りを選んだ）";
     end
+end
+if any(ismember(methods, alignest.markPlanTypes())) && isfield(sampling, "requireOuterMarks") && sampling.requireOuterMarks
+    label = label + "。Mark 単位の計画は最外周の Mark をすべて必ず計測した";
 end
 end
 

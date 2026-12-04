@@ -276,6 +276,7 @@ nShotSizeGuessed = 0;
 units = repmat(emptyUnit(), nUnits, 1);
 summary.nDuplicateRows = 0;
 outlierCounts = zeros(nUnits, 1);   % Wafer ごとの、異常値として除いた Mark の数
+hasAgaColumn = false;               % AGA_Sample_Shot の列があるか（alignest.agaSampleShots）
 for u = 1:nUnits
     rows = rowsKept(unitOfRow == u);
     % 重複（同じ座標の行）をまとめる
@@ -345,6 +346,9 @@ for u = 1:nUnits
     shots.nValidY = accumarray(shotOfMark, marks.validY, [nShots, 1]);
     marks.shotIndex = shotOfMark;
     marks.shotNo = shots.shotNo(shotOfMark);
+    % AGA_Sample_Shot の列（その他の列。Bool）が True の Shot（「AGA Sample Shot を計測必須にする」で使う）
+    [shots.agaSample, agaColumn] = alignest.agaSampleShots(marks, attributeNames, nShots);
+    hasAgaColumn = hasAgaColumn || agaColumn ~= "";
     units(u).operation = operation(rows(1));
     units(u).eqpId = eqpId(rows(1));
     units(u).lotId = lotId(rows(1));
@@ -417,6 +421,7 @@ summary.lotIds = unique(lotId(keep & lotId ~= "")).';
 summary.attributeNames = attributeNames;
 summary.attributeTypes = attributeTypeNames;
 summary.attributeTypeLabels = attributeTypeLabels;
+summary.hasAgaSample = hasAgaColumn;   % AGA_Sample_Shot の列があるか（「AGA Sample Shot を計測必須にする」を選べる）
 shotSizes = vertcat(units.shotSizeMm);
 summary.shotSizeRangeMm = [min(shotSizes, [], 1); max(shotSizes, [], 1)];
 messages(end + 1) = "Shot 行は、Wafer・測定日時ごとに入力の Ymm を上から数えます（0.001 mm 刻み、半径・入力行の除外前）。1=奇数行、2=偶数行。入力にない行は数えません。";

@@ -694,7 +694,7 @@ classdef (Abstract) RunTab < appui.Core
             % 同じレイアウトで最も前の Wafer）にして、どの Wafer から選んでも評価と同じ学習パターンにする
             units = app.Data.units;
             level = alignest.planSpecLevel(spec);
-            layout = alignest.planLayoutKey(units(unitIndex), level);
+            layout = alignest.planLayoutKey(units(unitIndex), level, app.Settings.sampling);
             key = [char(spec.label), '|', char(level), '|', layout];
             if spec.type ~= "manual" && ~isKey(app.MeasurementCache, key)
                 source = sourceUnitForLayout(app, unitIndex, level, layout);
@@ -717,7 +717,7 @@ classdef (Abstract) RunTab < appui.Core
             order = [reshape(selected, 1, []), setdiff(1:numel(units), selected)];
             source = unitIndex;
             for u = order
-                if strcmp(alignest.planLayoutKey(units(u), level), layout)
+                if strcmp(alignest.planLayoutKey(units(u), level, app.Settings.sampling), layout)
                     source = u;
                     return
                 end
@@ -767,7 +767,8 @@ classdef (Abstract) RunTab < appui.Core
             if ~ok || isempty(app.Data)
                 return
             end
-            sampling = struct("requiredShots", values, "requireOuterShots", c.requireOuter.Value);
+            sampling = struct("requiredShots", values, "requireOuterShots", c.requireOuter.Value, ...
+                "requireAgaSampleShots", c.requireAgaSample.Value, "requireOuterMarks", c.requireOuterMarks.Value);
             unit = app.Data.units(1);
             candidates = find(unit.shots.nValidX + unit.shots.nValidY > 0);
             [index, details] = alignest.requiredShotIndex(unit.shots, candidates, sampling);
@@ -776,7 +777,10 @@ classdef (Abstract) RunTab < appui.Core
             else
                 text = sprintf("→ %s では %d Shot を必ず計測（指定 %d・最外周 %d", unit.label, numel(index), ...
                     numel(details.specified), numel(details.outer));
-                overlap = numel(details.specified) + numel(details.outer) - numel(index);
+                if c.requireAgaSample.Value
+                    text = text + sprintf("・AGA Sample Shot %d", numel(details.aga));
+                end
+                overlap = numel(details.specified) + numel(details.outer) + numel(details.aga) - numel(index);
                 text = text + ternary(overlap > 0, sprintf("、重なり %d）", overlap), "）");
                 if ~isempty(details.missingNos)
                     text = text + "。この Wafer に無い、または計測値の無い shotNo：" + strjoin(string(details.missingNos.'), " ");
@@ -791,9 +795,13 @@ classdef (Abstract) RunTab < appui.Core
                     sampling.requiredMarks = requiredMarks;
                     sampling.excludedMarks = excludedMarks;
                     sampling.excludedShots = excludedShots;
-                    fixedMarks = alignest.markPlanFixedMarks(unit, sampling);
+                    [fixedMarks, fixed] = alignest.markPlanFixedMarks(unit, sampling);
                     text = text + sprintf("。Mark 単位の計画では Mark %d 点を必ず計測（中心に最も近い Mark・必ず計測する" + ...
-                        " Shot の Mark・指定した Mark）", numel(fixedMarks));
+                        " Shot の Mark・指定した Mark", numel(fixedMarks));
+                    if c.requireOuterMarks.Value
+                        text = text + sprintf("・最外周の Mark %d 点", numel(fixed.outerMarks));
+                    end
+                    text = text + "）";
                 end
             end
             text = text + "。「2. 面内推定の設定」の計測マップで確かめられます。";
@@ -844,7 +852,7 @@ classdef (Abstract) RunTab < appui.Core
             end
             total = numel(methods) * nPlans * nUnits;
             seconds = 0;
-            detail = struct("nMaternNuMethods", 0, "maternNuFactor", 1, "secondsPerRun", 2, "planSeconds", 0, ...
+            detail = struct("nEstimatedClasses", 0, "measuredOn", "", "machine", "", "planSeconds", 0, ...
                 "nLayouts", 0, "planSecondsEach", zeros(1, 0));
             if nUnits > 0 && nPlans > 0
                 try
@@ -853,11 +861,14 @@ classdef (Abstract) RunTab < appui.Core
                     % 設定が正しくないときは目安を出さない（「2. 面内推定の設定」に理由が出る）
                 end
             end
-            nuText = "";
-            if detail.nMaternNuMethods > 0
-                % ν を指定した Matérn は ν ごとに手法が増え、1条件の時間も長いので、目安に含めたことを示す
-                nuText = sprintf("。うち ν を指定した Matérn の手法 %d 種類は 1条件 %g 秒で見積もり", ...
-                    detail.nMaternNuMethods, detail.secondsPerRun * detail.maternNuFactor);
+            basisText = "";
+            if detail.measuredOn ~= ""
+                % 目安は測った PC の手法ごとの時間から出す（PC が違えば時間も違う）ので、その PC と日を添える
+                basisText = sprintf("。目安は %s で %s に測った手法ごとの時間から", detail.machine, detail.measuredOn);
+                if detail.nEstimatedClasses > 0
+                    basisText = basisText + sprintf("（測っていない種類の手法 %d 個は近い手法の時間で見積もり）", ...
+                        detail.nEstimatedClasses);
+                end
             end
             planText = "";
             if detail.planSeconds > 0
@@ -866,7 +877,7 @@ classdef (Abstract) RunTab < appui.Core
                     durationText(detail.planSeconds), detail.nLayouts, durationText(seconds / nUnits));
             end
             text = sprintf("手法 %d 種類 × 学習パターン %d × Wafer %d 枚%s = %d 回の推定（目安 %s%s%s）", ...
-                numel(methods), nPlans, nUnits, unitText, total, durationText(seconds), planText, nuText);
+                numel(methods), nPlans, nUnits, unitText, total, durationText(seconds), planText, basisText);
             c.countLabel.Text = text;
             if isfield(c, 'exchangeInfo')
                 c.exchangeInfo.Text = exchangeText(app, detail);

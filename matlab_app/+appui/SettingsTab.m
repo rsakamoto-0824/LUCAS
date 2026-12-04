@@ -64,9 +64,6 @@ classdef (Abstract) SettingsTab < appui.Core
             if nargin < 3
                 sheetName = "";
             end
-            if ~isPro(app)
-                error('alignest:edition', '「Excel 取込」は Pro 版の機能です。');
-            end
             layouts = alignest.readLayoutPlans(filePath, sheetName);
             applyLayoutPlans(app, layouts, layouts.file);
         end
@@ -114,8 +111,7 @@ classdef (Abstract) SettingsTab < appui.Core
             s = uigridlayout(samplingPanel, [26, 2], 'RowHeight', repmat({'fit'}, 1, 26), 'ColumnWidth', {'1x', '1x'}, ...
                 'Padding', 10, 'RowSpacing', 6, 'Scrollable', 'on');
             label(s, '① データの粒度', 1, 1);
-            unitItems = ternary(isPro(app), {{'Shot 単位', 'Mark 単位'}, {'shot', 'mark'}}, {{'Shot 単位'}, {'shot'}});   % 通常版は Shot 単位だけ
-            c.samplingUnit = uidropdown(s, 'Items', unitItems{1}, 'ItemsData', unitItems{2}, ...
+            c.samplingUnit = uidropdown(s, 'Items', {'Shot 単位', 'Mark 単位'}, 'ItemsData', {'shot', 'mark'}, ...
                 'ValueChangedFcn', @(~, ~) app.onSamplingUnitChanged(), 'Tooltip', ['Shot 単位：計測する Shot を選び、' ...
                 'その Shot の Mark をすべて学習に使う。Mark 単位：計測する Mark を選ぶ。']);
             place(c.samplingUnit, 1, 2);
@@ -156,9 +152,6 @@ classdef (Abstract) SettingsTab < appui.Core
             place(c.slack, 1, 2);
             c.constraintNote = uilabel(constraintGrid, 'WordWrap', 'on', 'FontColor', app.Palette.muted, ...
                 'UserData', "muted", 'Text', 'Excel 取込のほかのアルゴリズムで使います。');
-            if ~isPro(app)
-                c.constraintNote.Text = 'I 最適・D 最適・ランダムのどれにも使います。';   % 通常版には Excel 取込が無い
-            end
             place(c.constraintNote, 6, 1);
             c.zoneError = errorLabel(app, s, 4, [1, 2]);
             label(s, '学習 Shot/Mark 数', 5, 1);
@@ -206,17 +199,13 @@ classdef (Abstract) SettingsTab < appui.Core
                 'ValueChangedFcn', onChange);
             place(c.randomRepeats, 1, 2);
             s.RowHeight{10} = 0;
-            layoutTitle = label(s, 'Excel 取込', 11, 1);
+            label(s, 'Excel 取込', 11, 1);
             c.loadLayouts = uibutton(s, 'Text', 'Excel ファイルを読み込む…', 'ButtonPushedFcn', @(~, ~) app.onLoadLayouts(), ...
                 'Tooltip', ['1行目が見出しの表。shotNo の列（Mark 単位なら markNo の列も）と、名前を見出しにした列を並べます。' ...
                 '1・0 だけの列はパターン（1 を計測する）、1・2・3… の列は優先順（1 = 必ず計測、その次から順に。0 = 計測' ...
                 'しない）で、学習 Shot 数ごとに先頭から使います。計測マップの「Excel に書き出す…」のファイルもそのまま読めます。' ...
                 '選び方の「Excel 取込」も選びます。']);
             place(c.loadLayouts, 11, 2);
-            if ~isPro(app)   % 通常版は Excel ファイルを読まない（「8. 計測Mapローテ」の「面内推定の評価に使う」で取り込む）
-                layoutTitle.Text = '取り込んだ計測マップ';
-                c.loadLayouts.Visible = 'off';
-            end
             c.layoutPlanInfo = uitextarea(s, 'Editable', 'off', 'Value', {'まだ読み込んでいません'});
             place(c.layoutPlanInfo, 12, [1, 2]);
             s.RowHeight{12} = 90;
@@ -244,9 +233,21 @@ classdef (Abstract) SettingsTab < appui.Core
             c.excludedMarks = uieditfield(selectGrid, 'text', 'ValueChangedFcn', onChange, 'Placeholder', '例：12-3 40-1', ...
                 'Tooltip', ['Mark 単位の計画で学習に選ばない Mark（評価には使います）。' markTip]);
             place(c.excludedMarks, 4, 2);
-            c.requireOuter = uicheckbox(s, 'Text', '最外周の Shot をすべて必ず計測する', ...
-                'ValueChangedFcn', onChange);
-            place(c.requireOuter, 17, [1, 2]);
+            % 必ず計測する点のまとめての指定（最外周の Shot・最外周の Mark（Mark 単位）・AGA Sample Shot）
+            requireGrid = uigridlayout(s, [3, 1], 'RowHeight', {'fit', 'fit', 'fit'}, 'Padding', 0, 'RowSpacing', 2);
+            place(requireGrid, 17, [1, 2]);
+            c.requireOuter = uicheckbox(requireGrid, 'Text', '最外周の Shot をすべて必ず計測する', ...
+                'ValueChangedFcn', onChange, 'Tooltip', ['上下左右の隣のどれかに Shot が無い Shot。Mark 単位の計画では、' ...
+                'その Shot の Mark すべてを必ず計測します。']);
+            place(c.requireOuter, 1, 1);
+            c.requireOuterMarks = uicheckbox(requireGrid, 'Text', '最外周の Mark をすべて必ず計測する（Mark 単位）', ...
+                'ValueChangedFcn', onChange, 'Tooltip', ['Mark 単位の計画で、最外周の Shot の Mark のうち、隣の Shot が無い側の' ...
+                '端にある Mark（Wafer の外側を向いた Mark）をすべて必ず計測します。']);
+            place(c.requireOuterMarks, 2, 1);
+            c.requireAgaSample = uicheckbox(requireGrid, 'Text', 'AGA Sample Shot を計測必須にする', ...
+                'ValueChangedFcn', onChange, 'Tooltip', ['取り込んだデータの AGA_Sample_Shot の列（Bool）が True の Shot を、' ...
+                '必ず計測する Shot に足します（Mark 単位の計画では、その Shot の Mark すべて）。列が無いデータでは選べません。']);
+            place(c.requireAgaSample, 3, 1);
             c.requiredInfo = uilabel(s, 'WordWrap', 'on', 'Text', '');
             place(c.requiredInfo, 18, [1, 2]);
             c.requiredError = errorLabel(app, s, 19, [1, 2]);
@@ -554,7 +555,7 @@ classdef (Abstract) SettingsTab < appui.Core
             c.tpsLog10Lambda = uieditfield(smoothingGrid, 'numeric', 'ValueChangedFcn', onChange, 'Tooltip', ...
                 'λ の常用対数。大きいほど滑らかです。');
             place(c.tpsLog10Lambda, 2, 3);
-            % GAM はどちらの版にも作る
+            % GAM は Pro 版だけの手法（alignest.editionSettings）。欄はどちらの版にも作り、通常版では下で行をしまう
             gamGrid = uigridlayout(middle, [1, 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', 0);
             place(gamGrid, 11, 1);
             c.gam = uicheckbox(gamGrid, 'Text', 'GAM', 'ValueChangedFcn', onChange);
@@ -680,8 +681,9 @@ classdef (Abstract) SettingsTab < appui.Core
             end
             c.variograms(end).Tooltip = '球形モデル（range より遠い点の相関は 0）。説明変数（X,Y・X,Y,半径）は3次元までなので正定値が保証されます。';
             if ~isPro(app)
-                % 通常版：作らなかった RT モデルの行（と理由の行）を詰める
-                middle.RowHeight([5, 6]) = {0};
+                % 通常版：作らなかった RT モデルの行（と理由の行）と、GAM の行（欄・形状関数・理由）を詰める
+                middle.RowHeight([5, 6, 11, 12, 13]) = {0};
+                set([gamGrid, shapeGrid], 'Visible', 'off');
             end
             for item = methodErrorLabels(c)
                 showErrorRow(item);   % 理由が出るまで行をしまう
@@ -744,6 +746,8 @@ classdef (Abstract) SettingsTab < appui.Core
             c.requiredMarks.Value = char(strjoin(string(fieldOr(s.sampling, "requiredMarks", strings(1, 0))), " "));
             c.excludedMarks.Value = char(strjoin(string(fieldOr(s.sampling, "excludedMarks", strings(1, 0))), " "));
             c.requireOuter.Value = s.sampling.requireOuterShots;
+            c.requireOuterMarks.Value = logical(fieldOr(s.sampling, "requireOuterMarks", false));
+            c.requireAgaSample.Value = logical(fieldOr(s.sampling, "requireAgaSampleShots", false));
             c.randomRepeats.Value = s.sampling.randomRepeats;
             refreshSeedMenu(app);   % 「設定」→「乱数の種…」（設定 sampling.seed）
             c.layoutPlanInfo.Value = cellstr(layoutText(s.sampling));
@@ -938,6 +942,8 @@ classdef (Abstract) SettingsTab < appui.Core
                 s.sampling.requiredShots = unique(values);
             end
             s.sampling.requireOuterShots = c.requireOuter.Value;
+            s.sampling.requireOuterMarks = c.requireOuterMarks.Value;
+            s.sampling.requireAgaSampleShots = c.requireAgaSample.Value;
             [values, ok] = parseNumbers(c.excludedShots.Value);
             if ok && all(values == round(values))
                 s.sampling.excludedShots = reshape(unique(values), 1, []);
@@ -1251,6 +1257,10 @@ classdef (Abstract) SettingsTab < appui.Core
             c.markPerShot.Enable = onOff(markPlans && countMode == "perShot");
             % 必ず計測する Shot・同心円の区切りは、Mark 単位の計画にも効く（Shot の Mark すべて・Mark の半径）
             set([c.requiredShots, c.requireOuter, c.requiredInfo, c.excludedShots], 'Enable', onOff(shotPlans || markPlans));
+            c.requireOuterMarks.Enable = onOff(markPlans);
+            % AGA Sample Shot は、読み込んだデータに AGA_Sample_Shot の列があるときだけ選べる
+            hasAga = ~isempty(app.Data) && logical(fieldOr(app.Data.summary, "hasAgaSample", false));
+            c.requireAgaSample.Enable = onOff((shotPlans || markPlans) && hasAga);
             set([c.zoneConstraint, c.quadrants, c.scanConstraint, c.slack], 'Enable', onOff(constraintsUsed));
             c.zoneEdges.Enable = onOff(constraintsUsed && c.zoneConstraint.Value);
             set([c.requiredMarks, c.excludedMarks], 'Enable', onOff(markPlans));
@@ -1429,14 +1439,11 @@ classdef (Abstract) SettingsTab < appui.Core
         end
 
         function [methods, names] = samplingChoices(app, unit)
-            % アルゴリズムの一覧に出す選び方（alignest.samplingUnitMethods）。通常版は I 最適・D 最適・ランダムだけ
-            % （alignest.editionSettings と同じ）
+            % アルゴリズムの一覧に出す選び方（alignest.samplingUnitMethods）。通常版は I 最適・D 最適・ランダム・Excel 取込
+            % だけ（alignest.editionSettings と同じ）
             [methods, names] = alignest.samplingUnitMethods(unit);
             if ~isPro(app)
-                % 「8. 計測Mapローテ」の計測マップを取り込んだときだけ、その学習パターン（Excel 取込）も選べる
-                [source, fromRotation] = alignest.rotationLayoutSource(app.Settings.sampling);
-                keep = ismember(methods, [alignest.standardSamplingMethods(), repmat("excel", 1, fromRotation)]);
-                names(methods == "excel") = source;
+                keep = ismember(methods, alignest.convertSamplingMethods(alignest.standardSamplingMethods(), unit));
                 [methods, names] = deal(methods(keep), names(keep));
             end
         end

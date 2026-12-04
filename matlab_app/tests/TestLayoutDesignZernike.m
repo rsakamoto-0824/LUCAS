@@ -335,7 +335,7 @@ classdef TestLayoutDesignZernike < matlab.unittest.TestCase
             testCase.verifyError(@() alignest.overlayChoice(settings), 'alignest:overlayFormula');
         end
 
-        function maternNuIsWeightedInTheTimeEstimate(testCase)
+        function maternNuMethodsCountInTheTimeEstimate(testCase)
             units = testCase.Data.units;
             settings = alignest.defaultSettings();
             settings.methods = alignest.recommendedMethods("none");
@@ -347,8 +347,13 @@ classdef TestLayoutDesignZernike < matlab.unittest.TestCase
             settings.sampling.nShots = [10, 20];
             [seconds, detail] = alignest.estimateRunSeconds(units, settings);
             testCase.verifyEqual(detail.nRuns, numel(units) * 2 * 5, "XY・matern52・ν 3つ = 5 手法");
-            testCase.verifyEqual(detail.nMaternNuMethods, 3);
-            testCase.verifyEqual(detail.estimateSeconds, 2 * numel(units) * 2 * (2 + 3 * 3), "ν を指定した Matérn は 1条件 6 秒");
+            % ν を指定した Matérn は ν によらず同じ時間の種類（ν = 2 で測った時間）。ν ごとに手法が増えるぶん目安も増える
+            testCase.verifyEqual(alignest.methodTimeClass(struct("family", "GPR", "variant", "matern_nu0.75", ...
+                "factorMode", "none")), "GPR|matern_nu|none");
+            testCase.verifyEqual(detail.nEstimatedClasses, 0);
+            settings.methods.gpr.maternNu = 2;
+            [~, single] = alignest.estimateRunSeconds(units, settings);
+            testCase.verifyGreaterThan(detail.estimateSeconds, single.estimateSeconds);
             testCase.verifyEqual(seconds, detail.estimateSeconds + detail.planSeconds, 'AbsTol', 1e-9);
             testCase.verifyEqual(alignest.normalizeNumberText("０．７５　２，３"), "0.75 2,3");
         end

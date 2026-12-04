@@ -56,6 +56,8 @@ settings.sampling.layoutPlans = strings(0, 1);   % Excel 取込した学習パ�
 settings.sampling.layoutFile = "";               % 読み込んだ Excel ファイルの名前（表示・記録用）
 settings.sampling.requiredShots = zeros(1, 0);   % 必ず計測する shotNo（I 最適・ランダム。拡張 I 最適計画）
 settings.sampling.requireOuterShots = false;     % 最外周の Shot（alignest.outerShots）をすべて必ず計測する
+settings.sampling.requireOuterMarks = false;     % Mark 単位：最外周の Mark（alignest.outerMarks）をすべて必ず計測する
+settings.sampling.requireAgaSampleShots = false; % AGA_Sample_Shot の列が True の Shot を必ず計測する（alignest.agaSampleShots）
 settings.sampling.designOrder = 5;      % I 最適の基準モデルの多項式の次数
 settings.sampling.designFeatures = "XYR"; % I 最適の基準モデルの説明変数：XYR（X・Y・半径。5次で36項）・XY（X・Y。5次で21項）
                                         % （alignest.basis.designPolynomial。I 基準・D 基準もこのモデルで求める）

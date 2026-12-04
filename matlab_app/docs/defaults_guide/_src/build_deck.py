@@ -254,8 +254,8 @@ def build(output: Path, reference: Path):
             ["+alignest/recommendedMethods.m", "比べる手法（初期設定・推奨の組み合わせ・すべて・なし）と手法の細かい設定 options",
              "GPR matern52 × 質的変数4通り"],
             ["+appui/Core.m（先頭）", "画面の大きさ・文字の大きさ・並べる図の数・色", "FONT_SIZE = 16"],
-            ["+alignest/estimateRunSeconds.m", "時間の目安（推定 1条件 2 秒 ＋ 学習パターンを作る時間）", "SECONDS_PER_RUN = 2"],
-            ["+alignest/planSecondsGuide.m", "交換法の時間：Mark 1点（Shot 1つは exchangeSecondsGuide.m）", "0.013 秒・0.01 秒"],
+            ["+alignest/runTimeModel.m", "時間の目安のもと（手法ごとに測った時間。benchmark_run_times.m で作り直す）",
+             "手で直さない"],
             ["+alignest/siteDefaults.m", "既定の設定ファイル（手順 B）を読む", DEFAULTS_FILE],
             ["help/help.html", "メニュー「ヘルプ」の説明（機能編・技術編）", "手法を足したら説明も足す"]]
     table(s, 0.6, 1.5, [3.6, 5.2, 3.33], rows, size=12, row_h=0.56, bold_first=True)
@@ -319,7 +319,7 @@ def build(output: Path, reference: Path):
         ["constraints.markRatio ・ markEqual", "true ・ false", "Mark 単位：Mark 番号ごとの数を全計測の割合にそろえる・均等にする",
          "2. Mark 番号ごとの計測数"]],
         row_h=0.44)
-    point_bar(s, 6.2, "初期配置の数の目安：1つあたり 約 0.01 秒 × 学習 Shot 数（10 → 30 で約 3 倍）。10〜20 を超えても良さはほぼ同じ",
+    point_bar(s, 6.2, "初期配置の数の目安：1つあたり 約 0.007 秒 × 学習 Shot 数（10 → 30 で約 3 倍）。10〜20 を超えても良さはほぼ同じ",
               icon="i", icon_color=BODY, h=0.6, size=13)
     notes(s, "constraints は sampling の中のグループ（sampling.constraints.〈項目〉）。同心円の区切りは mm の絶対値で、半径 150 mm の Wafer が前提。")
 
@@ -436,8 +436,7 @@ def build(output: Path, reference: Path):
             ["FIGURE_SIZE（画面の大きさ）", "[1440 900]"], ["FONT_SIZE ・ AXES_FONT_SIZE", "16 ・ 13"],
             ["DEFAULT_MARKER_SIZE（色の点）", "30"], ["MAX_CURVES（グラフの線の数）", "8"],
             ["MAX_MEASURE_PANELS ・ MAX_COMPARE_PANELS", "6 ・ 6"],
-            ["SECONDS_PER_RUN ・ MATERN_NU_FACTOR", "2 秒 ・ 3 倍"],
-            ["SECONDS_PER_SHOT_START・MARK_START", "0.01・0.013 秒"], ["WORST_PERCENT（95%値）", "95"]]
+            ["時間の目安（runTimeModel.m）", "PC で測った値"], ["WORST_PERCENT（95%値）", "95"]]
     table(s, 6.85, 1.5, [3.98, 1.9], rows, size=11.5, header_size=12, row_h=0.43)
     point_bar(s, 5.65, "options は Python 版と同じ値。変えると推定の結果が変わり、Python 版との照合テスト"
               "（TestPythonReference）が合わなくなる", icon="!", icon_color=CORAL, h=0.75, size=13)

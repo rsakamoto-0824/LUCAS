@@ -2087,7 +2087,7 @@ end
 end
 
 function name = layoutMethodName(app)
-% 計測マップを取り込んだ選び方の名前（Pro 版は「Excel 取込」、通常版は取り込み元の名前。SettingsTab の samplingChoices）
+% 計測マップを取り込んだ選び方の名前（どちらの版も「Excel 取込」。SettingsTab の samplingChoices）
 names = string(app.Controls.samplingMethod.Items);
 data = string(app.Controls.samplingMethod.ItemsData);
 name = names(data == "excel");

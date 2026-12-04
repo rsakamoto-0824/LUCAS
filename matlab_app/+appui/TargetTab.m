@@ -32,13 +32,15 @@ classdef (Abstract) TargetTab < appui.Core
             %ADDTARGETPOINTS 推定する点の表に点を足す。
             %   addTargetPoints(app, "shots", markXmm, markYmm, markNo)  % 全 Shot の同じ位置（Shot は「Wafer」で選んだ
             %                                                           % Wafer、複数なら最初の Wafer の並び）
+            %   addTargetPoints(app, "shotGrid", nX, nY)                % 全 Shot に、Shot 内で X 方向 nX 点・Y 方向 nY 点の
+            %                                                           % 等間隔の点（alignest.targetsShotGrid。Shot は "shots" と同じ）
             %   addTargetPoints(app, "grid", pitchMm, radiusMm)         % Wafer 上の格子
             %   addTargetPoints(app, "row")                             % 空の1行（画面で書き込む）
             ensureTab(app, "target");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             c = app.Controls;
             existing = size(c.targetTable.Data, 1);
             switch string(kind)
-                case "shots"
+                case {"shots", "shotGrid"}
                     if isempty(app.Data)
                         error('alignest:noData', '先に「1. データ読込」で計測データを読み込んでください（Shot の並びを使います）。');
                     end
@@ -46,14 +48,18 @@ classdef (Abstract) TargetTab < appui.Core
                     if isempty(selected)
                         selected = 1;
                     end
-                    added = alignest.targetsAtShots(app.Data.units(selected(1)), varargin{:});
+                    if string(kind) == "shots"
+                        added = alignest.targetsAtShots(app.Data.units(selected(1)), varargin{:});
+                    else
+                        added = alignest.targetsShotGrid(app.Data.units(selected(1)), varargin{:});
+                    end
                 case "grid"
                     added = alignest.targetGrid(varargin{:});
                 case "row"
                     added = alignest.targetTemplate(1);
                     added.name = "P" + string(existing + 1);
                 otherwise
-                    error('alignest:targetKind', '点の足し方は shots・grid・row のどれかです: %s', kind);
+                    error('alignest:targetKind', '点の足し方は shots・shotGrid・grid・row のどれかです: %s', kind);
             end
             c.targetTable.Data = [c.targetTable.Data; targetCells(added)];
             onTargetEdited(app);
@@ -490,9 +496,9 @@ classdef (Abstract) TargetTab < appui.Core
             c.targetDeleteRows = uibutton(buttons, 'Text', '選んだ行を削除', 'ButtonPushedFcn', @(~, ~) app.onDeleteTargetRows());
             c.targetClear = uibutton(buttons, 'Text', 'すべて消す', 'ButtonPushedFcn', @(~, ~) app.setTargetPoints( ...
                 alignest.targetTemplate()));
-            % 点の作り方：全 Shot の同じ位置（新しい Mark の位置など）・Wafer 上の格子（Wafer 全面）
-            makers = uigridlayout(left, [2, 8], 'ColumnWidth', {'fit', 'fit', 55, 'fit', 55, 'fit', 45, 'fit'}, ...
-                'RowHeight', {'fit', 'fit'}, 'Padding', 0, 'ColumnSpacing', 8);
+            % 点の作り方：全 Shot の同じ位置（新しい Mark の位置など）・Shot ごとの等間隔・Wafer 上の格子（Wafer 全面）
+            makers = uigridlayout(left, [3, 8], 'ColumnWidth', {'fit', 'fit', 55, 'fit', 55, 'fit', 45, 'fit'}, ...
+                'RowHeight', {'fit', 'fit', 'fit'}, 'Padding', 0, 'ColumnSpacing', 8);
             label(makers, '全 Shot に置く [mm]', 1, 1);
             label(makers, 'X', 1, 2);
             c.targetShotX = uieditfield(makers, 'numeric', 'Value', 0, 'Tooltip', 'Shot 中心から見た X [mm]（TargetPosX）');
@@ -507,18 +513,32 @@ classdef (Abstract) TargetTab < appui.Core
             c.targetAddShots = uibutton(makers, 'Text', '表に追加', 'ButtonPushedFcn', @(~, ~) app.onAddTargets("shots"), ...
                 'Tooltip', '右で選んだ Wafer（すべてなら最初の Wafer）の全 Shot の、同じ位置に点を置きます。');
             place(c.targetAddShots, 1, 8);
-            label(makers, '格子で置く [mm]', 2, 1);
-            label(makers, '間隔', 2, 2);
+            label(makers, 'Shot ごとに等間隔 [点]', 2, 1);
+            label(makers, 'X', 2, 2);
+            pointLimits = [1, app.TARGET_SHOT_GRID_MAX_POINTS];
+            c.targetShotGridX = uispinner(makers, 'Value', app.TARGET_SHOT_GRID_POINTS, 'Limits', pointLimits, ...
+                'RoundFractionalValues', 'on', 'Tooltip', 'Shot 内の X 方向の点の数（Shot の幅をこの数の区画に分け、区画の中心に置く）');
+            place(c.targetShotGridX, 2, 3);
+            label(makers, 'Y', 2, 4);
+            c.targetShotGridY = uispinner(makers, 'Value', app.TARGET_SHOT_GRID_POINTS, 'Limits', pointLimits, ...
+                'RoundFractionalValues', 'on', 'Tooltip', 'Shot 内の Y 方向の点の数（Shot の高さをこの数の区画に分け、区画の中心に置く）');
+            place(c.targetShotGridY, 2, 5);
+            c.targetAddShotGrid = uibutton(makers, 'Text', '表に追加', 'ButtonPushedFcn', @(~, ~) app.onAddTargets("shotGrid"), ...
+                'Tooltip', ['右で選んだ Wafer（すべてなら最初の Wafer）の全 Shot に、X 方向・Y 方向に等間隔の点を置きます' ...
+                '（間隔は Shot の幅 ÷ X の点の数・高さ ÷ Y の点の数。Shot の縁には置きません）。']);
+            place(c.targetAddShotGrid, 2, 8);
+            label(makers, '格子で置く [mm]', 3, 1);
+            label(makers, '間隔', 3, 2);
             c.targetPitch = uieditfield(makers, 'numeric', 'Value', app.TARGET_GRID_PITCH_MM, 'Limits', [0, Inf], ...
                 'LowerLimitInclusive', 'off', 'Tooltip', '格子の点の間隔 [mm]');
-            place(c.targetPitch, 2, 3);
-            label(makers, '半径', 2, 4);
+            place(c.targetPitch, 3, 3);
+            label(makers, '半径', 3, 4);
             c.targetRadius = uieditfield(makers, 'numeric', 'Value', app.TARGET_GRID_RADIUS_MM, 'Limits', [0, Inf], ...
                 'LowerLimitInclusive', 'off', 'Tooltip', 'Wafer の中心からこの半径 [mm] 以内に置く');
-            place(c.targetRadius, 2, 5);
+            place(c.targetRadius, 3, 5);
             c.targetAddGrid = uibutton(makers, 'Text', '表に追加', 'ButtonPushedFcn', @(~, ~) app.onAddTargets("grid"), ...
                 'Tooltip', 'Wafer の中心から半径以内に、間隔ごとの格子の点を置きます（Wafer 全面の推定値を見るとき）。');
-            place(c.targetAddGrid, 2, 8);
+            place(c.targetAddGrid, 3, 8);
             c.targetTable = uitable(left, 'ColumnName', app.TARGET_COLUMNS, 'ColumnEditable', true, 'RowName', 'numbered', ...
                 'Data', cell(0, numel(app.TARGET_COLUMNS)), 'ColumnFormat', repmat({'char'}, 1, numel(app.TARGET_COLUMNS)), ...
                 'ColumnWidth', app.TARGET_COLUMN_WIDTHS, ...
@@ -793,7 +813,8 @@ classdef (Abstract) TargetTab < appui.Core
             for ax = [c.targetCompareBarAxes, c.targetCompareMapAxes]   % 中のタブごとに案内を出す
                 axesPlaceholder(app, ax, '推定して「全計測と比べる」を押すと、ここに補正後の重ね合わせの比較が出ます。');
             end
-            set([c.targetRun, c.targetExport, c.targetSaveFigure, c.targetCopyFigure, c.targetAddShots, c.targetOverlayButton, ...
+            set([c.targetRun, c.targetExport, c.targetSaveFigure, c.targetCopyFigure, c.targetAddShots, c.targetAddShotGrid, ...
+                c.targetOverlayButton, ...
                 c.targetOverlayRecompute, c.targetResidualSave, c.targetResidualCopy, c.targetOverlayExport, ...
                 c.targetCompareButton, c.targetCompareSave, c.targetCompareCopy, c.targetVifCompute, c.targetVifScreen], ...
                 'Enable', 'off');
@@ -855,7 +876,7 @@ classdef (Abstract) TargetTab < appui.Core
             else
                 setChoices(c.targetMethod, string({methods.label}), num2cell(1:numel(methods)));
             end
-            c.targetAddShots.Enable = onOff(hasData);   % 「全 Shot に置く」は読み込んだ Wafer の Shot の並びを使う
+            set([c.targetAddShots, c.targetAddShotGrid], 'Enable', onOff(hasData));   % 「全 Shot に置く」「Shot ごとに等間隔」は読み込んだ Wafer の Shot の並びを使う
             c.targetRun.Enable = onOff(hasData && ~isempty(methods));
         end
 
@@ -954,6 +975,9 @@ classdef (Abstract) TargetTab < appui.Core
                     end
                     runWithAlert(app, @() app.addTargetPoints("shots", c.targetShotX.Value, c.targetShotY.Value, markNo), ...
                         "点を足せませんでした", "Shot 内の位置と Mark 番号を確かめてください。");
+                case "shotGrid"
+                    runWithAlert(app, @() app.addTargetPoints("shotGrid", c.targetShotGridX.Value, c.targetShotGridY.Value), ...
+                        "点を足せませんでした", "点の数を減らしてください。");
                 case "grid"
                     runWithAlert(app, @() app.addTargetPoints("grid", c.targetPitch.Value, c.targetRadius.Value), ...
                         "点を足せませんでした", "間隔を広げるか、半径を小さくしてください。");

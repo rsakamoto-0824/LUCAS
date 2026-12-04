@@ -42,9 +42,10 @@ classdef (Abstract) HomeTab < appui.Core
             nRows = ceil(numel(app.HOME_TABS) / app.HOME_COLUMNS);
             cardHeight = app.HOME_BUTTON_HEIGHT + app.HOME_CARD_TEXT_HEIGHT + 24;   % ボタン・文・内側の余白
             cardsHeight = nRows * cardHeight + (nRows - 1) * 10 + 2 * app.HOME_CARDS_MARGIN;
-            flowHeight = app.HOME_TITLE_HEIGHT + app.HOME_TEXT_HEIGHT + app.HOME_BUTTON_HEIGHT + 8;
+            % 使い方の流れの段は中身に合わせる（ヘルプのボタンの行を決まった高さにすると、Windows の文字や画面の拡大率で
+            % ボタンの枠の下が切れるため）
             grid = uigridlayout(app.Tabs.home, [4, 1], 'RowHeight', {app.HOME_LOGO_SIZE, ...
-                cardsHeight, flowHeight, '1x'}, 'Padding', 18, 'RowSpacing', 10);
+                cardsHeight, 'fit', '1x'}, 'Padding', 18, 'RowSpacing', 10);
             header = uigridlayout(grid, [1, 2], 'ColumnWidth', {app.HOME_LOGO_SIZE, '1x'}, 'Padding', 0);
             place(header, 1, 1);
             place(uiimage(header, 'ImageSource', fullfile(assetsFolder, "lucas.png")), 1, 1);
@@ -73,14 +74,14 @@ classdef (Abstract) HomeTab < appui.Core
                 app.Controls.homeButtons(k) = button;
                 place(uilabel(cardGrid, 'Text', char(app.HOME_DESCRIPTIONS(k)), 'WordWrap', 'on'), 2, 1);
             end
-            flow = uigridlayout(grid, [3, 1], 'RowHeight', {app.HOME_TITLE_HEIGHT, app.HOME_TEXT_HEIGHT, ...
-                app.HOME_BUTTON_HEIGHT}, 'Padding', 0, 'RowSpacing', 4);
+            flow = uigridlayout(grid, [3, 1], 'RowHeight', {app.HOME_TITLE_HEIGHT, app.HOME_TEXT_HEIGHT, 'fit'}, ...
+                'Padding', [0, 2, 0, 0], 'RowSpacing', 4);   % 下に 2 px：ボタンの枠の線が段の端で切れないように
             place(flow, 3, 1);
             place(uilabel(flow, 'Text', '使い方の流れ', 'FontWeight', 'bold'), 1, 1);
             place(uilabel(flow, 'Text', ['1 で読み込む → 2 で評価する → 3・4 で面内推定の結果を比べる。' ...
                 '5 で計測していない点を推定する。6・7 で Shot 高次補正と Mark の配置を見る。' ...
                 '8 で計測マップのローテーションを試す。'], 'WordWrap', 'on'), 2, 1);
-            footer = uigridlayout(flow, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'Padding', 0);
+            footer = uigridlayout(flow, [1, 3], 'ColumnWidth', {'fit', '1x', 'fit'}, 'RowHeight', {'fit'}, 'Padding', 0);
             place(footer, 3, 1);
             info = versionInfo(app);
             app.Controls.homeVersion = uilabel(footer, 'Text', char(strtrim(info.edition + "　バージョン " + info.version)), ...

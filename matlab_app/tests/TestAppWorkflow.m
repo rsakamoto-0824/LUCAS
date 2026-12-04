@@ -926,10 +926,12 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             settings.methods.tps.enabled = true;
             settings.sampling.nShots = [10, 20];
             app.setSettings(settings);
-            % 時間の目安は 1条件 2 秒（2 手法 × 2 学習パターン × 5 枚 = 20 条件）＋ 学習パターン（I 最適）を作る時間
+            % 時間の目安は測った手法ごとの時間（2 手法 × 2 学習パターン × 5 枚 = 20 条件）＋ 学習パターン（I 最適）を作る時間
             [seconds, detail] = alignest.estimateRunSeconds(app.Data.units, app.Settings);
-            testCase.verifyEqual(detail.estimateSeconds, 40);
-            testCase.verifyEqual(seconds, 40 + detail.planSeconds, 'AbsTol', 1e-9);
+            testCase.verifyEqual(detail.nRuns, 20);
+            testCase.verifyGreaterThan(detail.estimateSeconds, 0);
+            testCase.verifyEqual(seconds, detail.estimateSeconds + detail.planSeconds, 'AbsTol', 1e-9);
+            testCase.verifyTrue(contains(app.Controls.countLabel.Text, "に測った手法ごとの時間から"));
             testCase.verifyTrue(contains(app.Controls.countLabel.Text, "= 20 回の推定（目安 "));
             testCase.verifyTrue(contains(app.Controls.countLabel.Text, "うち学習パターンを作る時間"));
             % 一時中断：途中までの結果が出て、「続きから再開」で残りを計算する

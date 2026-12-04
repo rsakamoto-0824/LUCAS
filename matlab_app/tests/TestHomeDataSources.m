@@ -77,7 +77,7 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
             cleanupStandard = onCleanup(@() delete(standard));
             testCase.verifyEqual(standard.showVersionInfo().edition, "", "通常版は版の名前を出さない");
             testCase.verifyEqual(string(standard.Figure.Name), "LUCAS");
-            testCase.verifyEqual(string(standard.Controls.databaseItem.Visible), "off", "DB の接続は Pro 版だけ");
+            testCase.verifyEqual(string(standard.Controls.databaseItem.Visible), "on", "DB の接続は通常版でも使える");
             standard.loadFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
             testCase.verifyEqual(standard.TabGroup.SelectedTab, standard.Tabs.data, "Home から読み込むとデータ読込に移る");
         end
@@ -230,12 +230,12 @@ classdef TestHomeDataSources < matlab.unittest.TestCase
             testCase.verifyFalse(isvalid(dialog.figure), "保存して閉じる");
             testCase.verifyEqual(app.Settings.database.user, "reader2");
             testCase.verifyEqual(app.Settings.database.maxRows, 500);
-            % 通常版は使えない
+            % 通常版でも使える
             standard = AlignmentEstimationApp(false, true, "standard");
             cleanupStandard = onCleanup(@() delete(standard));
-            testCase.verifyFalse(any(string(standard.Controls.dataSource.ItemsData) == "db"));
-            testCase.verifyError(@() standard.runDataQuery("SELECT 1"), 'alignest:edition');
-            testCase.verifyError(@() standard.setDataSource("db"), 'alignest:edition');
+            testCase.verifyTrue(any(string(standard.Controls.dataSource.ItemsData) == "db"));
+            standard.setDataSource("db");
+            testCase.verifyEqual(string(standard.Controls.dataSource.Value), "db");
         end
     end
 end
