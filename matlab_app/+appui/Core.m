@@ -76,6 +76,8 @@ classdef (Abstract) Core < handle
         TIMING_REPEAT_LIMITS = [1, 10]  % 処理時間の内訳を測る回数の範囲
         TIMING_LIST_HEIGHT = 60         % 処理時間の内訳の学習パターン（アルゴリズム・計測数・その他の条件）と手法の一覧のうち、Wafer の欄より下の高さ [px]（一覧は Wafer の欄の高さ＋この高さ）
         TARGET_GRID_PITCH_MM = 10       % 「格子で置く」の間隔の初期値 [mm]
+        TARGET_SHOT_GRID_POINTS = 3     % 「Shot ごとに等間隔」の X・Y の点の数の初期値（3 × 3 = Shot あたり 9 点）
+        TARGET_SHOT_GRID_MAX_POINTS = 20   % 「Shot ごとに等間隔」の X・Y それぞれの点の数の上限（表が長くなりすぎないように）
         TARGET_GRID_RADIUS_MM = 140     % 「格子で置く」の半径の初期値 [mm]（有効半径 150 mm の少し内側）
         TARGET_ALL_TRAINING = "all"     % 学習データの選択肢「計測値のある全 Mark」の値（評価の学習パターンの名前と区別する）
         TARGET_LIST_HEIGHT = 72         % 「5. 未知の座標の推定」の Wafer・学習データの一覧の高さ [px]（3行ほど見える）
@@ -362,9 +364,9 @@ classdef (Abstract) Core < handle
             % 乱数の種（計測点の選び方と Mark 配置の最適化で共通。設定 sampling.seed。結果が変わる設定）
             app.Controls.randomSeedItem = uimenu(viewMenu, 'Text', '乱数の種…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.onPickRandomSeed());
-            % DB の接続（Pro 版だけ。「1. データ読込」の入力「DB（SQL）」で使う。パスワードは保存しない）
+            % DB の接続（どちらの版も。「1. データ読込」の入力「DB（SQL）」で使う。パスワードは保存しない）
             app.Controls.databaseItem = uimenu(viewMenu, 'Text', 'DB の接続…', 'Separator', 'on', ...
-                'MenuSelectedFcn', @(~, ~) app.openDatabaseDialog(), 'Visible', onOff(isPro(app)));
+                'MenuSelectedFcn', @(~, ~) app.openDatabaseDialog());
             app.Controls.versionItem = uimenu(viewMenu, 'Text', 'バージョン情報…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.showVersionInfo());
             % ヘルプは「設定」の右隣のメニューから別の窓で開く（機能編・技術編。Pro 版だけ）

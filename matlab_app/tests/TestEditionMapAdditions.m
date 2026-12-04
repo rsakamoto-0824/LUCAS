@@ -63,7 +63,7 @@ classdef TestEditionMapAdditions < matlab.unittest.TestCase
 
         function standardSamplingAndGprFactors(testCase)
             % 通常版：計測点の選び方に D 最適。GPR の質的変数はプルダウン（使わない・加法カーネル・両方）
-            testCase.verifyEqual(alignest.standardSamplingMethods(), ["ioptimal", "doptimal", "random"]);
+            testCase.verifyEqual(alignest.standardSamplingMethods(), ["ioptimal", "doptimal", "random", "excel"]);
             settings = alignest.defaultSettings();
             settings.sampling.method = ["doptimal", "poisson"];
             settings.methods.gpr.factorModes = ["none", "basis", "backfit"];

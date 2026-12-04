@@ -15,7 +15,7 @@ if spec.type == "manual"
 end
 level = alignest.planSpecLevel(spec);
 usableLayout = alignest.planLayoutKey(unit, "usable");
-key = [char(spec.label), '|', char(level), '|', alignest.planLayoutKey(unit, level)];
+key = [char(spec.label), '|', char(level), '|', alignest.planLayoutKey(unit, level, settings.sampling)];
 shotKey = round([unit.shots.Xmm, unit.shots.Ymm], 3);
 if isKey(planCache, key)
     cached = planCache(key);

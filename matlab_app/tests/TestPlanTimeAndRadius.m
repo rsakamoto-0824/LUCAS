@@ -70,8 +70,9 @@ classdef TestPlanTimeAndRadius < matlab.unittest.TestCase
             nCandidateMarks = nnz(ismember(units(1).marks.shotIndex, candidateShots) & ...
                 (units(1).marks.validX | units(1).marks.validY));
             nMarks = round(settings.sampling.markPerShot(1) * numel(candidateShots));
-            testCase.verifyEqual(detail.planSecondsEach(1), 0.013 * nMarks * 4 * nCandidateMarks / 396, 'AbsTol', 1e-9, ...
-                "Mark 単位：初期配置 1 つ・Mark 1 点あたり約 0.013 秒");
+            model = alignest.runTimeModel();
+            testCase.verifyEqual(detail.planSecondsEach(1), model.secondsPerMarkStart * nMarks * 4 * nCandidateMarks / 396, ...
+                'AbsTol', 1e-9, "Mark 単位：初期配置 1 つ・Mark 1 点あたりの測った秒数");
             testCase.verifyEqual(seconds, detail.estimateSeconds + detail.planSeconds, 'AbsTol', 1e-9);
             testCase.verifyGreaterThan(detail.planSeconds, 0);
             % 値の無い Mark が違うだけの Wafer は、同じレイアウトの学習パターンを使い回す（その Mark を外すだけ）ので、

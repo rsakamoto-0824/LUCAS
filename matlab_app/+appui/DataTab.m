@@ -171,6 +171,9 @@ classdef (Abstract) DataTab < appui.Core
             app.MeasurementCache = [];
             refreshMeasurementChoices(app);
             refreshPreviewGroupBy(app);
+            if isfield(app.Controls, 'requireAgaSample')
+                updateEnabled(app);   % 「AGA Sample Shot を計測必須にする」は、読み込んだデータに列があるときだけ選べる
+            end
             app.Controls.mappingStatus.Text = sprintf('読み込みました（%d 枚）。', summary.nUnits);
             app.Controls.mappingStatus.FontColor = app.Palette.text;
             % 画面を出しているときは、見えていない図（Wafer マップ・Shot レイアウト・Shot 重ね合わせ・ばらつき分解）を、
@@ -541,9 +544,6 @@ classdef (Abstract) DataTab < appui.Core
             [sourceItems, sourceData] = deal({'Excel・CSV ファイル', '6. Shot高次補正で読み込んだ表', ...
                 '7. Mark配置最適化で読み込んだ表', '8. 計測Mapローテで読み込んだ表', 'DB（SQL）'}, ...
                 {'file', 'highOrder', 'markLayout', 'rotation', 'db'});
-            if ~isPro(app)
-                [sourceItems, sourceData] = deal(sourceItems(1:4), sourceData(1:4));   % DB は Pro 版だけ
-            end
             c.dataSource = uidropdown(fileGrid, 'Items', sourceItems, 'ItemsData', sourceData, 'Value', 'file', ...
                 'ValueChangedFcn', @(~, ~) app.onDataSourceChanged(), 'Tooltip', ['ほかのタブで読み込んだ Excel・CSV の表も、' ...
                 'ここで計測データとして使えます（列の対応は ② で選び直します）。DB は「設定」→「DB の接続…」で接続を決めます。']);
@@ -622,7 +622,7 @@ classdef (Abstract) DataTab < appui.Core
                 'ValueChangedFcn', onDataOption, 'Tooltip', '異常値とみなすばらつきの倍数（例：3 なら中心 ± 3 × ばらつき の外）。');
             place(c.dataOutlierSigma, 1, 4);
 
-            % DB の SQL（入力が「DB（SQL）」のとき。Pro 版だけ）
+            % DB の SQL（入力が「DB（SQL）」のとき。どちらの版も）
             sqlGrid = uigridlayout(fileGrid, [2, 3], 'ColumnWidth', {'1x', 'fit', 'fit'}, ...
                 'RowHeight', {app.DB_SQL_HEIGHT, 'fit'}, 'Padding', 0, 'RowSpacing', 4);
             place(sqlGrid, 6, [1, 5]);

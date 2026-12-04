@@ -17,15 +17,14 @@ classdef TestRotationPreviewAdditions < matlab.unittest.TestCase
 
     methods (Test)
         function standardUsesRotationMapsForEvaluation(testCase)
-            % 通常版：計測マップを「面内推定の評価に使う」と、計測点の選び方に「8. 計測Mapローテの計測マップ」が出て評価できる
+            % 通常版：計測マップを「面内推定の評価に使う」と、計測点の選び方「Excel 取込」の学習パターンになり評価できる
             app = AlignmentEstimationApp(false, false, "standard");
             cleanup = onCleanup(@() delete(app));
             app.loadFile(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'));
             app.applyMapping();
             c = app.Controls;
-            testCase.verifyFalse(any(string(c.samplingMethod.ItemsData) == "excel"), "取り込むまでは出さない");
-            testCase.verifyEqual(string(c.loadLayouts.Visible), "off", "通常版は Excel ファイルを読まない");
-            testCase.verifyError(@() app.loadLayoutPlans("x.xlsx"), 'alignest:edition');
+            testCase.verifyTrue(any(string(c.samplingMethod.ItemsData) == "excel"), "通常版も Excel 取込を選べる");
+            testCase.verifyEqual(string(c.loadLayouts.Visible), "off", "Excel 取込を選ぶまで読み込みのボタンはしまう");
             app.setRotationInput("data");
             app.computeRotationVariability("shot");
             maps = app.makeRotationMaps();
@@ -37,21 +36,22 @@ classdef TestRotationPreviewAdditions < matlab.unittest.TestCase
             testCase.verifyNumElements(alignest.parseLayoutPlans(app.Settings.sampling.layoutPlans), numel(layouts.lines));
             position = find(string(c.samplingMethod.ItemsData) == "excel");
             testCase.verifyNotEmpty(position, "選び方の一覧に出る");
-            testCase.verifyEqual(string(c.samplingMethod.Items{position}), source);
+            testCase.verifyEqual(string(c.samplingMethod.Items{position}), "Excel 取込");
             testCase.verifyTrue(any(string(c.samplingMethod.Value) == "excel"), "選んだ状態にする");
-            testCase.verifyTrue(contains(string(c.rotationMapInfo.Text), source));
+            testCase.verifyEqual(string(c.loadLayouts.Visible), "on", "通常版も Excel ファイルを読める");
+            testCase.verifyTrue(contains(string(c.rotationMapInfo.Text), "「Excel 取込」の学習パターン"));
             % 設定を画面に写し直しても（通常版の設定の直し）残る
             [kept, changes] = alignest.editionSettings(app.Settings, "standard");
             testCase.verifyTrue(any(kept.sampling.method == "excel"));
             testCase.verifyEqual(kept.sampling.layoutPlans, app.Settings.sampling.layoutPlans);
             testCase.verifyEmpty(changes);
-            % Excel ファイルから読んだ学習パターンは、通常版では外す
+            % Excel ファイルから読んだ学習パターンも、通常版でそのまま使う
             other = app.Settings;
             other.sampling.layoutFile = "plans.xlsx";
-            [cleared, changes] = alignest.editionSettings(other, "standard");
-            testCase.verifyFalse(any(cleared.sampling.method == "excel"));
-            testCase.verifyEmpty(cleared.sampling.layoutPlans);
-            testCase.verifyNotEmpty(changes);
+            [kept, changes] = alignest.editionSettings(other, "standard");
+            testCase.verifyTrue(any(kept.sampling.method == "excel"));
+            testCase.verifyEqual(kept.sampling.layoutPlans, other.sampling.layoutPlans);
+            testCase.verifyEmpty(changes);
             % 評価する（計測マップの学習パターンだけ・XY 多項式で推定できる）
             settings = app.Settings;
             settings.sampling.method = "excel";
@@ -182,7 +182,9 @@ classdef TestRotationPreviewAdditions < matlab.unittest.TestCase
             testCase.verifyEmpty(app.SqlEditor);
             standard = AlignmentEstimationApp(false, true, "standard");
             cleanupStandard = onCleanup(@() delete(standard));
-            testCase.verifyError(@() standard.openSqlEditor(), 'alignest:edition');
+            other = standard.openSqlEditor();   % 通常版も DB から読める
+            testCase.verifyTrue(isvalid(other.figure));
+            other.close.ButtonPushedFcn(other.close, []);
         end
     end
 end

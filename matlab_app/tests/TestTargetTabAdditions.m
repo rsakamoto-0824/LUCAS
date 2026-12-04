@@ -129,13 +129,14 @@ classdef TestTargetTabAdditions < matlab.unittest.TestCase
         end
 
         function splashImagesExist(testCase)
-            % 起動画面の画像（通常版・Pro 版）
+            % 起動画面の画像（通常版・Pro 版）。MATLAB Compiler は起動画面を 400 × 400 px に縮めて出すので、正方形で作る
+            % （横長だと幅が縮んで見える）
             folder = fullfile(testCase.Root, 'build', 'branding');
             for name = ["lucas_splash.png", "lucas_pro_splash.png"]
                 file = fullfile(folder, name);
                 testCase.verifyTrue(isfile(file), name);
                 info = imfinfo(file);
-                testCase.verifyGreaterThan([info.Width, info.Height], [0, 0]);
+                testCase.verifyEqual([info.Width, info.Height], [400, 400], name);
             end
         end
     end

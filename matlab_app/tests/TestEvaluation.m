@@ -84,14 +84,40 @@ classdef TestEvaluation < matlab.unittest.TestCase
             testCase.verifyError(@() alignest.buildPlanSpecs(sampling), 'alignest:manualPlan');
         end
 
-        function timeEstimateIsTwoSecondsPerCondition(testCase)
+        function timeEstimateUsesMeasuredModel(testCase)
+            % 推定の時間 = 条件ごとに（測ったモデルの 係数 × 学習 Mark 数 ^ 指数 ＋ 推定のほかの手間）の和
             units = testCase.Data.units;
             settings = alignest.defaultSettings();
             settings.sampling.nShots = [10, 20];
             [total, detail] = alignest.estimateRunSeconds(units, settings);
-            nRuns = numel(units) * 2 * numel(alignest.buildMethodList(settings.methods));
+            methods = alignest.buildMethodList(settings.methods);
+            nRuns = numel(units) * 2 * numel(methods);
             testCase.verifyEqual(detail.nRuns, nRuns);
-            testCase.verifyEqual(detail.estimateSeconds, 2 * nRuns, "1条件（Wafer × 学習パターン × 手法）あたり 2 秒");
+            model = alignest.runTimeModel();
+            expected = 0;
+            specs = alignest.buildPlanSpecs(settings.sampling);
+            for u = 1:numel(units)
+                for p = 1:numel(specs)
+                    nMarks = alignest.planTrainingMarkCount(units(u), specs(p));
+                    for method = methods
+                        index = find(string(model.classes) == alignest.methodTimeClass(method));
+                        testCase.assertNumElements(index, 1, method.id + " の時間を測ってある");
+                        expected = expected + model.coefficient(index) * nMarks ^ model.exponent(index) + ...
+                            model.overheadSecondsPerRun;
+                    end
+                end
+            end
+            testCase.verifyEqual(detail.estimateSeconds, expected, 'RelTol', 1e-9);
+            testCase.verifyEqual(detail.secondsPerRun, expected / nRuns, 'RelTol', 1e-9);
+            testCase.verifyEqual(detail.nEstimatedClasses, 0);
+            % 学習 Mark 数の見込み：学習 Shot 数 × 候補 Shot あたりの平均の Mark 数
+            spec = alignest.buildPlanSpecs(settings.sampling);
+            shots = units(1).shots;
+            candidates = find(shots.nValidX + shots.nValidY > 0);
+            nCandidateMarks = nnz(ismember(units(1).marks.shotIndex, candidates) & ...
+                (units(1).marks.validX | units(1).marks.validY));
+            testCase.verifyEqual(alignest.planTrainingMarkCount(units(1), spec(1)), ...
+                round(10 * nCandidateMarks / numel(candidates)));
             testCase.verifyEqual(total, detail.estimateSeconds + detail.planSeconds, 'AbsTol', 1e-9, ...
                 "学習パターン（I 最適）を作る時間を足す");
             testCase.verifyEqual(alignest.estimateRunSeconds(units([]), settings), 0);

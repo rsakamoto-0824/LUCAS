@@ -1,6 +1,6 @@
 classdef (Abstract) DataSourceTab < appui.Core
     %DATASOURCETAB 「1. データ読込」の入力の種類：Excel・CSV ファイルのほか、ほかのタブ（6.・7.・8.）で読み込んだ表と、
-    %   DB の SQL の結果（Pro 版。ODBC で接続する。メニュー「設定」→「DB の接続…」で接続を決める。alignest.databaseQuery）。
+    %   DB の SQL の結果（どちらの版も。ODBC で接続する。メニュー「設定」→「DB の接続…」で接続を決める。alignest.databaseQuery）。
     %   どの入力も、読んだ表を「② 列の対応・座標の単位」で計測データの項目に対応づけて読み込む（acceptRawTable）。
     %   DB のパスワードは設定ファイル・getpref・記録に書かず、この窓を閉じるまでメモリにだけ持つ。
 
@@ -19,11 +19,8 @@ classdef (Abstract) DataSourceTab < appui.Core
     methods
         function setDataSource(app, source)
             %SETDATASOURCE 「1. データ読込」の入力の種類を選ぶ（画面で選ぶのと同じ）：source = "file"（Excel・CSV ファイル）・
-            %   "highOrder"・"markLayout"・"rotation"（そのタブで読み込んだ表）・"db"（DB の SQL。Pro 版）
+            %   "highOrder"・"markLayout"・"rotation"（そのタブで読み込んだ表）・"db"（DB の SQL。どちらの版も）
             source = string(source);
-            if source == "db" && ~isPro(app)
-                error('alignest:edition', 'DB からの読み込みは Pro 版の機能です。');
-            end
             if ~any(source == string(app.Controls.dataSource.ItemsData))
                 error('alignest:dataSource', '入力の種類は file・highOrder・markLayout・rotation・db のどれかです：%s', source);
             end
@@ -50,7 +47,7 @@ classdef (Abstract) DataSourceTab < appui.Core
         end
 
         function setDatabaseConnection(app, options)
-            %SETDATABASECONNECTION DB の接続を決める（「設定」→「DB の接続…」と同じ。Pro 版）。名前と値の組：dsn（ODBC の
+            %SETDATABASECONNECTION DB の接続を決める（「設定」→「DB の接続…」と同じ）。名前と値の組：dsn（ODBC の
             %   データソース名）・connectionString（DSN の代わりの ODBC の接続文字列）・user（ユーザー名）・maxRows
             %   （読み込む行の上限）・timeoutSeconds（待ち時間の上限 [秒]）。パスワードは setDatabasePassword で別に入れる
             arguments
@@ -61,7 +58,6 @@ classdef (Abstract) DataSourceTab < appui.Core
                 options.maxRows (1, 1) double {mustBeInteger, mustBePositive}
                 options.timeoutSeconds (1, 1) double {mustBePositive}
             end
-            requirePro(app);
             for name = string(fieldnames(options)).'
                 app.Settings.database.(name) = options.(name);
             end
@@ -70,22 +66,19 @@ classdef (Abstract) DataSourceTab < appui.Core
 
         function setDatabasePassword(app, password)
             %SETDATABASEPASSWORD DB のパスワードを入れる（この窓を閉じるまでメモリにだけ持つ。設定ファイルには書かない）
-            requirePro(app);
             app.DatabasePassword = string(password);
             refreshDatabaseInfo(app);
         end
 
         function info = testDatabaseConnection(app)
             %TESTDATABASECONNECTION 今の接続で DB につながるかを確かめる（「接続を試す」と同じ）。info はかかった時間など
-            requirePro(app);
             [~, info] = alignest.databaseQuery(app.Settings.database, app.DatabasePassword, "", testOnly=true, ...
                 reader=app.DatabaseReader);
         end
 
         function [raw, info] = runDataQuery(app, sql)
-            %RUNDATAQUERY 「SQL を実行」：SQL の結果を「1. データ読込」の入力にする（列の対応は ② で選ぶ。Pro 版）。
+            %RUNDATAQUERY 「SQL を実行」：SQL の結果を「1. データ読込」の入力にする（列の対応は ② で選ぶ）。
             %   sql を省略すると画面の SQL の欄。info は行・列の数、上限で打ち切ったか、かかった時間
-            requirePro(app);
             c = app.Controls;
             if nargin < 2
                 sql = strjoin(string(c.dbQuery.Value), newline);
@@ -108,9 +101,8 @@ classdef (Abstract) DataSourceTab < appui.Core
 
         function dialog = openDatabaseDialog(app)
             %OPENDATABASEDIALOG メニュー「設定」→「DB の接続…」：ODBC のデータソース名（DSN）か接続文字列・ユーザー名・
-            %   パスワード・行の上限・待ち時間を入れる窓（Pro 版）。パスワードは ● で隠し、保存しない。dialog は窓と欄の
+            %   パスワード・行の上限・待ち時間を入れる窓。パスワードは ● で隠し、保存しない。dialog は窓と欄の
             %   構造体（自動テスト用）
-            requirePro(app);
             db = databaseSettings(app);
             palette = app.Palette;
             size_ = scaledPixels(app, app.DB_DIALOG_SIZE);
@@ -166,10 +158,9 @@ classdef (Abstract) DataSourceTab < appui.Core
         end
 
         function editor = openSqlEditor(app)
-            %OPENSQLEDITOR 「大きな窓で編集…」：SQL を別の窓の広い欄で書く（Pro 版）。上は書く欄（等幅の文字）、下は予約語・
+            %OPENSQLEDITOR 「大きな窓で編集…」：SQL を別の窓の広い欄で書く。上は書く欄（等幅の文字）、下は予約語・
             %   関数・文字列・数値・注釈を色分けした SQL（alignest.sqlHighlightHtml。書くたびに変わる）。書いた SQL は
             %   「1. データ読込」の SQL の欄にも入る。開いていれば前に出す。editor は窓と欄の構造体（自動テスト用）
-            requirePro(app);
             if ~isempty(app.SqlEditor) && isvalid(app.SqlEditor.figure)
                 editor = app.SqlEditor;
                 figure(editor.figure);
@@ -296,7 +287,7 @@ classdef (Abstract) DataSourceTab < appui.Core
         function refreshDatabaseInfo(app)
             % DB の SQL の欄の下に、今の接続（URL・ユーザー名。パスワードは出さない）を出す
             c = app.Controls;
-            if ~isfield(c, 'dbInfo') || ~isPro(app)
+            if ~isfield(c, 'dbInfo')
                 return
             end
             db = databaseSettings(app);
@@ -361,12 +352,6 @@ classdef (Abstract) DataSourceTab < appui.Core
             password = string(dialog.password.Data);
             if password == ""
                 password = app.DatabasePassword;
-            end
-        end
-
-        function requirePro(app)
-            if ~isPro(app)
-                error('alignest:edition', 'DB からの読み込みは Pro 版の機能です。');
             end
         end
 

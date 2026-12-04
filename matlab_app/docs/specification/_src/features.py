@@ -34,13 +34,12 @@ SECTIONS = [
             ("① 入力と読み込みの条件", [
                 F("入力の種類", "Excel・CSV ファイル、6.・7.・8. で読み込んだ表（ファイルを読み直さない）、DB の SQL の結果から選ぶ。"
                   "どれも ② で列を対応づけて読み込む。", "入力、「ファイルを選ぶ…」・「この表を使う」", "② 列の対応の表",
-                  "setDataSource, useTabTable, acceptRawTable", "一部",
-                  std_desc="Excel・CSV ファイルか、6.・7.・8. で読み込んだ表（ファイルを読み直さない）から選ぶ。どれも ② で列を対応づけて読み込む。"),
+                  "setDataSource, useTabTable, acceptRawTable"),
                 F("ファイルを選ぶ", "Excel（.xlsx）・CSV（UTF-8）の計測データを読む。Excel はシートを選べる。",
                   "「ファイルを選ぶ…」、シート", "② 列の対応の表", "readMeasurementFile, readSheetTable"),
                 F("DB（SQL）", "JDBC で DB につなぎ、SQL の結果を計測データの表にする。DB は読むだけ（読み取り専用）、行の上限で打ち切る。"
                   "接続は「設定」→「DB の接続…」。", "SQL の欄、「SQL を実行」", "② 列の対応の表、行・列の数",
-                  "runDataQuery, databaseQuery, databaseDriver", "Pro"),
+                  "runDataQuery, databaseQuery, databaseDriver"),
                 F("SQL を大きな窓で編集", "SQL を別の窓の広い欄（等幅の文字）で書く。予約語・関数・文字列・数値・注釈を色分けした SQL を"
                   "書くたびに下に出す。書いた SQL は元の欄にも入り、窓からも実行できる。", "「大きな窓で編集…」、窓の「SQL を実行」",
                   "色分けした SQL", "openSqlEditor, sqlHighlightHtml", "Pro"),
@@ -128,19 +127,21 @@ SECTIONS = [
                 F("設定の保存・読み込み・初期化", "設定を JSON に保存・読み込み、初期設定に戻す。起動フォルダの既定の設定ファイル"
                   "（alignment_estimation_defaults.json）があれば初期設定に重ねる。", "「設定を保存…」「設定を読み込む…」「初期設定に戻す」",
                   "設定 JSON", "saveSettings, loadSettings, siteDefaults, defaultSettings"),
-                F("計算時間の目安", "推定の時間（1 条件 2 秒、ν を指定した Matérn は 6 秒）と学習パターンを作る時間（交換法）の和を出す。",
-                  "—（設定を変えるたびに更新）", "目安の文", "estimateRunSeconds, planSecondsGuide, exchangeSecondsGuide"),
+                F("計算時間の目安", "推定の時間（条件ごとに、この PC で測った手法の種類ごとの時間 = 係数 × 学習 Mark 数 ^ 指数、"
+                  "と推定のほかの手間の和）と学習パターンを作る時間（交換法。測った初期配置 1 つ・1 点あたりの秒数）の和を出す。"
+                  "測り直しは docs/run_time_benchmark/_src/benchmark_run_times.m。評価中の残り時間は実際にかかった時間から出す。",
+                  "—（設定を変えるたびに更新）", "目安の文（測った PC と日も）",
+                  "estimateRunSeconds, runTimeModel, methodTimeClass, planTrainingMarkCount, planSecondsGuide, exchangeSecondsGuide"),
                 F("記録を見る", "データの確認・学習パターン・推定できなかった組み合わせなどの全文を別の窓で見る。", "「記録を見る…」",
                   "記録の窓", "showRunLog"),
             ]),
             ("計測設定（学習に使う計測点）", [
                 F("データの粒度", "Shot 単位（Shot を選び、その Mark をすべて使う）か Mark 単位（Mark を選ぶ）。", "① データの粒度",
-                  "—", "normalizeSamplingUnit, samplingUnitMethods", "一部",
-                  std_desc="Shot 単位（Shot を選び、その Mark をすべて使う）。"),
+                  "—", "normalizeSamplingUnit, samplingUnitMethods"),
                 F("アルゴリズム", "I 最適・D 最適・Sobol 列・ポアソンディスク・ランダム・Excel 取込から複数選び、選び方どうしを比べる。"
-                  "通常版は I 最適・D 最適・ランダムだけ。", "② アルゴリズム（Ctrl・Shift で複数）", "学習パターン",
+                  "通常版は I 最適・D 最適・ランダム・Excel 取込。", "② アルゴリズム（Ctrl・Shift で複数）", "学習パターン",
                   "buildPlanSpecs, planTrainingShots", "一部",
-                  std_desc="I 最適・D 最適・ランダムから選ぶ（複数選ぶと選び方どうしを比べる）。"),
+                  std_desc="I 最適・D 最適・ランダム・Excel 取込から選ぶ（複数選ぶと選び方どうしを比べる）。"),
                 F("I 最適・D 最適", "基準モデル（X,Y,半径 か X,Y の多項式、初期 5 次）の平均予測分散（I）または det(M)（D）がよくなる組を"
                   "交換法で探す（交換法の初期配置の数は初期値 3）。必ず計測する点は入れ替えない。", "基準モデルの次数・説明変数、交換法の初期配置の数",
                   "学習パターン、I 基準・D 基準", "constrainedIOptimal, exchangeDesign, blockSwapValues, designCriteria"),
@@ -149,19 +150,23 @@ SECTIONS = [
                 F("ランダム", "制約を満たす組を乱数で選び、指定回数くり返す（乱数の種が同じなら同じ組）。", "ランダムの繰り返し回数",
                   "学習パターン（#1, #2, …）", "randomFeasibleShots"),
                 F("Excel 取込", "人が決めた計測配置（パターン = 1・0、優先順 = 1・2・3…）の表を読む。計測マップの Excel も読める。",
-                  "「Excel ファイルを読み込む…」", "学習パターン", "readLayoutPlans, parseLayoutPlans", "Pro"),
+                  "「Excel ファイルを読み込む…」", "学習パターン", "readLayoutPlans, parseLayoutPlans"),
                 F("制約", "半径（同心円の区切り [mm]）・4 象限・Scan 方向の区画ごとの数を、全候補の割合 × 選ぶ数 ± 許容幅にそろえる。",
                   "③ 制約（半径・象限・Scan 方向・許容幅）", "制約の違反量", "GroupQuota, shotGroupBounds, shotGroupViolation"),
                 F("学習 Shot/Mark 数", "開始・終了・刻み（Shot 数の初期値 20〜80、刻み 5）か計測率 [%]（初期値 30〜80 %、刻み 10）でスイープする。"
                   "Mark 単位は Mark 数・1 Shot あたりの数も。",
                   "開始・終了・刻み、計測率で決める", "学習 Shot 数の並び（上限 100 通り）", "shotCountList, measurementRateList"),
-                F("必ず計測する Shot", "指定した shotNo と、選べば最外周の Shot を先に学習に入れ、残りを選ぶ（拡張 I 最適計画）。",
-                  "必ず計測する shotNo、最外周の Shot をすべて必ず計測する", "必ず計測する Shot の数", "requiredShotIndex, outerShots"),
+                F("必ず計測する Shot", "指定した shotNo と、選べば最外周の Shot・AGA Sample Shot（取り込んだデータの AGA_Sample_Shot の列が"
+                  " True の Shot）を先に学習に入れ、残りを選ぶ（拡張 I 最適計画）。AGA の列が無いデータではチェックボックスを選べない。",
+                  "必ず計測する shotNo、最外周の Shot をすべて必ず計測する、AGA Sample Shot を計測必須にする", "必ず計測する Shot の数",
+                  "requiredShotIndex, outerShots, agaSampleShots"),
+                F("最外周の Mark", "Mark 単位の計画で、最外周の Shot の Mark のうち、隣の Shot が無い側の端の Mark（Wafer の外側を向いた Mark）を"
+                  "すべて必ず計測する。", "最外周の Mark をすべて必ず計測する（Mark 単位）", "必ず計測する Mark の数",
+                  "outerMarks, markPlanFixedMarks"),
                 F("必ず計測する Mark・計測しない Shot/Mark", "Mark 単位で必ず選ぶ Mark、選ばない（評価には使う）Shot・Mark を指定する。",
-                  "shotNo-markNo を空白区切り、計測マップのクリック", "—", "markPlanFixedMarks, parseMarkKeys", "一部",
-                  std_desc="選ばない（評価には使う）Shot を指定する（Mark の指定は Mark 単位の Pro 版）。"),
+                  "shotNo-markNo を空白区切り、計測マップのクリック", "—", "markPlanFixedMarks, parseMarkKeys"),
                 F("Mark 単位の制約", "Shot ごとに n 点の計測を必須にする、Mark 番号ごとの計測数を全計測の割合・均等にそろえる。",
-                  "Shot ごとに n 点、Mark 番号ごとの計測数", "—", "trainingMarks, markPlanTypes", "Pro"),
+                  "Shot ごとに n 点、Mark 番号ごとの計測数", "—", "trainingMarks, markPlanTypes"),
                 F("計測マップ", "Wafer と学習パターンを選んで、必ず計測（橙）・計測（青）・計測しない（白）・計測値なし（灰）の Shot を描く。"
                   "Scan 方向の色・同心円の区切りも描ける。「並べて比べる」で、一覧で選んだ Wafer × 学習パターンを最大 6 枚並べる。"
                   "同じレイアウトの Wafer の学習パターンは1回だけ作り、評価と共有する。", "Wafer、学習パターン、並べて比べる、「計測マップを作る」",
@@ -175,7 +180,7 @@ SECTIONS = [
             ]),
             ("比べる手法", [
                 F("推奨の組み合わせ・すべて選ぶ", "初期設定は GPR だけ。「推奨の組み合わせ」で GPR・TPS・XY 5 次多項式、「すべて選ぶ」ですべて"
-                  "（通常版は RT モデルを除く）。",
+                  "（通常版は RT モデル・GAM を除く）。",
                   "ボタン", "選んだ手法", "recommendedMethods"),
                 F("GPR（ガウス過程回帰）", "10 カーネル・ν を指定する Matérn・周期カーネル × 説明変数（X,Y／X,Y,半径）× 質的変数の 6 通りの扱い"
                   "（使わない・同時推定・Backfitting・同時推定＋交互作用・加法カーネル・加法カーネル＋交互作用）。",
@@ -191,7 +196,7 @@ SECTIONS = [
                   "バリオグラム", "Kriging の手法",
                   "models.krigingFitPredict, models.krigingFitVariogram, optim.leastSquaresTrf"),
                 F("GAM", "形状関数（P-spline・ガウス過程回帰）を項ごとに選び、λ は REML。質的変数あり／なし。", "形状関数、カーネル",
-                  "GAM の手法", "models.gamFitPredict, models.gamShapeFit"),
+                  "GAM の手法", "models.gamFitPredict, models.gamShapeFit", "Pro"),
                 F("XY 多項式", "次数を指定する多項式。", "次数", "多項式の手法", "models.polynomialFitPredict"),
                 F("RT モデル", "X・Y を一緒に当てはめる RT モデル（次数を指定。1 変数では使わない）。", "次数", "RT モデルの手法",
                   "models.rtFitPredict", "Pro"),
@@ -322,8 +327,10 @@ SECTIONS = [
             ("推定する点", [
                 F("Excel・CSV から読み込む", "Xmm・Ymm（必須）・markXmm・markYmm・markNo・shotNo・Direction・名前の表を読む。", "「Excel・CSV から読み込む…」",
                   "点の表", "readTargetPoints"),
-                F("画面で作る", "行を追加、全 Shot の同じ位置に置く、格子で置く（上限 20,000 点）、選んだ行・すべてを消す。",
-                  "「行を追加」「全 Shot に置く」「格子で置く」", "点の表", "targetGrid, addTargetPoints, setTargetPoints"),
+                F("画面で作る", "行を追加、全 Shot の同じ位置に置く、Shot ごとに等間隔（X 方向 n 点 × Y 方向 m 点。Shot を n × m の区画に"
+                  "分けた区画の中心。初期値 3 × 3）に置く、格子で置く（上限 20,000 点）、選んだ行・すべてを消す。",
+                  "「行を追加」「全 Shot に置く」「Shot ごとに等間隔」「格子で置く」", "点の表",
+                  "targetGrid, targetsShotGrid, addTargetPoints, setTargetPoints"),
             ]),
             ("推定", [
                 F("条件を選ぶ", "Wafer と学習データ（計測値のある全 Mark、または評価の学習パターン）を複数選び、組み合わせごとに一括で推定する。",
@@ -493,7 +500,7 @@ SECTIONS = [
                   "表示（ベクトル・X・Y の色・グリッド）を「6.」のマップと同じく選ぶ。倍率と色の範囲は3つの図でそろえる。",
                   "検証側の Wafer、図、表示、Shot", "3つの図、点の数と |平均|+3σ", "drawRotationFeedbackFields"),
                 F("計測マップを評価に使う", "選んだ計測マップを「2.」の計測点の選び方の学習パターン（マップごとに1つ）にする。"
-                  "Pro 版は「Excel 取込」、通常版は「8. 計測Mapローテの計測マップ」として出る。", "「面内推定の評価に使う」",
+                  "「Excel 取込」として出る。", "「面内推定の評価に使う」",
                   "「2.」の計測点の選び方", "useRotationMapsForEvaluation, applyLayoutPlans, rotationLayoutSource"),
                 F("条件の比較", "検証した条件と結果（計測率・補正残差）を表に足し、選んだ条件を並べて描く。全計測とも比べられる。",
                   "全計測とも比べる、条件の選択", "比較の表と図", "compareRotationConditions"),
@@ -519,7 +526,7 @@ SECTIONS = [
                   "setRandomSeed"),
                 F("DB の接続", "JDBC ドライバー・接続 URL・ユーザー名・パスワード・行の上限・待ち時間を入れ、つながるかを試す。"
                   "パスワードは ● で隠し、保存しない（アプリを閉じるまでメモリだけ）。", "設定 → DB の接続…", "接続の設定",
-                  "openDatabaseDialog, setDatabaseConnection", "Pro"),
+                  "openDatabaseDialog, setDatabaseConnection"),
                 F("バージョン情報", "アプリのバージョン・版・MATLAB の版・動かし方を出す。", "設定 → バージョン情報…", "知らせの窓",
                   "showVersionInfo, appVersion"),
             ]),
@@ -532,7 +539,9 @@ SECTIONS = [
                   "左の欄の右端の「◀」「▶」", "右の欄の幅", "collapsibleLeft, setPanelCollapsed"),
                 F("図を画像で保存・コピー", "凡例・色の目盛りも入れた PNG を保存、または同じ画像をクリップボードにコピーする（図が複数なら横に並べて1枚）。",
                   "「図を画像で保存…」「図をコピー」", "PNG（150 dpi）、クリップボード", "saveFigureImage, copyFigureImage"),
-                F("ヘルプ", "別の窓でヘルプを開く。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を切り替える。", "メニュー「ヘルプ」",
+                F("ヘルプ", "別の窓でヘルプを開く。機能編（タブごとの使い方・用語）と技術編（式・計算の方法）を切り替える。"
+                  "技術編に、補正の項 k1〜k40 の歪み方の図（k39・k40 は参考でアプリの式では使えない）と Fringe Zernike の"
+                  "モード Z1〜Z64（次数 7 まで）の図がある。", "メニュー「ヘルプ」",
                   "ヘルプの窓", "openHelp, help/help.html", "Pro"),
                 F("一覧の高さを変える", "Wafer・手法・条件など複数選べる一覧の高さを、下の端のドラッグか右クリックのメニュー"
                   "（広げる・狭める・元の高さに戻す）で変える（40〜600 px）。", "一覧の下の端のドラッグ、一覧の右クリック",
@@ -541,9 +550,9 @@ SECTIONS = [
                   "「タブを準備しています」", "ensureTab, finishBuiltTab"),
                 F("タブと機能名の色", "ライトモード・ダークモードとも、画面上部のタブ見出しと Home の機能名を黒で表示する。",
                   "—", "タブの見出し・Home のボタン", "startApp, buildHomeTab"),
-                F("通常版と Pro 版", "通常版は RT モデル・計測点の選び方（Sobol 列・ポアソンディスク・Excel 取込・Mark 単位）・GPR の質的変数の"
+                F("通常版と Pro 版", "通常版は RT モデル・GAM・計測点の選び方（Sobol 列・ポアソンディスク）・GPR の質的変数の"
                   "6つの扱い方（通常版は加法カーネル）・Overlay の式・ダークモード・凡例の位置・一部の指標と横軸・ヘルプを使わない"
-                  "（Excel 取込のうち、8. の計測マップから取り込んだ学習パターンは使える）。Pro 版の設定を読むと使える設定に直して知らせる。",
+                  "（DB からの読み込み・Excel 取込・Mark 単位は使える）。Pro 版の設定を読むと使える設定に直して知らせる。",
                   "runAlignmentEstimationAppStandard・runAlignmentEstimationApp", "窓の名前・Home の「Pro 版」（Pro 版だけ）",
                   "editionSettings"),
             ]),

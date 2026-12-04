@@ -1,12 +1,19 @@
-"""ヘルプ（help/help.html）の「高次補正ガイド」（Shot・Wafer の補正式の項ごとの歪み方の図）を作り直す。
+"""ヘルプ（help/help.html）の「高次補正ガイド」（Shot・Wafer の補正式の項ごとの歪み方の図）と、
+「Fringe Zernike 多項式」のモードの図（Z1〜Z64。次数 7 まで）を作り直す。
 
 使い方（matlab_app フォルダで）: python3 help/_src/make_high_order_guide.py
 help.html の <!-- HIGH_ORDER_GUIDE_START --> と <!-- HIGH_ORDER_GUIDE_END --> の間を、このスクリプトで作った HTML
 （項ごとの図は SVG を埋め込む。外のファイルを読まないので exe の中のヘルプでも出る）に置き換える。
+Zernike のモードの図は <!-- ZERNIKE_MODES_START --> と <!-- ZERNIKE_MODES_END --> の間に入れる（単位円の中の値の色の図。
+PNG を自前で作って埋め込む。外のライブラリは使わない）。
 項の番号の付け方はアプリと同じ（alignest.highOrderTerms のカスタムの式。Canon・Nikon の式と同じ番号）：
 次数の低い順に、dx（奇数の k）は x^n, x^(n-1)·y, …, y^n、dy（偶数の k）は y^n, x·y^(n-1), …, x^n。
 ASML・Canon・Nikon の式に入る項は alignest.overlayTerms と同じ（下の MAKER_TERMS）。
 """
+import base64
+import math
+import struct
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -16,7 +23,14 @@ END = "<!-- HIGH_ORDER_GUIDE_END -->"
 
 SHOT_MAX_ORDER = 5            # カスタムの式（k1〜k38）は 5次の途中まで
 CUSTOM_MAX_K = 38
+REFERENCE_K = [39, 40]             # アプリの式では使えないが、形を見るために載せる項（5次の残り）
 NIKON_EXTRA_K = [41, 44, 46, 55]   # Nikon の式だけにある k38 より後の項
+ZERNIKE_START = "<!-- ZERNIKE_MODES_START -->"
+ZERNIKE_END = "<!-- ZERNIKE_MODES_END -->"
+ZERNIKE_MAX_ORDER = 7         # 画面で選べる Fringe の次数の上限（Z1〜Z64）
+ZERNIKE_PIXELS = 96           # モードの図の画素数（縦横。表示は ZERNIKE_DISPLAY_PX）
+ZERNIKE_DISPLAY_PX = 84
+ZERNIKE_LEVELS = 21           # 色の段階の数（PNG を小さくするため、色を段階に分けた索引カラーにする）
 WAFER_MAX_ORDER = 5           # Wafer 成分の多項式の次数の上限（画面の「Wafer 成分」）
 SHOT_SIZE = (26.0, 33.0)      # 図の Shot の縦横比（幅・高さ [mm]。形を見るだけ）
 SHOT_BOX = (112, 136)         # Shot の図の大きさ [px]
@@ -166,7 +180,11 @@ def shot_card(k, axis, a, b):
     name = SHOT_NAMES.get((axis, a, b), f"{order}次の項")
     makers = [maker for maker, ks in MAKER_TERMS.items() if k in ks]
     maker_text = "・".join(makers) if makers else "カスタムだけ"
-    return ('<div class="hog-card">' + shot_svg(axis, a, b) +
+    card_class = "hog-card"
+    if k in REFERENCE_K:
+        maker_text = "参考（アプリの式では使えない）"
+        card_class = "hog-card hog-reference"
+    return (f'<div class="{card_class}">' + shot_svg(axis, a, b) +
             f'<div class="hog-k">k{k}</div><div class="hog-formula">{axis} = k{k}·{monomial(a, b)}</div>'
             f'<div class="hog-name">{name}</div><div class="hog-maker">{maker_text}</div></div>')
 
@@ -184,7 +202,7 @@ ORDER_TITLES = {0: "0次（並進）", 1: "1次（倍率・回転）", 2: "2次"
 
 def shot_section():
     terms = custom_terms(CUSTOM_MAX_K)
-    extra = [t for t in custom_terms(max(NIKON_EXTRA_K)) if t[0] in NIKON_EXTRA_K]
+    extra = [t for t in custom_terms(max(NIKON_EXTRA_K)) if t[0] in REFERENCE_K + NIKON_EXTRA_K]
     html = []
     by_order = {}
     for k, axis, a, b in terms + extra:
@@ -192,7 +210,7 @@ def shot_section():
     for order in sorted(by_order):
         title = ORDER_TITLES[order]
         if order == 5:
-            title += "（カスタムは k38 まで。k39 より後は Nikon の式だけ）"
+            title += "（カスタムは k38 まで。k39・k40 は形を見るための参考でアプリの式では使えない。k41 より後は Nikon の式だけ）"
         if order == 6:
             title += "（Nikon の式だけ）"
         cards = "".join(shot_card(*term) for term in sorted(by_order[order]))
@@ -241,16 +259,117 @@ def combination_section():
     return f'<div class="hog-grid">{cards}</div>'
 
 
+def zernike_modes(max_order):
+    """Fringe 番号順の [(n, m)]（alignest.basis.fringeZernikeModes と同じ並び。Z1〜Z(k+1)²）。"""
+    modes = [(n, m) for n in range(2 * max_order + 1) for m in range(-n, n + 1, 2)]
+    def fringe_index(mode):
+        n, m = mode
+        k = (n + abs(m)) // 2
+        offset = 2 * k if m == 0 else 2 * (k - abs(m)) + (1 if m < 0 else 0)
+        return k * k + 1 + offset
+    modes.sort(key=fringe_index)
+    return modes[:(max_order + 1) ** 2]
+
+
+def zernike_value(n, m, rho, theta):
+    """RMS で正規化した実数値の Zernike 多項式（alignest.basis.zernikeMatrix と同じ式）。"""
+    radial = 0.0
+    for s in range((n - abs(m)) // 2 + 1):
+        radial += ((-1) ** s * math.factorial(n - s) /
+                   (math.factorial(s) * math.factorial((n + abs(m)) // 2 - s) * math.factorial((n - abs(m)) // 2 - s))
+                   * rho ** (n - 2 * s))
+    if m == 0:
+        return math.sqrt(n + 1) * radial
+    angular = math.cos(m * theta) if m > 0 else math.sin(-m * theta)
+    return math.sqrt(2 * (n + 1)) * radial * angular
+
+
+def diverging_palette(levels):
+    """青（負）→ 白（0）→ 赤（正）の色の段階。最後の1色は円の外（透明）。"""
+    low, mid, high = (44, 90, 160), (255, 255, 255), (192, 57, 43)
+    colors = []
+    for i in range(levels):
+        t = i / (levels - 1) * 2 - 1
+        a, b, w = (mid, high, t) if t >= 0 else (mid, low, -t)
+        colors.append(tuple(round(a[c] + (b[c] - a[c]) * w) for c in range(3)))
+    return colors
+
+
+def png_indexed(width, height, rows, palette, transparent_index):
+    """索引カラーの PNG（rows は行ごとの色の番号の並び）。"""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + bytes(row) for row in rows)
+    plte = b"".join(bytes(color) for color in palette)
+    trns = bytes(255 if i != transparent_index else 0 for i in range(len(palette)))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)) +
+            chunk(b"PLTE", plte) + chunk(b"tRNS", trns) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def zernike_png(n, m):
+    """単位円の中のモードの値の色の図（値の最大の絶対値で ±1 にそろえる。上が +Y）。"""
+    size = ZERNIKE_PIXELS
+    values = []
+    for row in range(size):
+        y = 1 - 2 * (row + 0.5) / size
+        line = []
+        for column in range(size):
+            x = 2 * (column + 0.5) / size - 1
+            rho = math.hypot(x, y)
+            line.append(None if rho > 1 else zernike_value(n, m, rho, math.atan2(y, x)))
+        values.append(line)
+    peak = max(abs(v) for line in values for v in line if v is not None) or 1.0
+    palette = diverging_palette(ZERNIKE_LEVELS) + [(255, 255, 255)]
+    outside = len(palette) - 1
+    rows = [[outside if v is None else round((v / peak + 1) / 2 * (ZERNIKE_LEVELS - 1)) for v in line] for line in values]
+    return png_indexed(size, size, rows, palette, outside)
+
+
+ZERNIKE_NAMES = {
+    (0, 0): "ピストン", (1, 1): "チルト X", (1, -1): "チルト Y", (2, 0): "パワー",
+    (2, 2): "非点収差 0°", (2, -2): "非点収差 45°", (3, 1): "コマ X", (3, -1): "コマ Y", (4, 0): "球面収差",
+    (3, 3): "トレフォイル", (3, -3): "トレフォイル", (4, 2): "2次の非点収差", (4, -2): "2次の非点収差",
+    (5, 1): "2次のコマ X", (5, -1): "2次のコマ Y", (6, 0): "2次の球面収差",
+    (4, 4): "テトラフォイル", (4, -4): "テトラフォイル",
+}
+
+
+def zernike_section():
+    html = [f"""{ZERNIKE_START}
+<h3 id="zernike-modes">モードの図（Z1〜Z64、次数 7 まで）</h3>
+<p>各モードの値を単位円（Wafer）の上に色で示します（<span class="zm-scale"></span> 青：負、白：0、赤：正。モードごとに最大の絶対値でそろえています。上が +Y、右が +X）。
+「Fringe Zernike」の手法は X・Y の計測値を別々にこのモードの和で当てはめるので、色は X（または Y）のずれの大きさの分布の形です。
+次数 k を選ぶと Z1〜Z(k+1)² を使います（見出しの「次数 k」の行までのモード）。</p>"""]
+    modes = zernike_modes(ZERNIKE_MAX_ORDER)
+    for order in range(ZERNIKE_MAX_ORDER + 1):
+        first, last = order * order + 1, (order + 1) ** 2
+        cards = []
+        for j in range(first, last + 1):
+            n, m = modes[j - 1]
+            image = base64.b64encode(zernike_png(n, m)).decode("ascii")
+            kind = "" if m == 0 else ("cos" if m > 0 else "sin")
+            name = ZERNIKE_NAMES.get((n, m), "")
+            label = f'<div class="zm-nm">(n, m) = ({n}, {m}) {kind}</div>' + (f"<div>{name}</div>" if name else "")
+            cards.append(f'<div class="zm-card"><img src="data:image/png;base64,{image}" width="{ZERNIKE_DISPLAY_PX}" '
+                         f'height="{ZERNIKE_DISPLAY_PX}" alt="Z{j} の形"><div class="zm-j">Z{j}</div>{label}</div>')
+        title = "次数 0（Z1）" if order == 0 else f"次数 {order}（Z{first}〜Z{last}）"
+        html.append(f'<h4>{title}</h4><div class="zm-grid">{"".join(cards)}</div>')
+    html.append(ZERNIKE_END)
+    return "\n".join(html)
+
+
 def guide_html():
     return f"""{START}
 <h2 id="high-order-guide">高次補正ガイド（項と歪み方）</h2>
 <p>Shot 高次補正（「6. Shot高次補正」・「5. 未知の座標の推定」の補正モデル）と Wafer 成分の式の項が、それぞれどう歪ませるかを図で示します。
 灰色は歪みの無いグリッド、色の線はその項だけで動かしたグリッド（係数が正のとき。負なら逆向き。変位は形が分かるように大きくして描いています）。</p>
-<h3 id="high-order-guide-shot">Shot 内の項（k1〜k38）</h3>
+<h3 id="high-order-guide-shot">Shot 内の項（k1〜k40）</h3>
 <div class="formula">dx = Σ k<sub>奇数</sub>·x<sup>a</sup>·y<sup>b</sup>、 dy = Σ k<sub>偶数</sub>·x<sup>a</sup>·y<sup>b</sup>（x・y は Shot 中心から見た Shot 内の座標）</div>
 <p>番号の付け方は Canon・Nikon の式と同じです（次数の低い順に、dx は x<sup>n</sup>, x<sup>n−1</sup>·y, …, y<sup>n</sup>、dy は y<sup>n</sup>, x·y<sup>n−1</sup>, …, x<sup>n</sup>）。
 図の下の会社名は、その項が入る式（「6. Shot高次補正」の式の ASML・Canon・Nikon。カスタム・1次・2次の式はこの番号の中から選びます）。
-k1〜k6（並進・倍率・回転）は補正の土台なので、項の選択で外しません。</p>
+k1〜k6（並進・倍率・回転）は補正の土台なので、項の選択で外しません。
+<strong>k39・k40</strong>（5次の残りの2項。dx = k39·x·y<sup>4</sup>、dy = k40·x<sup>4</sup>·y）は、アプリのどの式（カスタムを含む）にも入らず<strong>使えません</strong>。5次の形をそろえて見るための参考として、点線の枠で載せています。</p>
 {shot_section()}
 <h3 id="high-order-guide-combo">よく使う組み合わせ</h3>
 <p>回転や直交度は1つの項ではなく、k5・k6 の組み合わせで表します。3次の歪曲（レンズの樽型・糸巻き型の歪み）は k13 と k17、k14 と k18 の組み合わせです。</p>
@@ -263,7 +382,15 @@ Shot 内の項と同じ形の歪みを、Wafer 全体の大きさで起こしま
 {END}"""
 
 
-CSS = """  .hog-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+CSS = """  .hog-card.hog-reference { border-style: dashed; opacity: 0.85; }
+  .zm-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+  .zm-card { width: 104px; border: 1px solid var(--line); border-radius: 6px; padding: 4px; background: var(--panel); text-align: center; font-size: 12px; line-height: 1.35; }
+  .zm-card img { display: block; margin: 0 auto 2px; }
+  .zm-j { font-weight: 700; }
+  .zm-nm { color: var(--muted); font-size: 11px; }
+  .zm-scale { display: inline-block; width: 160px; height: 10px; vertical-align: middle; border: 1px solid var(--line);
+    background: linear-gradient(to right, #2c5aa0, #ffffff, #c0392b); }
+  .hog-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
   .hog-card { width: 150px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--panel); text-align: center; }
   .hog-card.hog-wide { width: 220px; }
   .hog-svg { display: block; margin: 0 auto 4px; }
@@ -286,6 +413,11 @@ def main():
     before, rest = text.split(START, 1)
     _, after = rest.split(END, 1)
     text = before + guide_html() + after
+    if ZERNIKE_START not in text or ZERNIKE_END not in text:
+        raise SystemExit(f"{HELP_FILE} に {ZERNIKE_START} と {ZERNIKE_END} がありません。入れる場所に2行を書いてください。")
+    before, rest = text.split(ZERNIKE_START, 1)
+    _, after = rest.split(ZERNIKE_END, 1)
+    text = before + zernike_section() + after
     if CSS_MARK in text:
         head, tail = text.split(CSS_MARK, 1)
         tail = tail.split(CSS_MARK, 1)[1] if CSS_MARK in tail else tail

@@ -224,9 +224,12 @@ classdef TestFilterExtendTiming < matlab.unittest.TestCase
         end
 
         function exchangeTimeGuideIsProportional(testCase)
-            testCase.verifyEqual(alignest.exchangeSecondsGuide(20, 10, 99), 2, 'AbsTol', 1e-12);
-            testCase.verifyEqual(alignest.exchangeSecondsGuide([10, 40], 20, 99), [2, 8], 'AbsTol', 1e-12);
-            testCase.verifyEqual(alignest.exchangeSecondsGuide(20, 10, 198), 4, 'AbsTol', 1e-12, "候補 Shot 数に比例");
+            perShotStart = alignest.runTimeModel().secondsPerShotStart;   % この PC で測った値
+            testCase.verifyGreaterThan(perShotStart, 0);
+            testCase.verifyEqual(alignest.exchangeSecondsGuide(20, 10, 99), 200 * perShotStart, 'RelTol', 1e-12);
+            testCase.verifyEqual(alignest.exchangeSecondsGuide([10, 40], 20, 99), [200, 800] * perShotStart, 'RelTol', 1e-12);
+            testCase.verifyEqual(alignest.exchangeSecondsGuide(20, 10, 198), 400 * perShotStart, 'RelTol', 1e-12, ...
+                "候補 Shot 数に比例");
         end
     end
 end
