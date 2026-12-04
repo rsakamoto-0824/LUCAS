@@ -6,7 +6,10 @@ function plan = cachedTrainingPlan(unit, spec, settings, planCache)
 %   （alignest.planLayoutKey。計測値の有無は見ない）。Shot・Mark は座標で対応づけ直す。値の欠けが違う Wafer で使い回すときは、
 %   その Wafer で計測値の無い Shot・Mark を学習から外し、学習に使う Mark の数と I 基準・D 基準をその Wafer の Mark で
 %   求め直す（交換法を解き直さないので、Wafer が多いと評価が速い。計測マップで Wafer を選び直しても作り直さない）。
+%   使い回しの目印は alignest.planCacheKey（学習パターンの中身・作り方に効く設定・レイアウト）。設定を変えて戻したときや、
+%   同じレイアウトの Wafer のデータを読み直したときも、planCache を消さなければ前に作った学習パターンを使い回す。
 %   plan.seconds は学習パターンを作るのにかかった時間（使い回したときは 0、reused = true）。
+MAX_CACHED_PLANS = 20000;   % 覚えておく学習パターンの数の上限（1つは数 KB。超えたら覚え直す）
 timer = tic;
 if spec.type == "manual"
     plan = alignest.planTrainingShots(unit, spec, settings.sampling, settings.data.waferRadiusMm);
@@ -15,7 +18,10 @@ if spec.type == "manual"
 end
 level = alignest.planSpecLevel(spec);
 usableLayout = alignest.planLayoutKey(unit, "usable");
-key = [char(spec.label), '|', char(level), '|', alignest.planLayoutKey(unit, level, settings.sampling)];
+key = alignest.planCacheKey(unit, spec, settings);
+if planCache.Count >= MAX_CACHED_PLANS
+    remove(planCache, keys(planCache));   % 長く使い続けてもメモリを使いすぎないように、多くなったら作り直す
+end
 shotKey = round([unit.shots.Xmm, unit.shots.Ymm], 3);
 if isKey(planCache, key)
     cached = planCache(key);
@@ -33,9 +39,9 @@ if isKey(planCache, key)
 end
 plan = alignest.planTrainingShots(unit, spec, settings.sampling, settings.data.waferRadiusMm);
 plan = addPlanFields(plan, toc(timer), false);
-keys = markKey(unit);
+markKeys = markKey(unit);
 planCache(key) = struct("plan", plan, "coordinates", shotKey(plan.shotIndex, :), ...
-    "requiredCoordinates", shotKey(plan.requiredShotIndex, :), "markCoordinates", keys(plan.markIndex, :), ...
+    "requiredCoordinates", shotKey(plan.requiredShotIndex, :), "markCoordinates", markKeys(plan.markIndex, :), ...
     "usableLayout", usableLayout);
 end
 

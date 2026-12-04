@@ -2,7 +2,7 @@ classdef TestShotHighOrderLevels < matlab.unittest.TestCase
     %TESTSHOTHIGHORDERLEVELS Shot 高次補正（「6. Shot高次補正」）の、点が足りない Shot の扱い（全体の項を減らす・その Shot だけ
     %   項を減らす・補正しない）、補正の段階（Wafer 高次補正だけ・Wafer 高次補正＋Shot 共通補正の残差と、Wafer 低次・高次・
     %   Shot 共通 低次・高次・Shot 毎 低次・高次の順の書き出し）、外れ値とみなした点、グリッドの刻みと倍率、画面（点が足りない
-    %   Shot の欄・外周の式の使う項・Wafer の比較の dx・dy の棒・Shot 重ね合わせの5次・質的変数の交互作用の箱ひげ図）を確かめる。
+    %   Shot の欄・外周の式の使う項・Wafer の比較の dx・dy の棒・Shot スタックの5次・質的変数の交互作用の箱ひげ図）を確かめる。
 
     properties
         Root
@@ -199,7 +199,7 @@ classdef TestShotHighOrderLevels < matlab.unittest.TestCase
         end
 
         function screenChoosesShortageOuterTermsAndLevels(testCase)
-            % 画面：Shot 重ね合わせの5次、交互作用の箱ひげ図、点が足りない Shot の欄、外周の式の使う項（表の範囲の列）、
+            % 画面：Shot スタックの5次、交互作用の箱ひげ図、点が足りない Shot の欄、外周の式の使う項（表の範囲の列）、
             % 補正の評価の列の名前、Wafer の比較（dx・dy の残差を並べて5本の棒）、グリッドの刻みと倍率、書き出しの値、設定ファイル
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));

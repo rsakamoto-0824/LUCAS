@@ -1,6 +1,9 @@
-function [seconds, detail] = estimateRunSeconds(units, settings)
+function [seconds, detail] = estimateRunSeconds(units, settings, planCache)
 %ESTIMATERUNSECONDS 評価にかかる時間の目安 [秒]（「2. 面内推定の設定」と「3. 評価の実行」に出す）。
 %   [seconds, detail] = alignest.estimateRunSeconds(data.units, settings)
+%   [seconds, detail] = alignest.estimateRunSeconds(data.units, settings, planCache)   % planCache：前に作った学習パターン
+%         （alignest.cachedTrainingPlan の containers.Map）。目印（alignest.planCacheKey）が同じ学習パターンは使い回すので、
+%         作る時間を数えない（detail.nCachedPlans に数を入れる）
 %   目安 = 推定の時間 + 学習パターンを作る時間。
 %   推定の時間 = 条件（Wafer × 学習パターン × 手法 の1つ）ごとの (手法の推定の時間 + 推定のほかの手間) の和。
 %   手法の推定の時間は、この PC で測ったモデル（alignest.runTimeModel。docs/run_time_benchmark の測り方）から
@@ -22,7 +25,10 @@ function [seconds, detail] = estimateRunSeconds(units, settings)
 model = alignest.runTimeModel();
 detail = struct("nRuns", 0, "secondsPerRun", 0, "overheadSecondsPerRun", model.overheadSecondsPerRun, ...
     "nEstimatedClasses", 0, "measuredOn", model.measuredOn, "machine", model.machine, "estimateSeconds", 0, ...
-    "planSeconds", 0, "nLayouts", 0, "planSecondsEach", zeros(1, 0));
+    "planSeconds", 0, "nLayouts", 0, "planSecondsEach", zeros(1, 0), "nCachedPlans", 0);
+if nargin < 3 || ~isa(planCache, 'containers.Map')
+    planCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
 seconds = 0;
 if isempty(units)
     return
@@ -65,7 +71,17 @@ for level = ["shot", "mark"]
     [~, firstOfLayout] = unique(keys, 'stable');
     detail.nLayouts = max(detail.nLayouts, numel(firstOfLayout));
     for u = reshape(firstOfLayout, 1, [])
-        detail.planSeconds = detail.planSeconds + sum(alignest.planSecondsGuide(units(u), specs(picked), settings.sampling));
+        levelSpecs = specs(picked);
+        cached = false(1, numel(levelSpecs));
+        if planCache.Count > 0
+            cached = arrayfun(@(spec) spec.type ~= "manual" && ...
+                isKey(planCache, alignest.planCacheKey(units(u), spec, settings)), levelSpecs);
+        end
+        detail.nCachedPlans = detail.nCachedPlans + nnz(cached);
+        if any(~cached)
+            detail.planSeconds = detail.planSeconds + ...
+                sum(alignest.planSecondsGuide(units(u), levelSpecs(~cached), settings.sampling));
+        end
     end
 end
 seconds = detail.estimateSeconds + detail.planSeconds;

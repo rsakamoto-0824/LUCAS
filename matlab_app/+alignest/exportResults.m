@@ -1,10 +1,14 @@
 function exportResults(results, filePath, sourceFile, overallMetrics, rankingMetrics)
 %EXPORTRESULTS 評価結果を Excel ファイル（.xlsx）に書き出す。Excel 本体は不要。
-%   シート：説明／集計_<指標>（XY の RMSE・MAE・R²、X・Y の RMSE、平均値・中央値に対する改善率。Wafer の平均）／
-%   集計_統計量（同じ指標の 平均・中央値・ワースト値・95%値 を縦に並べた表）／Waferごと／
-%   Waferのベスト・ワースト（手法 × 学習パターンの列 × 指標ごとの、最も良い・平均に近い・最も悪い Wafer と総合。
-%   alignest.waferRanking。総合は overallMetrics の順位の平均。省略すると waferRanking の既定の指標）／学習Shot／
-%   処理時間（処理時間を記録したときだけ。手法 × 学習パターンの列ごとの 1 枚あたりの秒数）／設定
+%   シート：説明／集計（XY の RMSE・MAE・R²、X・Y の RMSE、平均値・中央値に対する改善率の、Wafer の 平均・中央値・
+%   ワースト値・95%値。1行 = 指標 × 集計 × 手法、列 = 学習パターンの列。Excel のフィルターで指標・集計を選べる）／
+%   Waferごと／Waferのベスト・ワースト（手法 × 学習パターンの列 × 指標ごとの、最も良い・平均に近い・最も悪い Wafer と
+%   総合。alignest.waferRanking。総合は overallMetrics の順位の平均。省略すると waferRanking の既定の指標）／
+%   学習パターン（Wafer × 学習パターンごとの学習 Shot・I 基準・D 基準など）／
+%   処理時間（処理時間を記録したときだけ。手法 × 学習パターンの列ごとの 1 枚あたりの秒数）／
+%   設定（評価の設定。「結果を読み込む」で読み戻すためのもの。JSON を1行ずつ）
+%   読みやすさのため、手法の識別子（内部の名前）は読み戻しに使う「Waferごと」の最後の列だけに書き、はい・いいえの値は
+%   「はい」「いいえ」で書く（alignest.importResults は以前の版のシート・見出しも読める）。
 %   同じ名前のファイルがあれば置き換える（Excel で開いているときは書き出せない）。
 arguments
     results struct
@@ -50,11 +54,11 @@ values = [results.createdAt; sourceFile; listText(summaryField(summary, "operati
     listText(summaryField(summary, "eqpIds")); listText(summaryField(summary, "lotIds")); directionText(summary); ...
     factorText(choice, choiceY); string(numel(alignest.evaluatedUnits(results))); ...
     samplingLabel(results.settings.sampling); strjoin(results.groups, "、"); string(numel(results.methods)); ...
-    sprintf("%.1f", results.elapsedSeconds); string(results.cancelled); ...
+    sprintf("%.1f", results.elapsedSeconds); ternary(logical(results.cancelled), "はい", "いいえ"); ...
     ternary(timingRecorded, "記録した（「処理時間」シート。各手法の初回は予備の推定をして、読み込みの時間を除いた）", ...
     "記録しない（「Waferごと」の計算時間は参考値）"); ...
     "学習 Shot の計測値で推定し、学習しなかった Shot の計測値（有効な点）と比べる。計測ノイズを含むので値は少し悪く出る。"; ...
-    "集計_<指標> シートの値は Wafer ごとの値（ランダムの繰り返しは平均）の平均。中央値・ワースト値・95%値は「集計_統計量」。"; ...
+    "「集計」シートの値は Wafer ごとの値（ランダムの繰り返しは平均）の 平均・中央値・ワースト値・95%値（「集計」の列）。"; ...
     "ワースト値は最も悪い Wafer の値（RMSE・MAE は最大、R² は最小）。95%値は 95% の Wafer がそれより良い値（RMSE・MAE は 95 パーセント点、R² は 5 パーセント点。Excel の PERCENTILE.INC と同じ補間）。"; ...
     "「Waferのベスト・ワースト」シート：手法 × 学習パターンの列 × 指標ごとに、最も良い・Wafer の平均に最も近い・最も悪い Wafer（Wafer ごとの値はランダムの繰り返しの平均）。指標によって違うことがある。総合は、使った指標それぞれの Wafer の順位（1 = 最も良い）の平均で決める（値は順位の平均）。"; ...
     "学習 Shot の組の評価指標（I 最適の基準モデル（X・Y・半径または X・Y の多項式。設定の designFeatures・designOrder）、候補の全 Mark で正規直交化）。I 基準 = tr(M⁻¹)、D 基準 = det(M)^(−1/p)。小さいほど良い。全候補を使うと I 基準 = 項数、D 基準 = 1。全計測に対する I 効率 = 項数 / I 基準、D 効率 = 1 / D 基準（0〜1。1 なら全計測と同じ、大きいほど良い）。"; ...
@@ -78,18 +82,8 @@ values = [values; summary.messages(:); results.log(:)];
 items = [items; repmat("データの確認", numel(summary.messages), 1); repmat("計算の注意", numel(results.log), 1)];
 writetable(table(items, values, 'VariableNames', ["項目", "内容"]), filePath, 'Sheet', '説明');
 
-% 集計（手法 × 学習パターン）
-for metric = SUMMARY_METRICS
-    aggregated = alignest.summarizeResults(results, metric, "mean");
-    sheet = table(aggregated.methodLabels, 'VariableNames', "手法");
-    for g = 1:numel(aggregated.groups)
-        sheet.(aggregated.groups(g)) = aggregated.values(:, g);
-    end
-    sheet.("手法の識別子") = aggregated.methodIds;
-    writetable(sheet, filePath, 'Sheet', char("集計_" + metric));
-end
-
-% 集計の統計量（指標 × 集計のしかた × 手法 を縦に並べる）
+% 集計（指標 × 集計のしかた × 手法 を縦に、学習パターンの列を横に並べる。以前の版の指標ごとのシートは、この表の
+% 「集計」が平均の行と同じなので作らない）
 [statisticList, statisticLabels] = alignest.statisticNames();
 blocks = cell(0, 1);
 for metric = SUMMARY_METRICS
@@ -97,19 +91,20 @@ for metric = SUMMARY_METRICS
         aggregated = alignest.summarizeResults(results, metric, statisticList(k));
         nMethods = numel(aggregated.methodLabels);
         block = table(repmat(metricLabels(metricNames == metric), nMethods, 1), repmat(statisticLabels(k), nMethods, 1), ...
-            aggregated.methodLabels, aggregated.methodIds, 'VariableNames', ["指標", "集計", "手法", "手法の識別子"]);
+            aggregated.methodLabels, 'VariableNames', ["指標", "集計", "手法"]);
         for g = 1:numel(aggregated.groups)
             block.(aggregated.groups(g)) = aggregated.values(:, g);
         end
         blocks{end + 1, 1} = block; %#ok<AGROW>
     end
 end
-writetable(vertcat(blocks{:}), filePath, 'Sheet', '集計_統計量');
+writetable(vertcat(blocks{:}), filePath, 'Sheet', '集計');
 
 % Wafer ごと
 [keep, headers] = alignest.resultColumnNames(isfield(results, "overlayEvaluated") && results.overlayEvaluated);
 perWafer = results.table(:, keep);
 perWafer.Properties.VariableNames = cellstr(headers);
+perWafer = movevars(perWafer, "手法の識別子", 'After', width(perWafer));   % 読み戻し用の内部の名前は最後に
 writetable(perWafer, filePath, 'Sheet', 'Waferごと');
 
 % Wafer のベスト・平均に近い・ワースト（指標ごとと総合）
@@ -122,25 +117,15 @@ end
 ranking = alignest.waferRanking(results, rankingMetrics, intersect(overallMetrics, rankingMetrics, 'stable'));
 writetable(rankingSheet(ranking), filePath, 'Sheet', 'Waferのベスト・ワースト');
 
-% 学習 Shot
-plans = results.plans;
-shotList = strings(numel(plans), 1);
-for k = 1:numel(plans)
-    shotList(k) = strjoin(string(plans(k).shotNos(:).'), " ");
-end
-planTable = table(string({plans.unitLabel}).', string({plans.label}).', [plans.nShots].', shotList, ...
-    [plans.criterionI].', [plans.criterionD].', [plans.efficiencyI].', [plans.efficiencyD].', [plans.violation].', ...
-    [plans.seconds].', [plans.reused].', string({plans.message}).', 'VariableNames', ["Wafer", "学習パターン", ...
-    "学習Shot数", "学習ShotのshotNo", "I基準tr(M⁻¹)", "D基準det(M)^(-1/p)", "I効率(全計測に対する)", ...
-    "D効率(全計測に対する)", "制約の違反量", "学習パターンの計算時間[秒]", "同じ配置のWaferから使い回し", "メモ"]);
-writetable(planTable, filePath, 'Sheet', '学習Shot');
+% 学習パターン（Wafer × 学習パターン）
+writetable(planSheet(results.plans), filePath, 'Sheet', '学習パターン');
 
 % 処理時間（記録したときだけ）
 if timingRecorded
     writetable(timingTable(results), filePath, 'Sheet', '処理時間');
 end
 
-% 設定（JSON を1行ずつ）
+% 設定（JSON を1行ずつ。「結果を読み込む」で評価の設定を読み戻すためのもの）
 settingsLines = splitlines(string(jsonencode(results.settings, 'PrettyPrint', true)));
 writetable(table(settingsLines, 'VariableNames', "設定（JSON）"), filePath, 'Sheet', '設定');
 end
@@ -157,16 +142,33 @@ else
 end
 labels(rows.metric == "overall") = overallText;
 sheet = table(rows.method, rows.group, labels, rows.bestWafer, rows.bestValue, rows.averageWafer, rows.averageValue, ...
-    rows.worstWafer, rows.worstValue, rows.mean, rows.nWafers, rows.methodId, 'VariableNames', ["手法", "学習パターン", ...
+    rows.worstWafer, rows.worstValue, rows.mean, rows.nWafers, 'VariableNames', ["手法", "学習パターン", ...
     "指標", "ベストのWafer", "ベストの値", "平均に近いWafer", "平均に近い値", "ワーストのWafer", "ワーストの値", ...
-    "Waferの平均", "Wafer数", "手法の識別子"]);
+    "Waferの平均", "Wafer数"]);
+end
+
+function sheet = planSheet(plans)
+% 「学習パターン」シート（1行 = Wafer × 学習パターン。見出しは alignest.importResults の読み戻しと同じ）
+n = numel(plans);
+[shotList, markCount, yesNo] = deal(strings(n, 1), nan(n, 1), strings(n, 1));
+for k = 1:n
+    shotList(k) = strjoin(string(plans(k).shotNos(:).'), " ");
+    if isfield(plans, "nMarks") && ~isempty(plans(k).nMarks) && plans(k).nMarks > 0
+        markCount(k) = plans(k).nMarks;
+    end
+    yesNo(k) = ternary(logical(plans(k).reused), "はい", "いいえ");
+end
+sheet = table(string({plans.unitLabel}).', string({plans.label}).', [plans.nShots].', markCount, shotList, ...
+    [plans.criterionI].', [plans.criterionD].', [plans.efficiencyI].', [plans.efficiencyD].', [plans.violation].', ...
+    [plans.seconds].', yesNo, string({plans.message}).', 'VariableNames', ["Wafer", "学習パターン", ...
+    "学習Shot数", "計測Mark数", "学習Shot（shotNo）", "I基準", "D基準", "I効率", "D効率", "制約の違反量", ...
+    "作る時間[秒]", "前に作ったものを使った", "メモ"]);
 end
 
 function timing = timingTable(results)
 % 手法 × 学習パターンの列ごとの 1 枚あたりの処理時間（推定できた Wafer × 学習パターンの各回）
 table_ = results.table;
 methodColumn = strings(0, 1);
-idColumn = strings(0, 1);
 groupColumn = strings(0, 1);
 statistics = zeros(0, 6);
 for m = 1:numel(results.methods)
@@ -174,7 +176,6 @@ for m = 1:numel(results.methods)
         seconds = table_.seconds(table_.methodIndex == m & table_.group == results.groups(g) & table_.note == "");
         seconds = seconds(isfinite(seconds));
         methodColumn(end + 1, 1) = results.methods(m).label; %#ok<AGROW>
-        idColumn(end + 1, 1) = results.methods(m).id; %#ok<AGROW>
         groupColumn(end + 1, 1) = results.groups(g); %#ok<AGROW>
         if isempty(seconds)
             statistics(end + 1, :) = [NaN, NaN, NaN, NaN, 0, 0]; %#ok<AGROW>
@@ -184,8 +185,8 @@ for m = 1:numel(results.methods)
         end
     end
 end
-timing = table(methodColumn, idColumn, groupColumn, statistics(:, 1), statistics(:, 2), statistics(:, 3), ...
-    statistics(:, 4), statistics(:, 5), statistics(:, 6), 'VariableNames', ["手法", "手法の識別子", "列", ...
+timing = table(methodColumn, groupColumn, statistics(:, 1), statistics(:, 2), statistics(:, 3), ...
+    statistics(:, 4), statistics(:, 5), statistics(:, 6), 'VariableNames', ["手法", "列", ...
     "平均[秒/枚]", "中央値[秒/枚]", "95%値[秒/枚]", "最大[秒/枚]", "合計[秒]", "回数"]);
 end
 

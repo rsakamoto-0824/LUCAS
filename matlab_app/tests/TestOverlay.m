@@ -196,7 +196,7 @@ classdef TestOverlay < matlab.unittest.TestCase
             perWafer = readtable(file, 'Sheet', 'Waferごと', 'VariableNamingRule', 'preserve');
             [~, labels] = alignest.overlayMetricNames();
             testCase.verifyTrue(all(ismember(labels, string(perWafer.Properties.VariableNames))));
-            statistics = readtable(file, 'Sheet', '集計_統計量', 'VariableNamingRule', 'preserve');
+            statistics = readtable(file, 'Sheet', '集計', 'VariableNamingRule', 'preserve');
             testCase.verifyTrue(any(contains(string(statistics.("指標")), "OVL 推定による増加")));
             % 補正モデルがすべて「なし」なら評価しない
             settings.overlay = struct("waferOrder", 0, "shotCommon", "none", "perShot", "none");

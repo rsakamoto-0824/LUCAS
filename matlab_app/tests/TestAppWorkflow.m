@@ -349,7 +349,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             cleanup = onCleanup(@() rmdir(folder, 's'));
             file = fullfile(folder, 'estimates.xlsx');
             app.exportEstimatesTo(file, "selected");
-            testCase.verifyTrue(all(ismember(["説明", "推定値", "正規性検定", "ANOVA"], sheetnames(file))));
+            testCase.verifyTrue(all(ismember(["説明", "推定値", "残差の検定"], sheetnames(file))), "正規性検定と ANOVA は1つのシート");
             points = readtable(file, 'Sheet', '推定値', 'VariableNamingRule', 'preserve');
             testCase.verifyEqual(numel(unique(string(points.Wafer))), 5);
             % 学習データの Mark も書き出し、推定値・残差は空欄
@@ -372,12 +372,15 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             % 評価結果の Excel：集計の統計量・処理時間・工程と装置の列
             file = fullfile(folder, 'results.xlsx');
             app.exportResultsTo(file);
-            testCase.verifyTrue(all(ismember(["集計_統計量", "処理時間"], sheetnames(file))));
-            statistics = readtable(file, 'Sheet', '集計_統計量', 'VariableNamingRule', 'preserve');
+            testCase.verifyTrue(all(ismember(["集計", "処理時間"], sheetnames(file))));
+            testCase.verifyFalse(any(startsWith(string(sheetnames(file)), "集計_")), "指標ごとのシートは作らない");
+            statistics = readtable(file, 'Sheet', '集計', 'VariableNamingRule', 'preserve');
+            testCase.verifyFalse(any(string(statistics.Properties.VariableNames) == "手法の識別子"));
             testCase.verifyEqual(sort(unique(string(statistics.("集計")))), sort(["平均"; "中央値"; "ワースト値"; "95%値"]));
             perWafer = readtable(file, 'Sheet', 'Waferごと', 'VariableNamingRule', 'preserve');
-            testCase.verifyTrue(all(ismember(["Operation", "EqpId", "I基準tr(M⁻¹)", "D基準det(M)^(-1/p)"], ...
+            testCase.verifyTrue(all(ismember(["Operation", "EqpId", "I基準", "D基準"], ...
                 string(perWafer.Properties.VariableNames))));
+            testCase.verifyEqual(string(perWafer.Properties.VariableNames{end}), "手法の識別子", "読み戻し用の列は最後");
         end
 
         function modelOptionsFromControls(testCase)
@@ -673,7 +676,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             cleanup = onCleanup(@() rmdir(folder, 's'));
             file = fullfile(folder, 'estimates.xlsx');
             app.Controls.analysisWafer.Value = 1;
-            app.Controls.analysisGroup.Value = '15 Shot';
+            app.Controls.analysisGroup.Value = {'15 Shot'};
             app.exportEstimatesTo(file, "selected");
             overlay = readtable(file, 'Sheet', 'Overlay残差', 'VariableNamingRule', 'preserve');
             marks = app.Data.units(1).marks;
@@ -953,7 +956,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             app.Controls.outerRadius.Value = 105;
             app.Controls.outerRadius.ValueChangedFcn([], []);
             testCase.verifyError(@() app.resumeEvaluation(false), 'alignest:resume');
-            % 共分散楕円だけを描く（矢印を消す）：Wafer マップ（計測値）と Shot 重ね合わせ
+            % 共分散楕円だけを描く（矢印を消す）：Wafer マップ（計測値）と Shot スタック
             app.Controls.previewWafer.Value = find([app.Controls.previewWafer.UserData.isGroup], 1);
             app.Controls.previewEllipseOnly.Value = true;
             app.Controls.previewEllipseOnly.ValueChangedFcn([], []);

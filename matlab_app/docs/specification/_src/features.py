@@ -90,8 +90,8 @@ SECTIONS = [
                 F("Shot レイアウト", "Shot の配置（枠・shotNo・S1/S2）と計測した Mark の位置、Shot 内の Mark の位置と番号。"
                   "Shot をクリックするとその shotNo の Scan 方向を入れ替える。", "Shot のクリック", "Shot レイアウトの図",
                   "plot.shotLayout, setScanDirection"),
-                F("Shot 重ね合わせ", "選んだ Wafer の全 Shot を Shot 内の座標で重ねたベクトル場と共分散楕円。Scan 方向で分けられる。",
-                  "Wafer、Scan 方向で分ける", "Shot 重ね合わせの図", "plot.shotOverlayMap, drawShotOverlay"),
+                F("Shot スタック", "選んだ Wafer の全 Shot を Shot 内の座標で重ねたベクトル場と共分散楕円。Scan 方向で分けられる。",
+                  "Wafer、Scan 方向で分ける", "Shot スタックの図", "plot.shotOverlayMap, drawShotOverlay"),
                 F("質的変数の交互作用", "Wafer ごとに面内の傾向（XY 多項式、初期 3 次）を除いた残りで、質的変数の効果と2つずつの交互作用を"
                   "検定し、説明変数・カーネルを選ぶ目安を出す。", "質的変数、次数、「調べる」", "交互作用の図と検定の表",
                   "factorInteractions, stats.interactionTests"),
@@ -136,7 +136,7 @@ SECTIONS = [
                   "記録の窓", "showRunLog"),
             ]),
             ("計測設定（学習に使う計測点）", [
-                F("データの粒度", "Shot 単位（Shot を選び、その Mark をすべて使う）か Mark 単位（Mark を選ぶ）。", "① データの粒度",
+                F("データの粒度", "Shot 単位（Shot を選び、その Mark をすべて使う）か Mark 単位（Mark を選ぶ）か、両方を同じ計測率で比べる。", "① データの粒度",
                   "—", "normalizeSamplingUnit, samplingUnitMethods"),
                 F("アルゴリズム", "I 最適・D 最適・Sobol 列・ポアソンディスク・ランダム・Excel 取込から複数選び、選び方どうしを比べる。"
                   "通常版は I 最適・D 最適・ランダム・Excel 取込。", "② アルゴリズム（Ctrl・Shift で複数）", "学習パターン",
@@ -233,9 +233,10 @@ SECTIONS = [
             ("上の欄（絞り込み・書き出し・読み込み）", [
                 F("評価点の絞り込み", "半径・Scan 方向・最外周・shotNo の条件に合う評価点だけで指標を計算し直す（表・グラフ・マップに効く）。",
                   "半径の下限・上限、Shot の条件", "絞り込んだ指標", "filterResults, pointFilterMask"),
-                F("結果を Excel に書き出す", "説明・集計・集計_統計量・Waferのベスト・ワースト・Wafer ごと・学習 Shot・処理時間・設定のシートを書く。",
+                F("結果を Excel に書き出す", "説明・集計（指標 × 集計 × 手法の1つの表）・Waferのベスト・ワースト・Wafer ごと・学習パターン・処理時間・設定のシートを書く。"
+                  "見出しは短く、手法の識別子は Wafer ごとの最後の列だけ、はい・いいえは「はい」「いいえ」。",
                   "「結果を Excel に書き出す…」", "評価結果の Excel", "exportResults"),
-                F("推定値を Excel に書き出す", "Mark ごとの座標・計測値・推定値・残差・区分・質的変数（と Overlay 残差）を書く。範囲を選べる。",
+                F("推定値を Excel に書き出す", "Mark ごとの座標・計測値・推定値・残差・区分・質的変数（と Overlay 残差）、残差の検定（正規性検定と ANOVA を1つのシート）を書く。範囲を選べる。",
                   "「推定値を Excel に書き出す…」", "推定値の Excel", "exportEstimates, collectEstimates"),
                 F("結果を読み込む", "書き出した評価結果の Excel から、表・グラフ・基準の手法との比較を描き直す（計測ファイル不要）。",
                   "「結果を読み込む…」", "結果一覧", "importResults"),
@@ -261,17 +262,18 @@ SECTIONS = [
                 F("Mark の Shot を入れる", "単位を Mark にして出した候補のうち「足す」を選んだ Mark のある Shot を、必ず計測する shotNo に足す"
                   "（同じ Shot は 1 つ。Shot 単位の学習パターンに効く）。", "「Mark の Shot を入れる」", "必ず計測する shotNo",
                   "addMeasurementCandidates（shot）"),
-                F("計測配置の比較", "選び方ごとに、計測する Mark の数・学習 Shot 数・D 効率・I 効率に対する指標と I 基準・D 基準を比べる。",
-                  "横軸、エラーバー", "比較の図・表", "layoutComparison, drawLayoutComparison"),
+                F("計測配置の比較", "選び方ごとに、計測する Mark の数・学習 Shot 数・D 効率・I 効率に対する指標と I 基準・D 基準を比べる。"
+                  "「Shot と Mark の比較」のタブに、同じアルゴリズム・計測率の Shot 単位と Mark 単位のどちらが良いかを並べる。",
+                  "横軸、エラーバー", "比較の図・表", "layoutComparison, drawLayoutComparison, granularityComparison"),
                 F("計測Mapの比較", "Wafer と計測数を選び、計測点の選び方ごとの計測マップ（学習に使った Shot・Mark）を最大 6 枚並べる。",
                   "Wafer、計測数、計測点の選び方", "並べた計測マップ（PNG 保存・コピー）", "drawPlanMaps, planLabelParts, plot.measurementMap"),
-                F("補正の悪化", "計測 Shot 数（初期値）・計測する Mark の数・推定誤差 RMSE に対する、推定による重ね合わせ補正の悪化を"
+                F("補正の悪化", "計測 Shot 数（初期値）・計測する Mark の数・計測率・推定誤差 RMSE に対する、推定による重ね合わせ補正の悪化を"
                   "手法 × 選び方の線で描く。", "手法、選び方、横軸", "悪化の図", "overlayDegradation", "一部",
-                  std_desc="計測 Shot 数（初期値）・計測する Mark の数に対する、推定による重ね合わせ補正の悪化を手法 × 選び方の線で描く"
+                  std_desc="計測 Shot 数（初期値）・計測する Mark の数・計測率に対する、推定による重ね合わせ補正の悪化を手法 × 選び方の線で描く"
                            "（推定誤差 RMSE の横軸は Pro 版）。"),
             ]),
             ("誤差の分析", [
-                F("推定値と誤差の分布", "ヒストグラム・正規性検定（Shapiro–Wilk・Anderson–Darling）・ANOVA。手法を複数選んで並べる。",
+                F("推定値と誤差の分布", "ヒストグラム・正規性検定（Shapiro–Wilk・Anderson–Darling）・ANOVA。手法と学習パターンを複数選んで並べる（組の名前は「手法｜学習パターン」）。",
                   "手法、学習パターン、Wafer", "分布の図と検定の表", "residualAnalysis, stats.normalityTests, stats.anovaMainEffects"),
                 F("残差の箱ひげ図", "ANOVA の質的変数の水準ごとの残差を、手法で色分けして並べる。", "質的変数、手法", "箱ひげ図",
                   "plot.residualBoxplot"),
@@ -286,7 +288,7 @@ SECTIONS = [
                 F("実測値と推定値の補正", "実測値と推定値で求めた Shot 高次補正を計測値に当てて比べる（図・表）。", "手法、学習パターン、Wafer",
                   "比較の図・表", "estimatedCorrectionComparison"),
                 F("補正残差のばらつき分解", "補正前の値と補正した残差のばらつきを Lot 間・Wafer 間・Shot 間・その他に分けて比べる。"
-                  "図・表は保存・コピーできる。", "「計算する」、縦軸", "段ごとの 3σ か分散の図・表",
+                  "分け方「成分」では実測値と推定値の成分を並べ、成分ごとの差を表にする。図・表は保存・コピーできる。", "「計算する」、縦軸", "段ごとの 3σ か分散の図・表",
                   "correctionVarianceDecomposition"),
             ]),
             ("処理時間の内訳（まとまりと同じ段のタブ）", [
@@ -476,7 +478,7 @@ SECTIONS = [
                   "Operation・装置で絞る。",
                   "入力、「Excel・CSV を読み込む…」、対象", "—", "setRotationInput, rotationColumns"),
             ]),
-            ("② ばらつき", [
+            ("② 計算の粒度", [
                 F("ばらつきを求める", "同じ Shot・Mark の Wafer 間の 3σ（X・Y・長さ |v|）。Shot ごとは Mark の最大か平均（ボタンは ② の欄の下。青）。",
                   "単位、Shot ごとの集計、「ばらつきを求める」",
                   "ばらつきの表と図", "markVariability"),

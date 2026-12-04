@@ -281,7 +281,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             app.TabGroup.SelectionChangedFcn(app.TabGroup, struct("NewValue", app.Tabs.rotation));
             variability = app.computeRotationVariability("mark", "max");
             testCase.verifyEqual(c.rotationMapCount.Value, 2, "計測マップの数の初期値は 2");
-            testCase.verifyEqual(string(c.rotationAssignment.Value), "poisson", "振り分けの初期値はポアソンディスク");
+            testCase.verifyEqual(string(c.rotationAssignment.Value), "compare", "振り分けの初期値は手法を比較");
             before = app.makeRotationMaps("sigma3Length", str2double(c.rotationThresholds.Value), 3);
             rows = before.table;
             shotNos = unique(rows.shotNo(rows.rank == 2));

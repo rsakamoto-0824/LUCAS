@@ -40,6 +40,7 @@ settings.factors.y.columns = strings(1, 0);
 % なく散らばる点に近い点）・ポアソンディスク（poisson／markpoisson：点どうしの距離が d 以上になるように乱数の順で選ぶ。
 % randomRepeats 回）・Excel 取込（excel：パターン・優先順。markNo の列があれば Mark 単位）
 settings.sampling.unit = "shot";        % データの粒度：shot（Shot 単位）／mark（Mark 単位）。画面ではこの粒度の選び方を選ぶ
+settings.sampling.compareUnits = false;  % true：選んだアルゴリズムを Shot 単位と Mark 単位の両方で作り、計測率をそろえて比べる
 settings.sampling.method = "ioptimal";
 settings.sampling.nShotsStart = 20;     % 学習 Shot 数（Shot 単位）は 開始・終了・刻み で決める
 settings.sampling.nShotsEnd = 80;

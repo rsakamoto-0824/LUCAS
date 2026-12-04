@@ -85,7 +85,8 @@ classdef TestEdition < matlab.unittest.TestCase
             testCase.verifyLessThan(numel(findall(app.Tabs.settings)), numel(findall(pro.Tabs.settings)), ...
                 "設定のタブの部品が少ない（起動が速い）");
             testCase.verifyEqual(string(c.samplingMethod.ItemsData), ["ioptimal", "doptimal", "random", "excel"]);
-            testCase.verifyEqual(string(c.samplingUnit.ItemsData), ["shot", "mark"], "Mark 単位も通常版で選べる");
+            testCase.verifyEqual(string(c.samplingUnit.ItemsData), ["shot", "mark", "both"], ...
+                "Mark 単位も、Shot 単位と Mark 単位の比較も通常版で選べる");
             testCase.verifyTrue(any(strcmp(c.dataSource.ItemsData, 'db')), "DB からの読み込みは通常版でも使える");
             testCase.verifyEqual(string(c.databaseItem.Visible), "on");
             for item = [c.overlayWafer, c.overlayShotCommon, c.overlayPerShot]
@@ -118,8 +119,8 @@ classdef TestEdition < matlab.unittest.TestCase
             testCase.verifyNotEmpty(app.WaferRanking.metrics);
             testCase.verifyTrue(all(startsWith(app.WaferRanking.metrics, "R2_")), "RMSE 以降の指標は Pro 版だけ");
             testCase.verifyEqual(app.WaferRanking.overallMetrics, "R2_XY");
-            testCase.verifyEqual(string(app.Controls.degradationXAxis.ItemsData), ["shots", "marks"]);
-            testCase.verifyEqual(string(pro.Controls.degradationXAxis.ItemsData), ["shots", "marks", "error"], ...
+            testCase.verifyEqual(string(app.Controls.degradationXAxis.ItemsData), ["shots", "marks", "rate"]);
+            testCase.verifyEqual(string(pro.Controls.degradationXAxis.ItemsData), ["shots", "marks", "rate", "error"], ...
                 "Pro 版は推定誤差 RMSE も。横軸の初期値は計測 Shot 数");
             testCase.verifyEqual(app.Controls.waferRankingTab.Title, 'Waferベスト/ワースト');
             % Pro 版だけ：質的変数の交互作用のタブ、計測を足す場所の GPR の推定の分散、Anderson–Darling・Jarque–Bera、

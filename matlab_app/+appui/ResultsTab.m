@@ -106,6 +106,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 text = text + "補正前と比べて、補正した残差の Wafer 間の分がどれだけ減ったか（推定値で補正したときに残る分）を見ます。";
             end
             c.correctionVarianceInfo.Text = char(text);
+            showValueComparison(c, result);
         end
 
         function results = applyResultFilter(app, filter)
@@ -373,15 +374,16 @@ classdef (Abstract) ResultsTab < appui.Core
         end
 
         function analysis = analyzeResiduals(app, methodIndex, group, unitIndex)
-            %ANALYZERESIDUALS 選んだ手法（複数可）・学習パターンの列・Wafer（0 = すべて）の評価点の残差を、
-            %   ヒストグラム・正規性検定・質的変数の ANOVA で調べて「推定値と誤差の分布」に出す。手法を複数選ぶと、
-            %   手法ごとに並べて比べる（ヒストグラムを重ね、表は手法ごとの行、箱ひげ図は手法を色分け）。
+            %ANALYZERESIDUALS 選んだ手法（複数可）・学習パターンの列（複数可）・Wafer（0 = すべて）の評価点の残差を、
+            %   ヒストグラム・正規性検定・質的変数の ANOVA で調べて「推定値と誤差の分布」に出す。手法か学習パターンを
+            %   複数選ぶと、組ごとに並べて比べる（ヒストグラムを重ね、表は組ごとの行、箱ひげ図は組を色分け）。学習パターンを
+            %   2つ以上選んだときの組の名前は「手法｜学習パターン」。group は学習パターンの名前（string の配列で複数）。
             ensureTab(app, "results");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             requireEstimates(app);
             c = app.Controls;
             if nargin >= 2
                 c.analysisMethod.Value = num2cell(reshape(methodIndex, 1, []));
-                c.analysisGroup.Value = char(group);
+                c.analysisGroup.Value = cellstr(reshape(string(group), 1, []));
                 c.analysisWafer.Value = unitIndex;
             end
             selection = analysisSelection(app);
@@ -392,7 +394,7 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             analysis = alignest.residualAnalysis(estimates, normalityTests=normalityTestChoice(app));
             app.Analysis = struct("estimates", estimates, "analysis", analysis, "selection", selection, ...
-                "messages", messages);
+                "messages", messages, "seriesEstimates", seriesEstimates(estimates, selection));
             showAnalysis(app);
             % 同じ残差の箱ひげ図（質的変数は前の選択があればそのまま、無ければ最初の変数）
             names = string({alignest.residualFactors(estimates).name});
@@ -418,7 +420,8 @@ classdef (Abstract) ResultsTab < appui.Core
             if isempty(app.Analysis)
                 error('alignest:noAnalysis', '先に「推定値と誤差の分布」で「分析する」を押してください。');
             end
-            factors = alignest.residualFactors(app.Analysis.estimates);
+            estimates = app.Analysis.seriesEstimates;   % 手法の列は組の名前（学習パターンが2つ以上なら「手法｜学習パターン」）
+            factors = alignest.residualFactors(estimates);
             names = string({factors.name});
             if nargin >= 2
                 if ~any(names == string(factorName))
@@ -429,9 +432,10 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             factor = factors(names == string(c.boxFactor.Value));
             anova = app.Analysis.analysis.anova;
-            methodLabels = string(app.Analysis.estimates.methodLabel);
+            multiplePlans = numel(app.Analysis.selection.groups) >= 2;
+            methodLabels = string(estimates.methodLabel);
             methodNames = unique(methodLabels, 'stable');
-            compareMethods = numel(methodNames) >= 2;   % 手法を比べるときは色分けし、検定の結果は下の文に手法ごとに書く
+            compareMethods = numel(methodNames) >= 2;   % 組を比べるときは色分けし、検定の結果は下の文に組ごとに書く
             notes = strings(1, 2);
             axisNames = ["X", "Y"];
             for k = 1:2
@@ -446,7 +450,8 @@ classdef (Abstract) ResultsTab < appui.Core
                     parts = strings(0, 1);
                     for r = 1:height(rows)
                         if isfinite(rows.F(r))
-                            parts(end + 1) = sprintf("%s F = %.2f・p = %s（%s）", rows.methodLabel(r), rows.F(r), ...
+                            parts(end + 1) = sprintf("%s F = %.2f・p = %s（%s）", ...
+                                seriesLabel(rows.methodLabel(r), rows.group(r), multiplePlans), rows.F(r), ...
                                 pValueText(rows.p(r)), judgementWithNote(rows.judgement(r), rows.note(r))); %#ok<AGROW>
                         end
                     end
@@ -460,13 +465,13 @@ classdef (Abstract) ResultsTab < appui.Core
                     notes(k) = axisNames(k) + "：検定できません（水準が1つ、または点が少ない）";
                 end
                 part = alignest.plot.residualBoxplot(c.boxAxes(k), factor.levels, ...
-                    app.Analysis.estimates.("residual" + axisNames(k)), titleText, methodLabels);
+                    estimates.("residual" + axisNames(k)), titleText, methodLabels);
                 summary(k) = struct("axis", axisNames(k), "levels", part); %#ok<AGROW>
             end
             set(c.boxAxes, 'Visible', 'on');
             styleAxes(app, c.boxAxes, app.AXES_FONT_SIZE);
             % 水準ごとの RMSE・MAE・R²
-            metrics = alignest.categoryMetrics(app.Analysis.estimates, factor.levels);
+            metrics = alignest.categoryMetrics(estimates, factor.levels);
             c.boxMetricTable.Data = [cellstr(metrics.method), cellstr(metrics.axis), cellstr(metrics.level), ...
                 num2cell(metrics.n), arrayfun(@(v) numberText(v, '%.3f'), metrics.rmse, 'UniformOutput', false), ...
                 arrayfun(@(v) numberText(v, '%.3f'), metrics.mae, 'UniformOutput', false), ...
@@ -475,7 +480,7 @@ classdef (Abstract) ResultsTab < appui.Core
             results = app.Results;
             selection = app.Analysis.selection;
             c.boxInfo.Text = sprintf("%s｜%s｜Wafer %d 枚｜判定（5%%）：%s", methodScopeText(results, selection), ...
-                selection.groups, numel(selection.unitIndex), strjoin(notes, "、")) + filterNote(app);
+                planScopeText(selection), numel(selection.unitIndex), strjoin(notes, "、")) + filterNote(app);
         end
 
         function breakdown = measureTiming(app, unitIndex, planLabel, methodIndex, nRepeats)
@@ -910,13 +915,14 @@ classdef (Abstract) ResultsTab < appui.Core
                     numberText(100 * comparison.efficiencyD(k), '%.1f%%')};
             end
             c.compareLayoutTable.Data = rows;
+            granularityText = showGranularityComparison(app, comparison, labels(names == metric));
             c.compareLayoutTable.ColumnName = cellstr(["選び方", "列", "学習 Shot 数", "計測 Mark 数", labels(names == metric), ...
                 "標準偏差", "I 基準", "D 基準", "I 効率", "D 効率"]);
             note = "";
             if comparison.Properties.UserData.nTypes < 2
                 note = "⚠ この評価の選び方は1つです。" + note;
             end
-            note = note + fallbackNote;
+            note = note + fallbackNote + granularityText;
             if drawBars
                 note = note + "　エラーバー：" + errorLabel + "（Wafer ごとの値から）。";
                 if string(c.compareLayoutErrorBar.Value) == "ci95" && statistic ~= "mean"
@@ -1266,10 +1272,17 @@ classdef (Abstract) ResultsTab < appui.Core
             place(figureOutputButtons(app, layoutControls, "layoutCompare", "計測配置の比較.png"), 1, 7);
             c.compareLayoutAxes = uiaxes(layoutGrid);
             place(c.compareLayoutAxes, 2, 1);
-            c.compareLayoutTable = uitable(layoutGrid, 'RowName', {}, 'ColumnName', {'選び方', '列', '学習 Shot 数', ...
-                '計測 Mark 数', '指標', '標準偏差', 'I 基準', 'D 基準', 'I 効率', 'D 効率'}, ...
-                'ColumnWidth', {110, 140, 75, 75, 'auto', 70, 65, 65, 60, 60});
-            place(c.compareLayoutTable, 2, 2);
+            % 右側：選び方ごとの表と、Shot 単位と Mark 単位の比較（同じアルゴリズム・計測率の組でどちらが良いか）
+            c.compareLayoutViews = uitabgroup(layoutGrid);
+            place(c.compareLayoutViews, 2, 2);
+            layoutTableTab = uitab(c.compareLayoutViews, 'Title', '選び方の表');
+            c.compareLayoutTable = uitable(uigridlayout(layoutTableTab, [1, 1], 'Padding', 4), 'RowName', {}, ...
+                'ColumnName', {'選び方', '列', '学習 Shot 数', '計測 Mark 数', '指標', '標準偏差', 'I 基準', 'D 基準', ...
+                'I 効率', 'D 効率'}, 'ColumnWidth', {110, 140, 75, 75, 'auto', 70, 65, 65, 60, 60});
+            c.granularityTab = uitab(c.compareLayoutViews, 'Title', 'Shot と Mark の比較');
+            granularityGrid = uigridlayout(c.granularityTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 4);
+            c.granularityInfo = uilabel(granularityGrid, 'WordWrap', 'on', 'Text', app.GRANULARITY_NOTE);
+            c.granularityTable = uitable(granularityGrid, 'RowName', {}, 'Data', table());
             c.compareLayoutInfo = uilabel(layoutGrid, 'WordWrap', 'on', 'Text', '');
             place(c.compareLayoutInfo, 3, [1, 2]);
             % 計測Mapの比較：同じ Wafer・計測数で、計測点の選び方ごとの計測マップ（学習に使った Shot・Mark）を並べる
@@ -1310,13 +1323,15 @@ classdef (Abstract) ResultsTab < appui.Core
             onDegradation = @(~, ~) app.drawOverlayDegradation();
             label(degradationControls, '横軸', 1, 1);
             % 横軸の初期値は計測する Shot の数（学習 Shot 数）。推定誤差 RMSE の横軸は Pro 版だけ
-            [xItems, xValues] = deal({'計測 Shot 数', '計測する Mark の数', '推定誤差 RMSE'}, {'shots', 'marks', 'error'});
+            [xItems, xValues] = deal({'計測 Shot 数', '計測する Mark の数', '計測率', '推定誤差 RMSE'}, ...
+                {'shots', 'marks', 'rate', 'error'});
             if ~isPro(app)
-                [xItems, xValues] = deal(xItems(1:2), xValues(1:2));
+                [xItems, xValues] = deal(xItems(1:3), xValues(1:3));
             end
             c.degradationXAxis = uidropdown(degradationControls, 'Items', xItems, 'ItemsData', xValues, 'Enable', 'off', ...
                 'ValueChangedFcn', onDegradation, 'Tooltip', ['計測 Shot 数・計測する Mark の数：学習パターンの列ごとの' ...
-                ' Wafer の平均。推定誤差（Pro 版）：学習しなかった点の RMSE（X・Y 合計。上の「集計」で Wafer をまとめる）。']);
+                ' Wafer の平均。計測率：計測する Mark の数 ÷ 値のある全 Mark の数 [%]（Wafer の平均。Shot 単位と Mark 単位の' ...
+                '計画を同じ目盛りで比べられる）。推定誤差（Pro 版）：学習しなかった点の RMSE（X・Y 合計。上の「集計」で Wafer をまとめる）。']);
             place(c.degradationXAxis, 1, 2);
             label(degradationControls, '縦軸', 1, 3);
             c.degradationYAxis = uidropdown(degradationControls, 'Items', {'推定による増加', '推定による変化'}, ...
@@ -1368,7 +1383,9 @@ classdef (Abstract) ResultsTab < appui.Core
                 ['比べる手法（Ctrl・Shift を押しながらクリックで複数）。複数選ぶと、ヒストグラム・正規性検定・ANOVA の表と' ...
                 '「残差の箱ひげ図（ANOVA）」で手法を並べて比べます。']);
             place(c.analysisMethod, 2, 1);
-            c.analysisGroup = uidropdown(analysisControls, 'Items', {'—'});
+            c.analysisGroup = uilistbox(analysisControls, 'Items', {'—'}, 'Multiselect', 'on', 'Tooltip', ...
+                ['比べる学習パターン（Ctrl・Shift を押しながらクリックで複数）。複数選ぶと、手法 × 学習パターンの組ごとに' ...
+                'ヒストグラム・正規性検定・ANOVA の表・箱ひげ図を並べて、誤差を比べます（名前は「手法｜学習パターン」）。']);
             place(c.analysisGroup, 2, 2);
             c.analysisWafer = uidropdown(analysisControls, 'Items', {'—'});
             place(c.analysisWafer, 2, 3);
@@ -1660,7 +1677,8 @@ classdef (Abstract) ResultsTab < appui.Core
                 'ItemsData', {'nested', 'components'}, 'Value', 'nested', 'Enable', 'off', ...
                 'ValueChangedFcn', @(~, ~) app.onCorrectionVarianceChanged(), 'Tooltip', ['Lot・Wafer・Shot 間：補正前の値と' ...
                 '補正した残差の分散成分。成分：「1. データ読込」のばらつき分解と同じく、Wafer ごとの全体 Shift・Wafer 倍率・' ...
-                '回転・Shot 倍率・回転の回帰係数・残留 3σ・|平均|+3σ を、補正前・実測値で補正・推定値で補正の順に並べます。']);
+                '回転・Shot 倍率・回転の回帰係数・残留 3σ・|平均|+3σ を、実測値・推定値・実測値で補正・推定値で補正の順に' ...
+                '並べます。実測値と推定値の成分の差は「実測値と推定値の成分」のタブ。']);
             place(c.correctionVarianceKind, 1, 9);
             label(varianceControls, '描く成分', 1, 10);
             c.correctionVarianceComponent = uidropdown(varianceControls, 'Items', {'すべて'}, 'ItemsData', {''}, ...
@@ -1678,6 +1696,13 @@ classdef (Abstract) ResultsTab < appui.Core
                 varianceChartLayout(app, c.correctionVarianceChartTab);
             c.correctionVarianceTable = uitable(uigridlayout(varianceTableTab, [1, 1], 'Padding', 4), 'RowName', {}, ...
                 'Data', table());
+            % 分け方「成分」で、Wafer ごとの成分の係数を実測値と推定値で比べた表（alignest.correctionVarianceDecomposition の
+            % valueComparison。推定値で補正したときに、どの成分の補正量がずれるかが分かる）
+            c.correctionValueComparisonTab = uitab(c.correctionVarianceViews, 'Title', '実測値と推定値の成分');
+            comparisonGrid = uigridlayout(c.correctionValueComparisonTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 4);
+            c.correctionValueComparisonNote = uilabel(comparisonGrid, 'WordWrap', 'on', 'Text', ['分け方を「成分」にして' ...
+                '「計算する」を押すと、成分ごとに実測値と推定値の係数を比べます。']);
+            c.correctionValueComparisonTable = uitable(comparisonGrid, 'RowName', {}, 'Data', table());
             c.correctionVarianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', app.CORRECTION_VARIANCE_NOTE);
             app.Controls = mergeStruct(app.Controls, c);
         end
@@ -1807,6 +1832,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c = app.Controls;
             comparison = app.EstimatedCorrection;
             app.CorrectionVariance = [];
+            showValueComparison(c, struct());
             if isempty(comparison) || ~isfield(comparison, "points") || isempty(comparison.points)
                 showVarianceDecomposition(app, [], "correction");
                 setChoices(c.correctionVarianceMethodPlan, "—", {''});
@@ -2307,7 +2333,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.analysisMethod.ItemsData = num2cell(1:numel(labels));
             c.analysisMethod.Value = {order(1)};
             c.analysisGroup.Items = cellstr(results.groups);
-            c.analysisGroup.Value = char(results.groups(end));
+            c.analysisGroup.Value = {char(results.groups(end))};
             c.analysisWafer.Items = cellstr(["すべての Wafer"; reshape(results.unitLabels(evaluated), [], 1)]);
             c.analysisWafer.ItemsData = [0, evaluated];
             c.analysisWafer.Value = 0;
@@ -2319,7 +2345,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.scatterMethod.ItemsData = 1:numel(labels);
             c.scatterMethod.Value = order(1);
             c.scatterGroup.Items = c.analysisGroup.Items;
-            c.scatterGroup.Value = c.analysisGroup.Value;
+            c.scatterGroup.Value = c.analysisGroup.Value{1};
             c.scatterWafer.Items = c.analysisWafer.Items;
             c.scatterWafer.ItemsData = c.analysisWafer.ItemsData;
             c.scatterWafer.Value = 0;
@@ -2347,7 +2373,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.distributionMethod.ItemsData = 1:numel(labels);
             c.distributionMethod.Value = order(1);
             c.distributionGroup.Items = c.analysisGroup.Items;
-            c.distributionGroup.Value = c.analysisGroup.Value;
+            c.distributionGroup.Value = c.analysisGroup.Value{1};
             c.distributionWafer.Items = c.analysisWafer.Items;
             c.distributionWafer.ItemsData = c.analysisWafer.ItemsData;
             c.distributionWafer.Value = 0;
@@ -2619,7 +2645,7 @@ classdef (Abstract) ResultsTab < appui.Core
         end
 
         function degradation = drawOverlayDegradation(app)
-            % 「補正の悪化」：推定誤差（または計測する Mark の数・学習 Shot 数）に対する、推定による重ね合わせ補正の悪化
+            % 「補正の悪化」：推定誤差（または計測する Mark の数・計測率・学習 Shot 数）に対する、推定による重ね合わせ補正の悪化
             % （X・Y の2つの図）。点は手法 × 学習パターンの列（上の「集計」で Wafer をまとめた値）、線は手法ごと。
             % 「Wafer ごとの点」で Wafer の点も薄く重ねる。degradation は alignest.overlayDegradation の結果（描けなければ []）
             c = app.Controls;
@@ -2643,12 +2669,22 @@ classdef (Abstract) ResultsTab < appui.Core
             yKind = string(c.degradationYAxis.Value);
             errorKind = string(c.degradationErrorBar.Value);
             statistic = string(c.statistic.Value);
-            degradation = alignest.overlayDegradation(results, xKind, yKind, statistic);
+            units = struct([]);
+            if ~isempty(app.Data) && numel(app.Data.units) == numel(results.unitLabels)
+                units = app.Data.units;   % 計測率の分母（値のある全 Mark の数）。読み込んだ結果では無い
+            end
+            if xKind == "rate" && isempty(units)
+                c.degradationInfo.Text = ['計測率の分母（値のある全 Mark の数）が分からないため描けません。計測ファイルを' ...
+                    '読み込んで評価した結果で選んでください（横軸を計測する Mark の数にすると描けます）。'];
+                return
+            end
+            degradation = alignest.overlayDegradation(results, xKind, yKind, statistic, units);
             selected = cell2mat(c.degradationMethods.Value);
             groups = reshape(string(results.groups), [], 1);
             [series, seriesNames, split] = selectionSeries(app, c.degradationTypes, groups);   % 計測点の選び方ごとの列
             chosenGroups = groups([series{:}]);
-            xLabels = struct("error", "推定誤差 RMSE（X・Y 合計） [nm]", "marks", "計測する Mark の数", "shots", "学習 Shot 数");
+            xLabels = struct("error", "推定誤差 RMSE（X・Y 合計） [nm]", "marks", "計測する Mark の数", "shots", "学習 Shot 数", ...
+                "rate", "計測率 [%]");
             yLabels = struct("overlayIncrease", "推定による増加 [nm]", "overlayChange", "推定による変化 |m|+3σ [nm]");
             axisNames = ["X", "Y"];
             for a = 1:2
@@ -2871,8 +2907,11 @@ classdef (Abstract) ResultsTab < appui.Core
             if isempty(methodIndex)
                 error('alignest:analysisMethod', '手法を1つ以上選んでください。');
             end
-            selection = struct("methodIndex", reshape(methodIndex, 1, []), "groups", string(c.analysisGroup.Value), ...
-                "unitIndex", unitIndex);
+            groups = reshape(string(c.analysisGroup.Value), 1, []);
+            if isempty(groups)
+                error('alignest:analysisGroup', '学習パターンを1つ以上選んでください。');
+            end
+            selection = struct("methodIndex", reshape(methodIndex, 1, []), "groups", groups, "unitIndex", unitIndex);
         end
 
         function [estimates, messages, overlayPoints] = collectWithProgress(app, selection, cache, maxRows, titleText, ...
@@ -2935,9 +2974,10 @@ classdef (Abstract) ResultsTab < appui.Core
 
         function showAnalysis(app)
             c = app.Controls;
-            estimates = app.Analysis.estimates;
+            estimates = app.Analysis.seriesEstimates;   % 手法の列は組の名前（学習パターンが2つ以上なら「手法｜学習パターン」）
+            multiplePlans = numel(app.Analysis.selection.groups) >= 2;
             spec = resultSpec(app);
-            % 手法ごとの残差（手法が1つなら従来どおり棒と正規分布の曲線、複数なら輪郭を重ねる）
+            % 組ごとの残差（組が1つなら従来どおり棒と正規分布の曲線、複数なら輪郭を重ねる）
             [methodNames, ~, methodOfRow] = unique(string(estimates.methodLabel), 'stable');
             c.histogramAxes(1).Visible = 'on';   % Y と同じく毎回表示にする（X の図だけ描き直されないことがないように）
             alignest.plot.residualHistogram(c.histogramAxes(1), splitByGroup(estimates.residualX, methodOfRow), ...
@@ -2957,7 +2997,8 @@ classdef (Abstract) ResultsTab < appui.Core
             rows = cell(height(normality), 14);
             for k = 1:height(normality)
                 r = normality(k, :);
-                rows(k, :) = {char(r.methodLabel), char(r.axis), sprintf('%d', r.n), numberText(r.mean, '%.3f'), ...
+                rows(k, :) = {char(seriesLabel(r.methodLabel, r.group, multiplePlans)), char(r.axis), sprintf('%d', r.n), ...
+                    numberText(r.mean, '%.3f'), ...
                     numberText(r.std, '%.3f'), numberText(r.skewness, '%.3f'), numberText(r.excessKurtosis, '%.3f'), ...
                     skippedText(r.swW, r.swNote, '%.4f'), pValueText(r.swP), skippedText(r.adA2, r.adNote, '%.3f'), ...
                     pValueText(r.adP), numberText(r.jb, '%.2f'), pValueText(r.jbP), char(r.judgement)};
@@ -2967,14 +3008,19 @@ classdef (Abstract) ResultsTab < appui.Core
             rows = cell(height(anova), 10);
             for k = 1:height(anova)
                 r = anova(k, :);
-                rows(k, :) = {char(r.methodLabel), char(r.axis), char(r.factor), char(r.levelSummary), ...
+                rows(k, :) = {char(seriesLabel(r.methodLabel, r.group, multiplePlans)), char(r.axis), char(r.factor), ...
+                    char(r.levelSummary), ...
                     numberText(r.F, '%.2f'), pValueText(r.p), numberText(r.etaSquared, '%.3f'), ...
                     numberText(r.adjustedF, '%.2f'), pValueText(r.adjustedP), char(judgementWithNote(r.judgement, r.note))};
             end
             c.anovaTable.Data = rows;
+            firstColumn = ternary(multiplePlans, '手法｜学習パターン', '手法');
+            c.normalityTable.ColumnName{1} = firstColumn;
+            c.anovaTable.ColumnName{1} = firstColumn;
+            c.boxMetricTable.ColumnName{1} = firstColumn;
             results = app.Results;
             selection = app.Analysis.selection;
-            scopeText = sprintf("%s｜%s｜Wafer %d 枚", methodScopeText(results, selection), selection.groups, ...
+            scopeText = sprintf("%s｜%s｜Wafer %d 枚", methodScopeText(results, selection), planScopeText(selection), ...
                 numel(selection.unitIndex));
             note = "分析した範囲：" + scopeText + filterNote(app) + "。";
             if height(normality) > 0 && any(~isfinite(normality.swW))
@@ -3204,6 +3250,73 @@ if isscalar(labels)
     text = labels;
 else
     text = sprintf("手法 %d 個（名前は表・凡例）", numel(labels));
+end
+end
+
+function showValueComparison(c, result)
+% 分け方「成分」の結果から、成分ごとに実測値と推定値の係数を比べた表を「実測値と推定値の成分」のタブへ出す。
+% 「Lot・Wafer・Shot 間」では比べないので、表を空にして説明を出す。
+if ~isfield(result, 'valueComparison') || isempty(result.valueComparison)
+    c.correctionValueComparisonTable.Data = table();
+    c.correctionValueComparisonNote.Text = ['分け方を「成分」にして「計算する」を押すと、成分ごとに実測値と推定値の係数を' ...
+        '比べます。'];
+    return
+end
+comparison = result.valueComparison;
+c.correctionValueComparisonTable.Data = table(comparison.axis, comparison.component, ...
+    round(comparison.actualMean, 4), round(comparison.estimateMean, 4), round(comparison.differenceMean, 4), ...
+    round(comparison.differenceRms, 4), round(comparison.differenceMaxAbs, 4), comparison.nWafers, ...
+    'VariableNames', {'軸', '成分', '実測値の平均', '推定値の平均', '差の平均（推定−実測）', '差の RMS', ...
+    '差の絶対値の最大', 'Wafer 数'});
+c.correctionValueComparisonNote.Text = sprintf(['%s・%s。Wafer ごとに実測値と推定値で同じ成分の係数を求め、その差を' ...
+    'まとめました。差の RMS が大きい成分ほど、推定値で補正したときに補正量がずれます（推定値は、学習した Mark は' ...
+    '計測値、ほかは推定値）。'], result.methodPlan, result.scope);
+end
+
+function text = showGranularityComparison(app, comparison, metricLabel)
+% 「計測配置の比較」の「Shot と Mark の比較」：同じアルゴリズム・計測率の Shot 単位と Mark 単位の組を比べた表
+% （alignest.granularityComparison）。組が無ければ表を空にして説明を出す。text は図の下の説明に足す一言
+c = app.Controls;
+[verdict, text] = alignest.granularityComparison(comparison);
+if height(verdict) == 0
+    c.granularityTable.Data = table();
+    c.granularityInfo.Text = app.GRANULARITY_NOTE;
+    text = "";
+    return
+end
+metricLabel = char(plainLabels(string(metricLabel)));
+c.granularityTable.Data = table(verdict.algorithm, verdict.size, round(verdict.shotMarks, 1), round(verdict.markMarks, 1), ...
+    round(verdict.shotValue, 4), round(verdict.markValue, 4), round(verdict.changePercent, 1), verdict.better, ...
+    'VariableNames', {'アルゴリズム', '計測率など', '計測 Mark 数（Shot 単位）', '計測 Mark 数（Mark 単位）', ...
+    [metricLabel '（Shot 単位）'], [metricLabel '（Mark 単位）'], 'Mark 単位の変化 [%]', '良い方'});
+c.granularityInfo.Text = char(text + "計測 Mark 数が近い組ほど、同じ計測の手間で比べています。");
+text = "　" + text;
+end
+
+function text = planScopeText(selection)
+% 分析した学習パターンの説明：1つなら名前、複数なら数（名前は表の「手法｜学習パターン」の列にある）
+groups = string(selection.groups);
+if isscalar(groups)
+    text = groups;
+else
+    text = sprintf("学習パターン %d 個", numel(groups));
+end
+end
+
+function label = seriesLabel(methodLabel, group, multiplePlans)
+% 誤差の分析の組の名前：学習パターンを2つ以上選んだときは「手法｜学習パターン」、1つなら手法の名前
+label = string(methodLabel);
+if multiplePlans
+    label = label + "｜" + string(group);
+end
+end
+
+function series = seriesEstimates(estimates, selection)
+% 図・水準ごとの指標に使う推定値の表：学習パターンを2つ以上選んだときは、手法の列（methodLabel）を「手法｜学習パターン」に
+% する（手法と学習パターンの組ごとに色を分けて並べるため。Excel に書き出す推定値の表は元のまま）
+series = estimates;
+if numel(selection.groups) >= 2 && height(series) > 0
+    series.methodLabel = seriesLabel(series.methodLabel, series.group, true);
 end
 end
 

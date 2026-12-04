@@ -263,7 +263,7 @@ def build(data: dict) -> str:
       <ol class="numbered-steps">
         <li><div><strong>数値と図を作る（MATLAB）</strong><p>matlab_app フォルダで <code>addpath docs/fb_verification/_src</code>、<code>make_report_data</code>。_src/report_data.json と images の図ができる（乱数の種は固定）。</p></div></li>
         <li><div><strong>報告書を作る</strong><p>リポジトリの直下で <code>python3 matlab_app/docs/fb_verification/_src/build_report.py</code>。本文と表の数値は report_data.json から入る。</p></div></li>
-        <li><div><strong>アプリで同じことをする</strong><p>「8. 計測Mapローテ」で同じデータを読み込み、② ばらつきを求める → ③ 計測マップを作る（しきい値は空欄）→ ④ 検証する（初期値）。「FB 検証のベクトル場」タブで図4と同じ図が見られる。</p></div></li>
+        <li><div><strong>アプリで同じことをする</strong><p>「8. 計測Mapローテ」で同じデータを読み込み、② 計算の粒度で「ばらつきを求める」→ ③ 計測マップを作る（しきい値は空欄）→ ④ 検証する（初期値）。「FB 検証のベクトル場」タブで図4と同じ図が見られる。</p></div></li>
       </ol>"""))
     body.append(section("limits", 11, "Limits", SECTIONS[10][1], """
       <ul class="check-list">

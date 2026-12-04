@@ -264,9 +264,11 @@ classdef TestEvaluation < matlab.unittest.TestCase
             cleanup = onCleanup(@() deleteIfExists(file));
             alignest.exportResults(results, file, "sample.xlsx");
             sheets = sheetnames(file);
-            testCase.verifyTrue(all(ismember(["説明", "集計_RMSE_XY", "Waferごと", "学習Shot", "設定"], sheets)));
-            exported = readtable(file, 'Sheet', '集計_RMSE_XY', 'VariableNamingRule', 'preserve');
-            testCase.verifyEqual(exported.("20 Shot"), summary.values(:, 2), 'AbsTol', 1e-9);
+            testCase.verifyTrue(all(ismember(["説明", "集計", "Waferごと", "学習パターン", "設定"], sheets)));
+            exported = readtable(file, 'Sheet', '集計', 'VariableNamingRule', 'preserve');
+            [names, labels] = alignest.metricNames();
+            picked = string(exported.("指標")) == labels(names == "RMSE_XY") & string(exported.("集計")) == "平均";
+            testCase.verifyEqual(exported.("20 Shot")(picked), summary.values(:, 2), 'AbsTol', 1e-9);
             settingsFile = [tempname, '.json'];
             cleanup2 = onCleanup(@() deleteIfExists(settingsFile));
             settings.sampling = alignest.syncShotCounts(settings.sampling);  % 開始・終了・刻みを並びに合わせる
@@ -382,8 +384,9 @@ classdef TestEvaluation < matlab.unittest.TestCase
             timing = readtable(file, 'Sheet', '処理時間', 'VariableNamingRule', 'preserve');
             testCase.verifyEqual(height(timing), numel(results.methods));
             testCase.verifyEqual(timing.("回数"), repmat(numel(testCase.Data.units) * 2, height(timing), 1));
-            plans = readtable(file, 'Sheet', '学習Shot', 'VariableNamingRule', 'preserve');
-            testCase.verifyTrue(all(isfinite(plans.("D基準det(M)^(-1/p)"))));
+            plans = readtable(file, 'Sheet', '学習パターン', 'VariableNamingRule', 'preserve');
+            testCase.verifyTrue(all(isfinite(plans.("D基準"))));
+            testCase.verifyTrue(all(ismember(string(plans.("前に作ったものを使った")), ["はい", "いいえ"])));
         end
 
         function estimatesMatchTheMetricsAndReuseTheCache(testCase)
