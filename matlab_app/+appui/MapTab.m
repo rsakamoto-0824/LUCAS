@@ -39,9 +39,10 @@ classdef (Abstract) MapTab < appui.Core
             grid = uigridlayout(app.Tabs.map, [5, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 12, ...
                 'RowSpacing', 8);
             % 「Shot の枠」は下の行、「図を画像で保存…」は下の行の右に置く（この行に置くと、狭い窓で手法・図の内容の欄が詰まるため）
-            controls = uigridlayout(grid, [2, 11], 'ColumnWidth', {170, 140, '2x', '1x', 120, 110, 90, 100, 80, 70, 80}, ...
-                'Padding', 0, 'RowHeight', {'fit', 'fit'});
-            arrayfun(@(column) registerResponsiveColumn(app, controls, column), [1, 2, 5, 6, 7, 8, 9, 11]);
+            % 学習パターン・手法は決まった幅（学習パターンの名前が切れず、手法の欄が広がりすぎないように）
+            controls = uigridlayout(grid, [2, 11], 'ColumnWidth', {170, app.PLAN_SELECT_WIDTH, app.METHOD_SELECT_WIDTH, ...
+                '1x', 120, 110, 90, 100, 80, 70, 80}, 'Padding', 0, 'RowHeight', {'fit', 'fit'});
+            arrayfun(@(column) registerResponsiveColumn(app, controls, column), [1, 2, 3, 5, 6, 7, 8, 9, 11]);
             label(controls, 'Wafer・平均', 1, 1);
             label(controls, '学習パターン', 1, 2);
             label(controls, '手法', 1, 3);

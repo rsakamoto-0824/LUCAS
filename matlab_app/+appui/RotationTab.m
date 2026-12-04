@@ -553,6 +553,8 @@ classdef (Abstract) RotationTab < appui.Core
                 'Padding', [0, 0, 6, 0], 'RowSpacing', 5, 'Scrollable', 'on');
             place(left, 1, 1);
             sectionTitle = @(text, row) set(label(left, text, row, 1), 'FontWeight', 'bold');   % 左の欄の見出し（1列なので private の heading は使わない）
+            % 手順のボタンの行：決まった幅のボタンを左に寄せる（左の欄いっぱいに広げない）
+            buttonRow = @(row) buttonRowGrid(left, row, app.ROTATION_BUTTON_WIDTH);
             sectionTitle('① 入力', 1);
             inputGrid = uigridlayout(left, [5, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 5), 'Padding', 0);
             place(inputGrid, 2, 1);
@@ -589,67 +591,72 @@ classdef (Abstract) RotationTab < appui.Core
             place(c.rotationInputInfo, 3, 1);
 
             sectionTitle('② ばらつき', 4);   % Shot・Mark ごとの Wafer 間の 3σ
-            spreadGrid = uigridlayout(left, [2, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 2), ...
-                'Padding', 0);
+            % ② と ③ の入力欄は決まった幅（ROTATION_FIELD_WIDTH）にし、項目を2つずつ横に並べる（左の欄いっぱいに広げると、
+            % 短い値の欄まで長くなり読みにくいため）。右の余りの列は空ける
+            fieldWidth = app.ROTATION_FIELD_WIDTH;
+            spreadGrid = uigridlayout(left, [1, 5], 'ColumnWidth', {'fit', fieldWidth, 'fit', fieldWidth, '1x'}, ...
+                'RowHeight', {'fit'}, 'Padding', 0);
             place(spreadGrid, 5, 1);
             label(spreadGrid, '単位', 1, 1);
             c.rotationLevel = uidropdown(spreadGrid, 'Items', {'Mark ごと', 'Shot ごと'}, 'ItemsData', {'mark', 'shot'}, ...
                 'ValueChangedFcn', @(~, ~) app.updateRotationEnabled(), 'Tooltip', ['ばらつきと計測マップの単位。Shot ごと：' ...
                 'Shot の中の Mark の 3σ の代表値で優先度を決め、Shot のすべての Mark をまとめて計測します。']);
             place(c.rotationLevel, 1, 2);
-            label(spreadGrid, 'Shot の代表値', 2, 1);
+            label(spreadGrid, 'Shot の代表値', 1, 3);
             c.rotationShotStatistic = uidropdown(spreadGrid, 'Items', {'最大の Mark', '平均'}, 'ItemsData', {'max', 'mean'}, ...
                 'Enable', 'off', 'Tooltip', 'Shot ごとのとき、Shot の中の Mark の 3σ のうち、最も大きい値か平均を Shot の値にします。');
-            place(c.rotationShotStatistic, 2, 2);
+            place(c.rotationShotStatistic, 1, 4);
             % ②〜④ の手順のボタンは、その段の入力欄の下に置き、色を付けて目立たせる（②・③ は同じ色。Tag "primary" で、
             % 画面の色を変えても色を残す）
-            c.rotationComputeVariability = uibutton(left, 'Text', 'ばらつきを求める', 'Enable', 'off', ...
+            c.rotationComputeVariability = uibutton(buttonRow(6), 'Text', 'ばらつきを求める', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onComputeRotationVariability(), 'BackgroundColor', app.ROTATION_MAP_COLOR, ...
                 'FontColor', [1, 1, 1], 'FontWeight', 'bold', 'Tag', 'primary');
-            place(c.rotationComputeVariability, 6, 1);
+            place(c.rotationComputeVariability, 1, 1);
 
             sectionTitle('③ 計測の優先度と計測マップ', 7);
-            mapGrid = uigridlayout(left, [9, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 9), ...
-                'Padding', 0);
+            % 右側の項目名は短くする（「決め方」「外周 [mm]」「振り分け」。標準の窓の大きさで、2つ目の欄が左の欄の右端で
+            % 切れないようにするため。正式な名前はツールチップに書く）
+            mapGrid = uigridlayout(left, [6, 5], 'ColumnWidth', {'fit', fieldWidth, 'fit', fieldWidth, '1x'}, ...
+                'RowHeight', repmat({'fit'}, 1, 6), 'Padding', 0);
             place(mapGrid, 8, 1);
             label(mapGrid, '指標', 1, 1);
             c.rotationMetric = uidropdown(mapGrid, 'Items', app.ROTATION_METRIC_LABELS, 'ItemsData', app.ROTATION_METRICS, ...
                 'Value', app.ROTATION_DEFAULT_METRIC, ...
                 'ValueChangedFcn', @(~, ~) app.onRotationMetricChanged(), 'Tooltip', '優先度を分ける 3σ。');
             place(c.rotationMetric, 1, 2);
-            label(mapGrid, 'しきい値の決め方', 2, 1);
+            label(mapGrid, '決め方', 2, 3);
             c.rotationThresholdKind = uidropdown(mapGrid, 'Items', {'3σ の値', '分布の累積 %'}, ...
                 'ItemsData', {'value', 'percent'}, 'ValueChangedFcn', @(~, ~) app.onRotationThresholdKindChanged(), ...
-                'Tooltip', ['3σ の値：しきい値に 3σ の値を入れる。分布の累積 %：指標の分布の累積 n% の値をしきい値にする' ...
+                'Tooltip', ['しきい値の決め方。3σ の値：しきい値に 3σ の値を入れる。分布の累積 %：指標の分布の累積 n% の値をしきい値にする' ...
                 '（n を入れる。例：75 なら 3σ の大きい上位 25% が優先度 1）。']);
-            place(c.rotationThresholdKind, 2, 2);
-            label(mapGrid, 'しきい値', 3, 1);
+            place(c.rotationThresholdKind, 2, 4);
+            label(mapGrid, 'しきい値', 2, 1);
             c.rotationThresholds = uieditfield(mapGrid, 'text', 'Value', '', 'ValueChangedFcn', ...
                 @(~, ~) app.drawRotationVariability(), 'Tooltip', ['しきい値（空白で区切っていくつでも。例：5 3）。' ...
                 'しきい値が k 個なら優先度は k + 1 段で、しきい値以上の点ほど優先度が高い。累積 % のときは n（例：75 90）。' ...
                 '空欄で「ばらつきを求める」を押すと、上位 25% の点を分ける値を入れます。']);
-            place(c.rotationThresholds, 3, 2);
-            label(mapGrid, '優先度 1 の外周 [mm]', 4, 1);
-            c.rotationOuterRadius = uieditfield(mapGrid, 'text', 'Value', '', 'Tooltip', ['Wafer 中心からの半径がこの値以上の' ...
+            place(c.rotationThresholds, 2, 2);
+            label(mapGrid, '外周 [mm]', 3, 3);
+            c.rotationOuterRadius = uieditfield(mapGrid, 'text', 'Value', '', 'Tooltip', ['優先度 1 の外周。Wafer 中心からの半径がこの値以上の' ...
                 '点（Shot ごとのときは Shot 中心）を、3σ によらず優先度 1（毎回計測）にします。空欄なら使いません。']);
-            place(c.rotationOuterRadius, 4, 2);
-            label(mapGrid, '優先度 1 の Shot', 5, 1);
+            place(c.rotationOuterRadius, 3, 4);
+            label(mapGrid, '優先度 1 の Shot', 3, 1);
             c.rotationPriorityShots = uieditfield(mapGrid, 'text', 'Value', '', 'Placeholder', '例：12 40', ...
                 'ValueChangedFcn', @(~, ~) app.onRotationPriorityShotsChanged(), 'Tooltip', ['3σ によらず優先度 1' ...
                 '（毎回計測）にする Shot の shotNo（空白で区切っていくつでも）。Mark ごとのときは、その Shot のすべての' ...
                 ' Mark を優先度 1 にします。計測マップを作ってあれば作り直します。']);
-            place(c.rotationPriorityShots, 5, 2);
+            place(c.rotationPriorityShots, 3, 2);
             c.rotationPriorityClick = uicheckbox(mapGrid, 'Text', '図のクリックで足す・外す', 'Value', false, ...
                 'ValueChangedFcn', @(~, ~) app.onRotationPriorityClickChanged(), 'Tooltip', ['オンにすると、「ばらつき」の' ...
                 '左の図と「計測マップ」の図で Shot をクリックして、優先度 1 の Shot に足します（指定済みの Shot は外します）。']);
-            place(c.rotationPriorityClick, 6, 2);
-            label(mapGrid, '計測マップの数', 7, 1);
+            place(c.rotationPriorityClick, 4, [2, 5]);
+            label(mapGrid, '計測マップの数', 5, 1);
             c.rotationMapCount = uispinner(mapGrid, 'Value', app.ROTATION_DEFAULT_MAP_COUNT, ...
                 'Limits', [1, app.ROTATION_MAX_MAP_COUNT], 'Step', 1, 'RoundFractionalValues', 'on', 'Tooltip', ...
                 ['ローテーションする計測マップの枚数。優先度 1 は毎回（すべてのマップ）、最も低い優先度はこの枚数に1回' ...
                 '（どれか1枚）計測します。優先度が3段以上なら、間の優先度はその間の頻度です（計測マップの説明に出ます）。']);
-            place(c.rotationMapCount, 7, 2);
-            label(mapGrid, '振り分け', 8, 1);
+            place(c.rotationMapCount, 5, 2);
+            label(mapGrid, '振り分け', 5, 3);
             [assignmentNames, assignmentLabels] = alignest.rotationAssignments();
             c.rotationAssignment = uidropdown(mapGrid, 'Items', [cellstr(assignmentLabels), {'手法を比較（マップ間の KL 最小）'}], ...
                 'ItemsData', [cellstr(assignmentNames), {app.ROTATION_COMPARE_ASSIGNMENT}], 'Value', 'poisson', ...
@@ -657,16 +664,16 @@ classdef (Abstract) RotationTab < appui.Core
                 'すべてのマップの I 基準・D 基準の和が小さくなるように振る。ポアソンディスク：マップごとに点どうしが離れて Wafer 全体に散らばるように振る。ランダム：乱数で振る。' ...
                 '表の順：Shot の順に 1枚目・2枚目…と振る。手法を比較：すべての振り分け方で作り、マップ間の KL が最も小さい' ...
                 '振り分けを使う（比べた結果は「振り分けの比較」のタブ）。どれも各マップの数はそろう。']);
-            place(c.rotationAssignment, 8, 2);
+            place(c.rotationAssignment, 5, [4, 5]);
             c.rotationShotNumbers = uicheckbox(mapGrid, 'Text', 'shotNo を重ねる', 'Value', false, 'Enable', 'off', ...
                 'ValueChangedFcn', @(~, ~) app.onRotationShotNumbersChanged(), 'Tooltip', ['「ばらつき」と「計測マップ」の' ...
                 '図の Shot に shotNo を重ねます。取り込んだデータに shotNo の列があるときだけ選べます（列が無く、座標から' ...
                 '番号を付けたときは選べません）。']);
-            place(c.rotationShotNumbers, 9, [1, 2]);
-            c.rotationMakeMaps = uibutton(left, 'Text', '計測マップを作る', 'Enable', 'off', ...
+            place(c.rotationShotNumbers, 6, [1, 4]);
+            c.rotationMakeMaps = uibutton(buttonRow(9), 'Text', '計測マップを作る', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) app.onMakeRotationMaps(), 'BackgroundColor', app.ROTATION_MAP_COLOR, ...
                 'FontColor', [1, 1, 1], 'FontWeight', 'bold', 'Tag', 'primary');
-            place(c.rotationMakeMaps, 9, 1);
+            place(c.rotationMakeMaps, 1, 1);
 
             sectionTitle('④ FB の検証', 10);
             fbGrid = uigridlayout(left, [6, 3], 'ColumnWidth', {'fit', '1x', 70}, 'RowHeight', repmat({'fit'}, 1, 6), ...
@@ -705,8 +712,8 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationCompareFull = uicheckbox(fbGrid, 'Text', '全計測とも比べる', 'Value', true, 'Tooltip', ...
                 '同じ分け方で、FB 側の全点を計測したときの検証も「条件の比較」に足します。');
             place(c.rotationCompareFull, 6, [1, 3]);
-            c.rotationRunButton = primaryButton(app, left, '検証する', @(~, ~) app.onRunRotationFeedback());
-            place(c.rotationRunButton, 12, 1);
+            c.rotationRunButton = primaryButton(app, buttonRow(12), '検証する', @(~, ~) app.onRunRotationFeedback());
+            place(c.rotationRunButton, 1, 1);
             c.rotationRunButton.Enable = 'off';
             c.rotationInfo = uilabel(left, 'WordWrap', 'on', 'Text', '');
             place(c.rotationInfo, 13, 1);
@@ -2088,4 +2095,11 @@ if isempty(name)
     name = "Excel 取込";
 end
 name = name(1);
+end
+
+function grid = buttonRowGrid(parent, row, buttonWidth)
+% 左の欄の row 行目に、決まった幅のボタンを左に寄せて置く行（1列目にボタンを置く）
+grid = uigridlayout(parent, [1, 2], 'ColumnWidth', {buttonWidth, '1x'}, 'Padding', 0);
+grid.Layout.Row = row;
+grid.Layout.Column = 1;
 end

@@ -161,7 +161,7 @@ classdef (Abstract) DataTab < appui.Core
                 "Shot の大きさ（中心の間隔から推定）：" + shotSizeText(summary.shotSizeRangeMm); ...
                 sprintf("Mark 番号の水準：%s", strjoin(string(summary.markLevels), "、")); ...
                 "Scan 方向（Direction）：" + directionText(summary); ...
-                "質的変数に選べるその他の列：" + listOrNone(summary.attributeNames); ...
+                "その他の列（質的変数に選べる。型は値の中身から決めた）：" + attributeTypeText(summary); ...
                 summary.messages(:)];
             app.Controls.summary.Value = cellstr(lines);
             labels = string({app.Data.units.label});
@@ -1518,4 +1518,17 @@ limit = max(abs(values(isfinite(values))), [], 'all');
 if isempty(limit) || limit <= 0
     limit = 1;
 end
+end
+
+function text = attributeTypeText(summary)
+% その他の列と型（例：「Chamber（質的変数）、Temp（連続値）」。型の無い以前の結果は名前だけ）
+names = reshape(string(summary.attributeNames), 1, []);
+if isempty(names)
+    text = "（なし）";
+    return
+end
+if isfield(summary, "attributeTypeLabels") && numel(summary.attributeTypeLabels) == numel(names)
+    names = names + "（" + reshape(string(summary.attributeTypeLabels), 1, []) + "）";
+end
+text = strjoin(names, "、");
 end

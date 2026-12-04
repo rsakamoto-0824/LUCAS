@@ -286,7 +286,7 @@ classdef (Abstract) SettingsTab < appui.Core
             balanceGrid = uigridlayout(markGrid, [1, 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', 0);
             place(balanceGrid, 2, [1, 2]);
             label(balanceGrid, 'Mark 番号ごとの計測数', 1, 1);
-            c.markBalance = uidropdown(balanceGrid, 'Items', {'そろえない', '全計測の割合にそろえる', '均等にする'}, ...
+            c.markBalance = uidropdown(balanceGrid, 'Items', {'指定しない', '全計測の割合にそろえる', '均等にする'}, ...
                 'ItemsData', {'none', 'ratio', 'equal'}, 'ValueChangedFcn', onChange, 'Tooltip', ['最適計画で選ぶ Mark の数を、' ...
                 'Mark 番号ごとにそろえる制約。全計測の割合：候補の全 Mark での割合 × 計測する数 ± 許容幅。均等：計測する数 ÷ ' ...
                 'Mark 番号の数（割り切れないときの1つの差だけ。候補の少ない Mark 番号はその数まで）。']);
@@ -1331,15 +1331,25 @@ classdef (Abstract) SettingsTab < appui.Core
                 selectedY = string(c.factorColumnsY.Value);
             end
             available = strings(1, 0);
+            shown = strings(1, 0);
             if ~isempty(app.Data) && isfield(app.Data, "attributeNames")
-                available = reshape(app.Data.attributeNames, 1, []);
+                available = reshape(string(app.Data.attributeNames), 1, []);
+                shown = available;
+                if isfield(app.Data.summary, "attributeTypeLabels") && ...
+                        numel(app.Data.summary.attributeTypeLabels) == numel(available)
+                    % 列の型（値の中身から決めた）を名前に添え、質的変数・Bool の列を先に並べる
+                    shown = available + "（" + reshape(string(app.Data.summary.attributeTypeLabels), 1, []) + "）";
+                    [~, order] = sort(~ismember(string(app.Data.attributeTypes), ["categorical", "bool"]));
+                    available = available(order);
+                    shown = shown(order);
+                end
             end
             lists = [c.factorColumns, c.factorColumnsY];
             choices = {reshape(string(selected), 1, []), reshape(string(selectedY), 1, [])};
             for k = 1:2
                 absent = choices{k}(~ismember(choices{k}, available));
                 names = [available, absent];
-                lists(k).Items = cellstr([available, absent + "（データに無い）"]);
+                lists(k).Items = cellstr([shown, absent + "（データに無い）"]);
                 lists(k).ItemsData = cellstr(names);
                 lists(k).Value = cellstr(choices{k}(ismember(choices{k}, names)));
             end

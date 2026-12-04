@@ -88,6 +88,17 @@ classdef (Abstract) RunTab < appui.Core
             % 画面のプルダウンは1つずつ選ぶ。関数から呼ぶときは、Wafer・学習パターンを複数渡すと図を並べる（最大 6 枚）
             units = c.measureWafer.Value;
             labels = string(c.measurePlan.Value);
+            if c.measureCompare.Value && nargin < 2
+                % 「並べて比べる」：一覧で選んだ Wafer × 学習パターン（選んでいない一覧は、上のプルダウンの1つ）
+                compareUnits = cell2mat(c.measureCompareWafers.Value);
+                comparePlans = string(c.measureComparePlans.Value);
+                if ~isempty(compareUnits)
+                    units = reshape(compareUnits, 1, []);
+                end
+                if ~isempty(comparePlans)
+                    labels = reshape(comparePlans, 1, []);
+                end
+            end
             if nargin >= 2
                 units = unitIndex;
                 c.measureWafer.Value = unitIndex(1);
@@ -352,11 +363,13 @@ classdef (Abstract) RunTab < appui.Core
             % 計測マップ：評価の前に、学習に使う（計測する）Shot を Wafer 上で確かめ、クリックで必ず計測・計測しないを指定する
             % 上の欄は3行に詰め（Wafer・学習パターンはプルダウン）、図の場所を広く取る
             % 中段は左に説明（I 基準など）と指定した Shot・Mark、右に Wafer マップ。下段は全計測との差の表（幅いっぱい）
-            mapGrid = uigridlayout(app.Controls.measureHost, [5, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', ...
+            % 2行目は「並べて比べる」の一覧（オンのときだけ高さを取る）
+            mapGrid = uigridlayout(app.Controls.measureHost, [6, 1], 'RowHeight', {'fit', 0, 'fit', 'fit', '1x', ...
                 app.MEASURE_TABLE_HEIGHT}, 'Padding', 6, 'RowSpacing', 4);
+            c.measureMapGrid = mapGrid;
             onMeasure = @(~, ~) app.onDrawMeasurementMap();
             onMeasureDisplay = @(~, ~) app.onMeasureDisplayChanged();   % 表示の切り替えでは、描いた図を描き直すだけ
-            choose = uigridlayout(mapGrid, [1, 4], 'ColumnWidth', {'fit', '1x', 'fit', '1.4x'}, 'Padding', 0);
+            choose = uigridlayout(mapGrid, [1, 5], 'ColumnWidth', {'fit', '1x', 'fit', '1.4x', 'fit'}, 'Padding', 0);
             label(choose, 'Wafer', 1, 1);
             c.measureWafer = uidropdown(choose, 'Items', {'—'}, 'ItemsData', {1}, 'ValueChangedFcn', onMeasureDisplay, ...
                 'Tooltip', '計測マップを描く Wafer。');
@@ -365,6 +378,21 @@ classdef (Abstract) RunTab < appui.Core
             c.measurePlan = uidropdown(choose, 'Items', {'—'}, 'ValueChangedFcn', onMeasureDisplay, ...
                 'Tooltip', '計測マップを描く学習パターン。');
             place(c.measurePlan, 1, 4);
+            c.measureCompare = uicheckbox(choose, 'Text', '並べて比べる', 'Value', false, ...
+                'ValueChangedFcn', @(~, ~) app.onMeasureCompareChanged(), 'Tooltip', ['オン：下に出る一覧で選んだ Wafer と' ...
+                '学習パターンの計測マップを並べて描きます（Wafer × 学習パターン、最大 6 枚。Ctrl・Shift で複数選ぶ）。' ...
+                '下の「成分の差」「統計量の差」の表も、並べた図ごとの行になります。']);
+            place(c.measureCompare, 1, 5);
+            compareGrid = uigridlayout(mapGrid, [2, 2], 'ColumnWidth', {'1x', '1.4x'}, 'RowHeight', ...
+                {'fit', app.MEASURE_COMPARE_LIST_HEIGHT}, 'Padding', 0, 'RowSpacing', 2);
+            label(compareGrid, '並べる Wafer', 1, 1);
+            label(compareGrid, '並べる学習パターン', 1, 2);
+            c.measureCompareWafers = uilistbox(compareGrid, 'Items', {}, 'Multiselect', 'on', 'Value', {}, ...
+                'ValueChangedFcn', onMeasureDisplay, 'Tooltip', '並べる Wafer（Ctrl・Shift で複数）。');
+            place(c.measureCompareWafers, 2, 1);
+            c.measureComparePlans = uilistbox(compareGrid, 'Items', {}, 'Multiselect', 'on', 'Value', {}, ...
+                'ValueChangedFcn', onMeasureDisplay, 'Tooltip', '並べる学習パターン（Ctrl・Shift で複数）。');
+            place(c.measureComparePlans, 2, 2);
             options = uigridlayout(mapGrid, [1, 6], 'ColumnWidth', {'fit', 'fit', 'fit', 140, 'fit', '1x'}, 'Padding', 0);
             c.measureScan = uicheckbox(options, 'Text', 'Scan 方向の色', 'Value', false, ...
                 'ValueChangedFcn', onMeasureDisplay, 'Tooltip', ['Shot の内側の枠の色と ▲・▼ で Scan 方向を示します' ...
@@ -500,7 +528,11 @@ classdef (Abstract) RunTab < appui.Core
             end
             progressFcn = @(done, total, message) reportProgress(done, total, message);
             try
-                results = alignest.runEvaluation(app.Data, app.Settings, progressFcn, previous, mode);
+                refreshMeasurementChoices(app);   % 設定が変わっていれば計測マップの学習パターンを捨てる
+                if ~isa(app.MeasurementCache, 'containers.Map')
+                    app.MeasurementCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+                end
+                results = alignest.runEvaluation(app.Data, app.Settings, progressFcn, previous, mode, app.MeasurementCache);
             catch err
                 closeDialog(dialog);
                 c.runStatus.Text = "⚠ 評価を実行できませんでした。";
@@ -615,6 +647,21 @@ classdef (Abstract) RunTab < appui.Core
             end
         end
 
+        function onMeasureCompareChanged(app)
+            % 「並べて比べる」：一覧の行を出す・隠す。初めは上のプルダウンの Wafer・学習パターンを選んでおく。
+            % 描いてあれば描き直す
+            c = app.Controls;
+            show = c.measureCompare.Value;
+            c.measureMapGrid.RowHeight{2} = ternary(show, 'fit', 0);
+            if show && isempty(c.measureCompareWafers.Value) && ~isempty(c.measureCompareWafers.Items)
+                c.measureCompareWafers.Value = {c.measureWafer.Value};
+            end
+            if show && isempty(c.measureComparePlans.Value) && ~isempty(c.measureComparePlans.Items)
+                c.measureComparePlans.Value = c.measureComparePlans.Items(1:min(2, numel(c.measureComparePlans.Items)));
+            end
+            onMeasureDisplayChanged(app);
+        end
+
         function drawn = hasMeasurementMap(app)
             % 計測マップを描いてあるか（設定を直すと図は消える）
             axesList = app.Controls.measureAxes;
@@ -643,10 +690,38 @@ classdef (Abstract) RunTab < appui.Core
             if ~isa(app.MeasurementCache, 'containers.Map')
                 app.MeasurementCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             end
-            if ~isempty(dialog)
-                dialog.Message = sprintf("%s の「%s」を作っています…", app.Data.units(unitIndex).label, spec.label);
+            % 同じレイアウトの Wafer の学習パターンは1回だけ作る。作るのは評価と同じ Wafer（評価に使う Wafer のうち、
+            % 同じレイアウトで最も前の Wafer）にして、どの Wafer から選んでも評価と同じ学習パターンにする
+            units = app.Data.units;
+            level = alignest.planSpecLevel(spec);
+            layout = alignest.planLayoutKey(units(unitIndex), level);
+            key = [char(spec.label), '|', char(level), '|', layout];
+            if spec.type ~= "manual" && ~isKey(app.MeasurementCache, key)
+                source = sourceUnitForLayout(app, unitIndex, level, layout);
+                if ~isempty(dialog)
+                    dialog.Message = sprintf("%s の「%s」を作っています…", units(source).label, spec.label);
+                end
+                alignest.cachedTrainingPlan(units(source), spec, app.Settings, app.MeasurementCache);
             end
-            plan = alignest.cachedTrainingPlan(app.Data.units(unitIndex), spec, app.Settings, app.MeasurementCache);
+            plan = alignest.cachedTrainingPlan(units(unitIndex), spec, app.Settings, app.MeasurementCache);
+        end
+
+        function source = sourceUnitForLayout(app, unitIndex, level, layout)
+            % 学習パターンを作る Wafer：評価に使う Wafer（小さい順）、ほかの Wafer の順に見て、同じレイアウトの最初の Wafer
+            units = app.Data.units;
+            try
+                selected = alignest.evaluationUnitIndex(numel(units), app.Settings.evaluation, app.Settings.sampling.seed);
+            catch
+                selected = zeros(1, 0);
+            end
+            order = [reshape(selected, 1, []), setdiff(1:numel(units), selected)];
+            source = unitIndex;
+            for u = order
+                if strcmp(alignest.planLayoutKey(units(u), level), layout)
+                    source = u;
+                    return
+                end
+            end
         end
 
         function text = rateExample(app, rates)
@@ -836,8 +911,17 @@ classdef (Abstract) RunTab < appui.Core
                 c.measureWafer.Items = cellstr(units);
                 c.measureWafer.ItemsData = num2cell(1:numel(units));
                 c.measureWafer.Value = 1;
+                c.measureCompareWafers.Items = cellstr(units);
+                c.measureCompareWafers.ItemsData = num2cell(1:numel(units));
+                c.measureCompareWafers.Value = {};
             end
-            signature = {app.Settings.sampling, app.Settings.data.waferRadiusMm, numel(app.Data)};
+            if ~isequal(string(c.measureComparePlans.Items), labels)
+                kept = string(c.measureComparePlans.Value);
+                c.measureComparePlans.Items = cellstr(labels);
+                c.measureComparePlans.Value = cellstr(kept(ismember(kept, labels)));
+            end
+            signature = {app.Settings.sampling, app.Settings.data.waferRadiusMm, numel(app.Data), ...
+                fieldOr(app.Settings, "evaluation", struct())};   % 評価に使う Wafer で、学習パターンを作る Wafer が変わる
             if ~isequaln(signature, c.measurePanel.UserData)
                 app.MeasurementCache = [];
                 if ~isempty(c.measurePanel.Children)

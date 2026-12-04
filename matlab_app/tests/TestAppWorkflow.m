@@ -750,7 +750,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             results = app.runEvaluationNow(false);
             testCase.verifyEqual(results.groups, ["計測率 10%", "計測率 40%"]);
             testCase.verifyEqual(unique(results.table.nShots(results.table.group == "計測率 10%")), 10);
-            app.Controls.chartTab.Parent.SelectedTab = app.Controls.chartTab;   % 「表・グラフ」の中のタブ
+            app.Controls.chartTab.Parent.SelectedTab = app.Controls.chartTab;   % 「推定手法比較」の中のタブ
             app.Controls.chartXAxis.Value = 'plan';
             app.Controls.chartXAxis.ValueChangedFcn([], []);
             testCase.verifyEqual(string(app.Controls.chartAxes.XLabel.String), "計測率 [%]");
@@ -868,7 +868,7 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             plan = results.plans(1);
             testCase.verifyTrue(all(ismember([50, 99, 2, 4], plan.shotNos)) && ~any(plan.shotNos == 1));
             % グラフのエラーバー
-            app.Controls.chartTab.Parent.SelectedTab = app.Controls.chartTab;   % 「表・グラフ」の中のタブ
+            app.Controls.chartTab.Parent.SelectedTab = app.Controls.chartTab;   % 「推定手法比較」の中のタブ
             app.Controls.chartErrorBars.Value = 'sd';
             app.Controls.chartErrorBars.ValueChangedFcn([], []);
             testCase.verifyEqual(numel(findobj(app.Controls.chartAxes, 'Type', 'errorbar')), numel(app.Controls.chartMethods.Value));
@@ -1080,7 +1080,8 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             testCase.verifyEqual(size(app.Controls.timingTable.Data), [2, 9]);
             testCase.verifyEqual(numel(findobj(app.Controls.timingAxes(2), 'Type', 'bar')), 7);
             % 学習パターンを並べて比べる（学習パターン × 手法 の行）
-            plans = string(app.Controls.timingPlan.Items(end - 1:end));
+            labels = unique(string({app.Results.plans.label}), 'stable');
+            plans = labels(end - 1:end);
             compared = app.measureTiming(1, plans, 1, 1);
             testCase.verifyEqual(compared.table.planLabel, plans(:));
             testCase.verifyTrue(all(startsWith(compared.table.methodLabel, plans(:) + "｜")));

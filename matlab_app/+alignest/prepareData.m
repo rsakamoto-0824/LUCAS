@@ -12,7 +12,9 @@ function data = prepareData(raw, mapping, options)
 %   - Radius の列があれば、Xmm・Ymm から計算した値と 0.001 mm より違う行の数を知らせる。
 %   - 同じ Wafer でも Operation（工程）・EqpId（装置）・LotID（ロット）・DateTime が違えば別の計測（評価の単位）として扱う。
 %   - 標準の項目に対応づけなかったファイルの列は、Mark ごとの値（文字列、空は ""）を marks.attributes に残す
-%     （列の名前は data.attributeNames・unit.attributeNames。質的変数に選べる。重複行は最初の行の値）。
+%     （列の名前は data.attributeNames・unit.attributeNames。質的変数に選べる。重複行は最初の行の値）。列の型（連続値・
+%     質的変数・Bool・日時）は値の中身から決め、data.attributeTypes・unit.attributeTypes・summary.attributeTypes に入れる
+%     （alignest.attributeTypes。連続値の列は説明変数に足す連続値の候補）。
 %   - Direction（Scan 方向）が無い行には、options.directionRule の規則で 1・2 を付ける（"none" なら付けない）。
 %     規則は alignest.directionRules を参照。invertDirection が true なら付ける 1 と 2 を入れ替える。
 %   - options.directionOverrideShots・directionOverrideValues（同じ長さ）の shotNo の Shot は、Scan 方向をその値にする
@@ -99,6 +101,7 @@ lotId = defaultText(column("LotID"), nRows, "");
 otherMapping = mapping;
 otherMapping.valueColumn__ = options.valueColumn;   % 推定する値の列は質的変数の候補にしない
 [attributeNames, attributes] = otherColumns(raw, otherMapping);
+[attributeTypeNames, attributeTypeLabels] = alignest.attributeTypes(attributes);   % 値の中身から決めた型
 wafer = defaultText(column("Wafer"), nRows, "Wafer");
 dateTime = defaultText(column("DateTime"), nRows, "");
 % 評価の単位：Operation × EqpId × LotID × Wafer × DateTime
@@ -346,6 +349,7 @@ for u = 1:nUnits
     units(u).eqpId = eqpId(rows(1));
     units(u).lotId = lotId(rows(1));
     units(u).attributeNames = attributeNames;
+    units(u).attributeTypes = attributeTypeNames;
     units(u).wafer = waferOfUnit(u);
     units(u).dateTime = dateTime(rows(1));
     units(u).label = waferOfUnit(u);
@@ -411,6 +415,8 @@ summary.operations = unique(operation(keep & operation ~= "")).';
 summary.eqpIds = unique(eqpId(keep & eqpId ~= "")).';
 summary.lotIds = unique(lotId(keep & lotId ~= "")).';
 summary.attributeNames = attributeNames;
+summary.attributeTypes = attributeTypeNames;
+summary.attributeTypeLabels = attributeTypeLabels;
 shotSizes = vertcat(units.shotSizeMm);
 summary.shotSizeRangeMm = [min(shotSizes, [], 1); max(shotSizes, [], 1)];
 messages(end + 1) = "Shot 行は、Wafer・測定日時ごとに入力の Ymm を上から数えます（0.001 mm 刻み、半径・入力行の除外前）。1=奇数行、2=偶数行。入力にない行は数えません。";
@@ -422,6 +428,7 @@ data.coordinateUnits = inputUnits;
 data.excludeZeroMeasurements = options.excludeZeroMeasurements;
 data.excludeUnmeasuredRecords = options.excludeUnmeasuredRecords;
 data.attributeNames = attributeNames;
+data.attributeTypes = attributeTypeNames;   % その他の列の型（alignest.attributeTypes：continuous・categorical・bool・datetime）
 data.directionRule = options.directionRule;
 data.directionOverrideShots = reshape(overrideShots, 1, []);
 data.directionOverrideValues = reshape(overrideValues, 1, []);
@@ -710,6 +717,6 @@ end
 end
 
 function unit = emptyUnit()
-unit = struct("operation", "", "eqpId", "", "lotId", "", "attributeNames", strings(1, 0), "wafer", "", "dateTime", "", "label", "", "marks", struct(), "shots", struct(), ...
+unit = struct("operation", "", "eqpId", "", "lotId", "", "attributeNames", strings(1, 0), "attributeTypes", strings(1, 0), "wafer", "", "dateTime", "", "label", "", "marks", struct(), "shots", struct(), ...
     "hasDirection", false, "shotSizeMm", [NaN, NaN]);
 end

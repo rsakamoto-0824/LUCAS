@@ -86,9 +86,9 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(c.applyMapping.Parent.Layout.Row, 4, "① の見出し・① の欄・② のタブの下");
             testCase.verifyEqual(string(c.sheet.Visible), "off", "CSV・読む前はシートの欄を出さない");
             % 結果一覧と Shot 高次補正の中のタブのまとまり
-            testCase.verifyEqual(string({c.resultTabs.Children.Title}), ["表・グラフ", "計測配置", "誤差の分析", "補正の比較", ...
+            testCase.verifyEqual(string({c.resultTabs.Children.Title}), ["推定手法比較", "計測の評価", "誤差の分析", "補正の比較", ...
                 "分布の比較", "処理時間の内訳"], "分布の比較・処理時間の内訳は、まとまりと同じ段");
-            testCase.verifyEqual(string(c.chartTab.Parent.Parent.Parent.Title), "表・グラフ");
+            testCase.verifyEqual(string(c.chartTab.Parent.Parent.Parent.Title), "推定手法比較");
             testCase.verifyEqual(c.saveChart.Parent, c.chartXAxis.Parent, "グラフの保存はグラフのタブの右上");
             testCase.verifyEqual(string({c.highOrderOutputs.Children.Title}), ["入力と項", "結果", "比べる"]);
             % Shot 高次補正：段の見出しで閉じると、その段の欄をしまう
@@ -106,18 +106,20 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(string(c.targetAxes.Visible), "off");
             testCase.verifyNotEmpty(findobj(c.targetAxes, 'Tag', 'placeholder'));
             testCase.verifyNotEmpty(findobj(c.rotationSpreadAxes(1), 'Tag', 'placeholder'));
-            % ローテーション：段のボタンは ②〜④ の入力欄の下（左の欄の6・9・12行目）。②・③ のボタンは同じ色
+            % ローテーション：段のボタンは ②〜④ の入力欄の下（左の欄の6・9・12行目）。②・③ のボタンは同じ色。
+            % ボタンは左に寄せた決まった幅（ROTATION_BUTTON_WIDTH。左の欄いっぱいに広げない）
             rows = [6, 9, 12];
             buttons = [c.rotationComputeVariability, c.rotationMakeMaps, c.rotationRunButton];
             for k = 1:3
-                testCase.verifyEqual(buttons(k).Parent, c.rotationComputeVariability.Parent);
-                testCase.verifyEqual(buttons(k).Layout.Row, rows(k));
+                testCase.verifyEqual(buttons(k).Parent.Parent, c.rotationComputeVariability.Parent.Parent);
+                testCase.verifyEqual(buttons(k).Parent.Layout.Row, rows(k));
+                testCase.verifyEqual(buttons(k).Parent.ColumnWidth{1}, 180);
             end
             testCase.verifyEqual(c.rotationComputeVariability.BackgroundColor, c.rotationMakeMaps.BackgroundColor);
         end
 
-        function mapHeaderKeepsMethodWide(testCase)
-            % 「Shot の枠」は2行目、「図を画像で保存…」は2行目の右端（手法・図の内容の欄を広く取り、ほかのタブと同じく図の右上）
+        function mapHeaderKeepsPlanReadable(testCase)
+            % 「Shot の枠」は2行目、「図を画像で保存…」は2行目の右端（ほかのタブと同じく図の右上）
             app = AlignmentEstimationApp(false);
             cleanup = onCleanup(@() delete(app));
             c = app.Controls;
@@ -127,7 +129,12 @@ classdef TestAppConsistency < matlab.unittest.TestCase
             testCase.verifyEqual(numel(c.mapMethod.Parent.ColumnWidth), 11, "図・Shot の欄も上の行");
             testCase.verifyEqual(c.mapView.Parent, c.mapMethod.Parent);
             testCase.verifyEqual(c.mapShot.Parent, c.mapMethod.Parent);
-            testCase.verifyEqual(c.mapMethod.Parent.ColumnWidth{3}, '2x', "手法の欄は広い");
+            % 2026-12-04：学習パターン・手法の欄は決まった幅（PLAN_SELECT_WIDTH・METHOD_SELECT_WIDTH。学習パターンの名前が
+            % 読め、手法の欄が広がりすぎない）
+            % （どちらも窓の幅に合わせて狭める欄。以前は学習パターン 140 px・手法 '2x'）
+            testCase.verifyGreaterThan(c.mapMethod.Parent.ColumnWidth{2}, 200, "学習パターンの欄");
+            testCase.verifyTrue(isnumeric(c.mapMethod.Parent.ColumnWidth{3}) && c.mapMethod.Parent.ColumnWidth{3} <= 260, ...
+                "手法の欄は広げすぎない");
         end
 
         function progressWindowGrowsWithMessage(testCase)
