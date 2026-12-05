@@ -369,7 +369,8 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             testCase.verifyEqual(string(c.rotationComputeVariability.Enable), "on");
             testCase.verifyTrue(any(string(c.rotationGroup.Items) == "装置：EXP02"));
             testCase.verifyTrue(contains(string(c.rotationInputInfo.Text), nUnits + " Wafer"));
-            variability = app.computeRotationVariability("mark", "max");
+            % 設計用・検証用に分けない（全 Wafer で設計・検証。以前と同じ。分け方は TestRotationDesignSplit で確かめる）
+            variability = app.computeRotationVariability("mark", "max", designMode="none");
             testCase.verifyEqual(variability.nWafers, nUnits);
             testCase.verifyTrue(contains(variability.description, "Excel・CSV"));
             % しきい値の決め方を変えると初期値も変わる（累積 % は 75、3σ の値は累積 75% の値）
@@ -513,7 +514,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             testCase.verifyFalse(isfield(c, 'rotationTarget'), "目的変数の欄は無い");
             testCase.verifyTrue(all(ismember(["装置：EXP01", "装置：EXP02", "Operation：OP-M1-ALIGN"], ...
                 string(c.rotationGroup.Items))));
-            variability = app.computeRotationVariability("mark", "max");
+            variability = app.computeRotationVariability("mark", "max", designMode="none");
             testCase.verifyEqual(string(c.rotationSpreadTable.Data.Properties.VariableNames), ["ShotNo", "MarkNo", "優先度", ...
                 "X の 3σ", "Y の 3σ", "長さ｜v｜の 3σ", "Wafer の数"], "表は X・Y・長さ |v| の 3σ");
             testCase.verifyNotEmpty(c.rotationThresholds.Value, "しきい値の初期値");
@@ -545,7 +546,7 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             % 対象を装置で分ける・Shot ごと
             app.setRotationInput("data", [], "", "eqp:EXP01");
             testCase.verifyEmpty(app.RotationVariability, "入力を変えると前のばらつきは消す");
-            byTool = app.computeRotationVariability("shot", "mean");
+            byTool = app.computeRotationVariability("shot", "mean", designMode="none");
             testCase.verifyEqual(byTool.nWafers, nnz(string({app.Data.units.eqpId}) == "EXP01"));
             testCase.verifyEqual(byTool.level, "shot");
             app.removeRotationConditions(1);
@@ -560,13 +561,13 @@ classdef TestRotationMaps < matlab.unittest.TestCase
             app.runEvaluationNow(false);
             plan = app.Results.plans(1).label;
             app.setRotationInput("estimate", 1, plan, "all");
-            estimated = app.computeRotationVariability("mark", "max");
+            estimated = app.computeRotationVariability("mark", "max", designMode="none");
             testCase.verifyEqual(estimated.nWafers, numel(app.Data.units));
             testCase.verifyTrue(contains(estimated.description, "評価の推定値"));
             app.setTargetPoints(alignest.targetGrid(50, 140));
             app.estimateTargets([1, 2], "all", 1);
             app.setRotationInput("target", [], "", "all");
-            targets = app.computeRotationVariability("mark", "max");
+            targets = app.computeRotationVariability("mark", "max", designMode="none");
             testCase.verifyEqual(targets.nWafers, 2);
             testCase.verifyTrue(contains(targets.description, "未知の座標"));
         end

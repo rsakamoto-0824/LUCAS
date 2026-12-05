@@ -97,7 +97,8 @@ classdef TestResultsRotationAdditions < matlab.unittest.TestCase
             app.applyMapping();
             c = app.Controls;
             app.setRotationInput("data");
-            app.computeRotationVariability("mark");
+            % 設計用・検証用に分けない（全 Wafer で設計・検証。以前と同じ。分け方は TestRotationDesignSplit で確かめる）
+            app.computeRotationVariability("mark", "", designMode="none");
             % 振り分け「手法を比較」：マップ間の KL が最も小さい振り分けを使う
             maps = app.makeRotationMaps(assignment="compare");
             comparison = app.RotationAssignmentComparison;
