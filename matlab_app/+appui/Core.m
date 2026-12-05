@@ -179,6 +179,8 @@ classdef (Abstract) Core < handle
                                      % MapCache は選んでいる変数のもの。selectVariable で切り替える）
         VariableCaches = []          % 一括の評価の学習パターンの記憶（列の名前 → containers.Map）。学習パターンは最初に作った
                                      % Wafer の値の欠け方で決まるので、列ごとに分けて、1つの列だけを評価したときと同じにする
+        ProjectFile = ""             % 開いた・保存した評価プロジェクトのファイル（Issue #15。appui.ProjectFile）
+        ProjectEvaluationId = ""     % そのときの評価ID（評価し直した結果には、プロジェクトの名前を出さない）
         CorrectionVariance = []      % 「3. 結果一覧」の「補正残差のばらつき分解」の結果（alignest.correctionVarianceDecomposition）
         RotationWafers = []          % 「8. 計測Mapローテ」の入力の Wafer（label・points・lot・dateTime・operation・eqpId）
         RotationVariability = []     % 「8.」の Shot・Mark ごとのばらつき（alignest.markVariability）
@@ -336,6 +338,14 @@ classdef (Abstract) Core < handle
             buildSettingsTab(app);
             buildRunTab(app);   % 「3. 結果一覧」から後のタブは ensureTab で作る（下の lazyTabs）
             % 設定のメニュー：ライトモード・ダークモードの切り替え、文字の大きさ、凡例の位置、Scan 方向の向きと色、乱数の種
+            % ファイルのメニュー：評価プロジェクト（設定・計測データ・結果）の保存と復元（Issue #15）
+            fileMenu = uimenu(app.Figure, 'Text', 'ファイル');
+            app.Controls.fileMenu = fileMenu;
+            app.Controls.saveProjectItem = uimenu(fileMenu, 'Text', '評価プロジェクトを保存…', ...
+                'MenuSelectedFcn', @(~, ~) app.onSaveProject());
+            app.Controls.openProjectItem = uimenu(fileMenu, 'Text', '評価プロジェクトを開く…', ...
+                'MenuSelectedFcn', @(~, ~) app.onOpenProject());
+            uimenu(fileMenu, 'Text', '（設定・計測データ・評価の結果と推定値を1つの .mat ファイルに）', 'Enable', 'off');
             viewMenu = uimenu(app.Figure, 'Text', '設定');
             app.Controls.settingsMenu = viewMenu;
             app.Controls.themeLight = uimenu(viewMenu, 'Text', 'ライトモード', 'Checked', 'on', ...

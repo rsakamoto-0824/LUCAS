@@ -33,13 +33,13 @@ for k = 1:numel(runs)
     perRun{k} = alignest.resultSheets(runs(k).results, sourceFile, overallMetrics, rankingMetrics);
     names = [names, setdiff(string({perRun{k}.name}), names, 'stable')]; %#ok<AGROW>
 end
-% 説明：一括で評価したことと変数の一覧を先に書き、その下に変数ごとの説明を積む
+% 説明：評価ID（一括の評価は全部の変数で同じ）、一括で評価したことと変数の一覧を先に書き、その下に変数ごとの説明を積む
 variableText = strings(numel(runs), 1);
 for k = 1:numel(runs)
     variableText(k) = runs(k).name + "（単位 " + alignest.unitSuffix(runs(k).unit, "note") + "）";
 end
-head = table(strings(3, 1), strings(3, 1), ["作成日時"; "一括で評価した変数"; "見分け方"], ...
-    [string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss')); strjoin(variableText, "、"); ...
+head = table(strings(4, 1), strings(4, 1), ["評価ID"; "作成日時"; "一括で評価した変数"; "見分け方"], ...
+    [alignest.evaluationIdOf(runs(1).results); string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss')); strjoin(variableText, "、"); ...
     "どのシートも、先頭の「変数」「単位」の列で変数を見分ける。列ごとに同じ設定で別々に推定した（ほかの列の値は使わない）。" + ...
     "有効点数は列ごとに違うことがある（「変数の比較」シート）。"], 'VariableNames', ["変数", "単位", "項目", "内容"]);
 writeSheet(filePath, "説明", [{head}; sheetParts(runs, perRun, "説明")]);

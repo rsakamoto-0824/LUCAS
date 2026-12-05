@@ -260,6 +260,12 @@ results.timingRecorded = recordTiming;
 results.overlayEvaluated = overlay.enabled;
 results.overlayDescription = overlay.description;
 results.createdAt = string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss'));
+% 評価ID（alignest.newEvaluationId）：この評価から書き出すファイルの目印。続きから再開した評価は同じ評価なので前の ID のまま、
+% 条件を足した評価は結果が変わるので新しい ID にする
+results.evaluationId = alignest.newEvaluationId();
+if ~isempty(previous) && mode == "resume" && isfield(previous, "evaluationId") && strlength(previous.evaluationId) > 0
+    results.evaluationId = previous.evaluationId;
+end
 end
 
 function [methods, specs] = checkPrevious(previous, settings, methods, specs, units, mode, addedUnits)

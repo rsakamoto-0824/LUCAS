@@ -275,6 +275,11 @@ classdef (Abstract) MultiVariable < appui.Core
                     break
                 end
             end
+            % 一括の評価は全部の変数で同じ評価ID（Excel・評価プロジェクトで、同じ評価の結果と分かるように。Issue #15）
+            evaluationId = alignest.newEvaluationId();
+            for k = 1:numel(runs)
+                runs(k).baseResults.evaluationId = evaluationId;
+            end
             app.VariableRuns = runs;
             activateVariable(app, 1);
             results = runs(1).baseResults;

@@ -57,6 +57,9 @@ if isfield(results.settings, "data") && alignest.valueSpec(results.settings.data
     values(end + 1) = "1変数：列「" + spec.name + "」（単位 " + alignest.unitSuffix(spec.unit, "note") + "）。指標の X と X・Y 合計がこの値の指標" + ...
         "（Y 成分は無いので空欄）。";
 end
+% 評価ID：推定値の Excel を読み込むとき、同じ評価の結果か確かめるため（Issue #15）
+items = ["評価ID"; items];
+values = [alignest.evaluationIdOf(results); values];
 values = [values; summary.messages(:); results.log(:)];
 items = [items; repmat("データの確認", numel(summary.messages), 1); repmat("計算の注意", numel(results.log), 1)];
 sheets(end + 1) = struct("name", "説明", "table", table(items, values, 'VariableNames', ["項目", "内容"]));

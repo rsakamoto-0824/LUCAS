@@ -10,6 +10,7 @@ function exportEstimates(estimates, analysis, filePath, notes, options)
 %   （alignest.importEstimates）に使う「推定値」の最後の列だけに書く。
 %   options.unit は推定した値の単位（説明と「残差の検定」の見出しに書く。1変数で空欄なら単位を書かない）。
 %   「推定値」シートの見出し（計測値X[nm] など）は読み戻しに使う固定の名前なので、単位にかかわらず変えない。
+%   options.evaluationId は評価ID（説明の先頭に書く。読み込むとき、画面の結果と同じ評価か確かめる。Issue #15）。
 %   同じ名前のファイルは置き換える（Excel で開いているときは書き出せない）。
 arguments
     estimates table
@@ -18,6 +19,7 @@ arguments
     notes (:, 2) string = strings(0, 2)
     options.overlayPoints table = table()
     options.unit (1, 1) string = "nm"
+    options.evaluationId (1, 1) string = ""
 end
 EXCEL_MAX_DATA_ROWS = 1048575;  % Excel の最大行数 1,048,576 から見出しの1行を除いた数
 [~, ~, extension] = fileparts(filePath);
@@ -34,9 +36,9 @@ isEvaluation = true(height(estimates), 1);
 if any(string(estimates.Properties.VariableNames) == "role")
     isEvaluation = estimates.role == "評価";
 end
-items = ["作成日時"; "評価点の数"; "学習データの行の数"; "残差"; "正規性検定（残差の検定）"; "ANOVA（残差の検定）"; ...
+items = ["評価ID"; "作成日時"; "評価点の数"; "学習データの行の数"; "残差"; "正規性検定（残差の検定）"; "ANOVA（残差の検定）"; ...
     "Overlay残差"; notes(:, 1)];
-values = [string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss')); string(nnz(isEvaluation)); ...
+values = [options.evaluationId; string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss')); string(nnz(isEvaluation)); ...
     string(nnz(~isEvaluation)); ...
     "残差 = 計測値 − 推定値" + alignest.unitSuffix(options.unit) + "。評価点は学習しなかった Shot の有効な Mark。「区分」が学習の行（学習 Shot の有効な Mark。" + ...
     "異常値として学習から除いた Mark も含む）は推定値・残差が空欄。その軸が無効な点も空欄。"; ...

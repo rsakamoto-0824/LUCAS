@@ -342,6 +342,7 @@
           <tbody>
             <tr><td>評価結果の Excel</td><td><code>exportResults</code></td><td><code>importResults</code></td><td>説明・集計・Waferごと・Waferのベスト・ワースト・学習パターン（以前の版は学習Shot）・処理時間・設定（JSON）</td></tr>
             <tr><td>推定値の Excel</td><td><code>exportEstimates</code></td><td><code>importEstimates</code></td><td>説明・推定値（学習データの行も）・残差の検定（正規性検定と ANOVA）・Overlay残差</td></tr>
+            <tr><td>評価プロジェクト（.mat）</td><td><code>saveProject</code>（画面は <code>saveProjectTo</code>）</td><td><code>loadProject</code>（画面は <code>openProject</code>）</td><td>変数 <code>project</code>：format・version（<code>projectFormat</code>）・savedAt・evaluationId・settings・source・rawTable・mapping・resultFilter・results・variables・activeVariable。中身の形を変えたら <code>projectFormat</code> の版を増やす</td></tr>
             <tr><td>計測マップの Excel</td><td>画面の <code>exportMeasurementMap</code>（成分の差は <code>planComponentDifference</code>、統計量の差は <code>planStatisticsDifference</code>）</td><td>—</td><td>計測マップ（Shot ごとに学習パターンで計測するか）・学習パターン（Shot 数・I 基準・D 基準など）・成分の差と成分の係数（計測配置の点だけで求めた Overlay 補正の成分と全計測で求めた成分の差）・統計量の差（平均・中央値・分散・最大・最小）</td></tr>
             <tr><td>Shot 高次補正の Excel</td><td><code>exportHighOrder</code></td><td>—（入力の表は <code>readHighOrderFile</code>）</td><td>説明・補正の評価（すべて・内周・外周）・補正の比較（比べた後に条件・入力を変えていないとき）・Shotごとの比較（2つの条件を並べているとき）・補正値・項とVIF・Shotごとの補正値・残差の成分・残差の成分の項・点ごとの値</td></tr>
             <tr><td>Shot 高次補正の書き出し（CSV・Excel）</td><td><code>writeHighOrderTable</code></td><td>点ごとの値は「1. データ読込」でそのまま読み直せる（<code>readMeasurementFile</code>）</td><td>点ごとの値（計測データの列：Operation〜StsY）・Shot ごとの k の横並び・補正の比較の全条件。CSV は UTF-8（BOM 付き）で空欄は値なし、Excel は説明・値のシート</td></tr>
@@ -548,7 +549,7 @@ buildStandaloneApp(makeInstaller=true)</code></pre>
         </details>
         <details>
           <summary>書き出した評価結果・推定値の Excel を読み込めない</summary>
-          <div><p>このアプリで書き出したファイルか、シート名や見出し（「Waferごと」「推定値」など）を Excel で変えていないか確かめます。推定値の Excel は、先に「結果を読み込む…」で同じ評価の評価結果を読み込んでから読み込みます。マップに「書き出した範囲の外」と出るときは、推定値を書き出したときの範囲（手法・学習パターン・Wafer）に、その組み合わせが入っていません。</p></div>
+          <div><p>このアプリで書き出したファイルか、シート名や見出し（「Waferごと」「推定値」など）を Excel で変えていないか確かめます。推定値の Excel は、先に「結果を読み込む…」で同じ評価の評価結果を読み込んでから読み込みます。評価ID が違うと読み込みません（同じ評価から書き出した組を選びます）。複数の列を一括で評価したファイルは Excel からは読み込めないので、評価プロジェクト（.mat）で開きます。マップに「書き出した範囲の外」と出るときは、推定値を書き出したときの範囲（手法・学習パターン・Wafer）に、その組み合わせが入っていません。</p></div>
         </details>
         <details>
           <summary>補正の式で赤字のエラーが出る</summary>
