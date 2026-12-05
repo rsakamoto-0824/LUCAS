@@ -310,7 +310,11 @@
         <code>loadSettings</code> が初期値に重ねるので、項目を足しても以前の設定ファイルはそのまま読めます
         （無い項目は初期値になる）。手法の項目は <code>completeMethodSettings</code> が補います。
         起動したときと「初期設定に戻す」では、<code>siteDefaults</code> が今のフォルダの <code>alignment_estimation_defaults.json</code>（既定の設定ファイル）を
-        初期値に重ねます（無ければ初期値のまま。読めなければ警告を出して初期値で開く）。部署の標準の初期値は、exe を作り直さずにこのファイルで変えられます
+        初期値に重ねます（無ければ初期値のまま。読めなければ警告を出して初期値で開く）。
+        さらに、利用者がメニュー「設定」→「既定値」で保存した自分の既定値（<code>userDefaults</code>。利用者ごとのファイル
+        <code>userDefaultsFile</code>＝<code>prefdir</code> の <code>alignment_estimation_user_defaults.json</code>）を重ねます。画面は <code>appui.DefaultsDialog</code>、
+        表の項目の説明は <code>settingsItemLabels</code>（設定の項目を足したらここにも足す。<code>TestUserDefaults</code> が抜けを見つける）、
+        既定値に入れないデータごとの指定と「,」で区切らない項目は <code>userDefaultsRules</code> です。部署の標準の初期値は、exe を作り直さずにこのファイルで変えられます
         （手順と項目ごとの初期値は <a href="../defaults_guide/デフォルト設定の編集ガイド.pptx">デフォルト設定の編集ガイド（PowerPoint）</a>）。
         同心円の区切り・外周の半径を「Wafer 半径に対する比」（<code>radialZoneEdges</code>・<code>outerRadiusRatio</code>）で書いた以前の設定・評価結果の Excel は、
         <code>upgradeRadiusSettings</code> が 比 × Wafer 半径（150 mm）の mm の項目に直します（画面の <code>setSettings</code> も同じ）。
@@ -419,7 +423,7 @@
             <tr><td>時間の目安を合わせる</td><td>会社の PC と目安がずれる</td><td><code>estimateRunSeconds</code> の <code>SECONDS_PER_RUN</code>、交換法の目安は <code>exchangeSecondsGuide</code> の <code>SECONDS_PER_SHOT_START</code>、Mark 単位の目安は <code>planSecondsGuide</code> の <code>SECONDS_PER_MARK_START</code>（「処理時間の内訳」で学習パターンの作成の時間を測って合わせる）</td><td><code>TestEvaluation</code>・<code>TestFilterExtendTiming</code></td></tr>
             <tr><td>評価点の絞り込みの条件を足す</td><td>別の Shot の条件で指標を見たい</td><td><code>defaultPointFilter</code>（項目）・<code>pointFilterMask</code>（判定と説明）・<code>unitPointFilter</code>（Wafer の Mark に当てる）・画面の <code>buildFilterControls</code>・<code>readFilterControls</code></td><td><code>TestFilterExtendTiming</code>・<code>TestAppWorkflow</code></td></tr>
             <tr><td>評価の後に足してよい設定を変える</td><td>条件の追加で止める設定を見直す</td><td><code>extensionConflicts</code>（比べる設定と、足してよい学習パターンの数の項目 <code>COUNT_FIELDS</code>）</td><td><code>TestFilterExtendTiming</code></td></tr>
-            <tr><td>部署の標準の初期値を変える</td><td>評価の条件・比べる手法の初期値をそろえたい</td><td>exe を作り直さないなら既定の設定ファイル <code>alignment_estimation_defaults.json</code>（<code>siteDefaults</code>）。アプリの初期値そのものは <code>defaultSettings</code>・<code>recommendedMethods</code>（<code>docs/defaults_guide</code> の手順書）</td><td><code>TestLayoutDesignZernike</code>・<code>TestSpatialModels</code></td></tr>
+            <tr><td>部署の標準の初期値を変える</td><td>評価の条件・比べる手法の初期値をそろえたい</td><td>exe を作り直さないなら既定の設定ファイル <code>alignment_estimation_defaults.json</code>（<code>siteDefaults</code>）。利用者ごとの既定値はメニュー「設定」→「既定値」（<code>userDefaults</code>・<code>settingsItemLabels</code>）。アプリの初期値そのものは <code>defaultSettings</code>・<code>recommendedMethods</code>（<code>docs/defaults_guide</code> の手順書）</td><td><code>TestLayoutDesignZernike</code>・<code>TestSpatialModels</code>・<code>TestUserDefaults</code></td></tr>
             <tr><td>ヘルプの説明を直す</td><td>手法・カーネル・補正の式を足した</td><td><code>help/help.html</code>（exe には <code>buildStandaloneApp</code> の <code>additionalFiles</code> で入る）</td><td><code>TestLayoutDesignZernike</code>（主な用語・カーネルが載っていること）</td></tr>
             <tr><td>画面の色を直す</td><td>ダークモードで見えにくい部品がある</td><td><code>themePalette</code>（ライト・ダークの色）、<code>applyTheme</code>（部品の色の切り替え）。図の線・文字の色は各 <code>plot.*</code> の関数</td><td><code>TestAppWorkflow</code></td></tr>
             <tr><td>1変数で使える手法・図を変える</td><td>膜厚・線幅などで RT モデル・Overlay 補正を外す決まりを見直す</td><td><code>activeMethods</code>（手法を外す）・<code>overlayChoice</code>（Overlay 補正を評価しない）・<code>estimateWafer</code>（計測値の無い成分を推定しない）・<code>metricNames</code>（画面の指標の名前）・画面の <code>resultSpec</code>・<code>setModeChoices</code>・<code>updateEnabled</code></td><td><code>TestAbsoluteScalar</code></td></tr>
