@@ -139,6 +139,58 @@ classdef TestRotationDesignSplit < matlab.unittest.TestCase
             testCase.verifyGreaterThan(c.rotationDesignGrid.RowHeight{3}, 0, "Lot の一覧を出す");
             testCase.verifyEmpty(app.RotationVariability, "分け方を変えたら求め直す");
         end
+
+        function appUsesLotCountAndShowsSplitInOutputs(testCase)
+            raw = readtable(fullfile(testCase.Root, 'sample_data', 'sample_alignment.csv'), 'TextType', 'string');
+            [~, ~, waferIndex] = unique(string(raw.WaferId), 'stable');
+            raw.DateTime = compose("2026/10/%02d 09:00:00", waferIndex);
+            raw.LotId = repmat("A-NEW", height(raw), 1);
+            raw.LotId(waferIndex <= 2) = "Z-OLD";
+            files = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            input = fullfile(files.Folder, 'lots.csv');
+            writetable(raw, input);
+            app = AlignmentEstimationApp(false);
+            testCase.addTeardown(@() delete(app));
+            app.loadFile(input);
+            app.applyMapping();
+            app.setRotationInput("data");
+            c = app.Controls;
+
+            testCase.verifyEqual(c.rotationDesignValue.Value, 0.5, "既定の割合は 50%");
+            c.rotationDesignOrder.Value = 'lot';
+            c.rotationDesignKind.Value = 'lotCount';
+            c.rotationDesignKind.ValueChangedFcn([], []);
+            testCase.verifyEqual(string(c.rotationDesignOrder.Value), "dateTime");
+            testCase.verifyEqual(string(c.rotationDesignOrder.Enable), "off");
+            testCase.verifyEqual(c.rotationDesignValue.Value, 1);
+
+            variability = app.computeRotationVariability("shot", "max");
+            split = variability.split;
+            testCase.verifyEqual(variability.nWafers, 2);
+            testCase.verifyEqual(unique(split.table.LotID(split.table.("役割") == "設計")), "Z-OLD");
+            testCase.verifyEqual(unique(split.table.LotID(split.table.("役割") == "検証")), "A-NEW");
+            testCase.verifyTrue(contains(string(c.rotationDesignInfo.Text), split.designText));
+            testCase.verifyTrue(contains(string(c.rotationDesignInfo.Text), split.validationText));
+
+            app.makeRotationMaps("sigma3Length", 75, 2, thresholdKind="percent");
+            app.runRotationFeedback(order="input", splitKind="count", splitValue=1, compareFull=true);
+            history = c.rotationHistoryTable.Data.("入力（設計用・検証用）");
+            testCase.verifyTrue(all(contains(history, split.designText) & contains(history, split.validationText)));
+            output = fullfile(files.Folder, 'maps.xlsx');
+            app.exportRotationMapsTo(output);
+            notes = readcell(output, 'Sheet', '説明');
+            text = string(notes(cellfun(@ischar, notes)));
+            testCase.verifyTrue(any(contains(text, split.designText) & contains(text, split.validationText)));
+
+            c.rotationDesignKind.Value = 'ratio';
+            c.rotationDesignKind.ValueChangedFcn([], []);
+            testCase.verifyEqual(string(c.rotationDesignOrder.Enable), "on");
+            testCase.verifyEmpty(c.rotationDesignTable.Data);
+            testCase.verifyFalse(contains(string(c.rotationDesignInfo.Text), split.designText));
+            ratio = app.computeRotationVariability("shot", "max", designValue=0.6);
+            testCase.verifyNotEqual(ratio.split.warning, "");
+            testCase.verifyTrue(contains(string(c.rotationInfo.Text), ratio.split.warning));
+        end
     end
 end
 
