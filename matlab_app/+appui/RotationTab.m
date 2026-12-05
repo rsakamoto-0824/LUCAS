@@ -26,6 +26,9 @@ classdef (Abstract) RotationTab < appui.Core
         ROTATION_CUMULATIVE_COLOR = [0.93, 0.49, 0.13]  % 累積の線と累積率の半径の色
         ROTATION_DESIGN_LOT_LIST_HEIGHT = 60   % 設計用の Lot を選ぶ一覧の高さ [px]（3行ほど見える）
         ROTATION_DESIGN_DEFAULT_RATIO = 0.5    % 並び順で分けるときの設計用の割合の初期値
+        ROTATION_DESIGN_DEFAULT_LOT_COUNT = 1  % Lot 数で分けるときの初期値
+        ROTATION_DESIGN_RESULT_PLACEHOLDER = ['② の「ばらつきを求める」を押すと、' ...
+            '計測マップを設計する Wafer と検証する Wafer の分け方がここに出ます。']
         ROTATION_PRIORITY_SHOTS_ERROR = '優先度 1 の Shot は shotNo（整数）を空白で区切って入れてください（例：12 40）。'
     end
 
@@ -133,7 +136,8 @@ classdef (Abstract) RotationTab < appui.Core
             %   求め、図と表に出す（alignest.markVariability）。検証用の Wafer は「検証する」で使う（計測マップの選定には使わない）。
             %   level："mark"・"shot"、shotStatistic："max"・"mean"（Shot ごとの代表値）。省略・空なら画面の選択。
             %   名前と値の組で設計用の分け方の欄を変えられる：designMode（"order"・"dateTime"・"lot"・"none"）・designOrder
-            %   （"dateTime"・"lot"・"input"）・designKind（"ratio"・"count"）・designValue・designBoundary（境の日時）・designLots。
+            %   （"dateTime"・"lot"・"input"）・designKind（"ratio"・"count"・"lotCount"）・designValue・designBoundary（境の日時）・designLots。
+            %   "lotCount" は各 Lot の最も古い Wafer の日時で並べ、前から指定した Lot 数を設計用にする。
             arguments
                 app
                 level (1, 1) string = ""
@@ -618,7 +622,7 @@ classdef (Abstract) RotationTab < appui.Core
             place(c.rotationGroup, 4, 2);
             % 設計用・検証用の分け方（Issue #13）：ばらつき・計測マップは設計用の Wafer だけで決め、検証用の Wafer で検証する
             label(inputGrid, '設計用の Wafer', 5, 1);
-            c.rotationDesignMode = uidropdown(inputGrid, 'Items', {'並び順で前から（割合・枚数）', '境の日時より前', ...
+            c.rotationDesignMode = uidropdown(inputGrid, 'Items', {'並び順で前から', '境の日時より前', ...
                 'Lot を選ぶ', '分けない（全 Wafer で設計・検証）'}, 'ItemsData', {'order', 'dateTime', 'lot', 'none'}, ...
                 'Value', 'order', 'ValueChangedFcn', @(~, ~) app.onRotationDesignChanged(), 'Tooltip', ['計測マップを設計する' ...
                 'Wafer（ばらつき・計測マップに使う）と、決めたマップを検証する Wafer（「検証する」で FB 側・検証側に分ける）を' ...
@@ -634,8 +638,10 @@ classdef (Abstract) RotationTab < appui.Core
                 'ItemsData', {'dateTime', 'lot', 'input'}, 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged(), ...
                 'Tooltip', 'Wafer を並べ、前から設計用にします（古い Wafer で設計し、新しい Wafer で検証する）。');
             place(c.rotationDesignOrder, 1, 2);
-            c.rotationDesignKind = uidropdown(designGrid, 'Items', {'割合', '枚数'}, 'ItemsData', {'ratio', 'count'}, ...
-                'ValueChangedFcn', @(~, ~) app.onRotationDesignKindChanged(), 'Tooltip', '前から何割（何枚）を設計用にするか。');
+            c.rotationDesignKind = uidropdown(designGrid, 'Items', {'割合', '枚数', 'Lot 数'}, ...
+                'ItemsData', {'ratio', 'count', 'lotCount'}, 'ValueChangedFcn', @(~, ~) app.onRotationDesignKindChanged(), ...
+                'Tooltip', ['割合は 0.3 で 30%、枚数は Wafer の数です。Lot 数は各 Lot の最も古い Wafer の日時で並べ、' ...
+                '前から指定数の Lot に含まれる Wafer をすべて設計用にします。']);
             place(c.rotationDesignKind, 1, 3);
             c.rotationDesignValue = uieditfield(designGrid, 'numeric', 'Value', app.ROTATION_DESIGN_DEFAULT_RATIO, ...
                 'Limits', [0, Inf], 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged());
@@ -820,8 +826,7 @@ classdef (Abstract) RotationTab < appui.Core
             % 設計用・検証用の Wafer（Issue #13）：ばらつきを求めたときの分け方と、Wafer ごとの役割
             c.rotationDesignTab = uitab(outputs, 'Title', '設計用・検証用');
             designOutput = uigridlayout(c.rotationDesignTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 6, 'RowSpacing', 6);
-            c.rotationDesignInfo = uilabel(designOutput, 'WordWrap', 'on', 'Text', ['② の「ばらつきを求める」を押すと、' ...
-                '計測マップを設計する Wafer と検証する Wafer の分け方がここに出ます。']);
+            c.rotationDesignInfo = uilabel(designOutput, 'WordWrap', 'on', 'Text', app.ROTATION_DESIGN_RESULT_PLACEHOLDER);
             c.rotationDesignTable = uitable(designOutput, 'RowName', {}, 'Data', table());
 
             c.rotationMapTab = uitab(outputs, 'Title', '計測マップ');
@@ -1705,6 +1710,7 @@ classdef (Abstract) RotationTab < appui.Core
         function setRotationDesignControls(app, options)
             % computeRotationVariability の名前と値の組（designMode など）を画面の欄に入れる
             c = app.Controls;
+            previousKind = string(c.rotationDesignKind.Value);
             names = struct("designMode", "rotationDesignMode", "designOrder", "rotationDesignOrder", ...
                 "designKind", "rotationDesignKind", "designValue", "rotationDesignValue", ...
                 "designBoundary", "rotationDesignBoundary");
@@ -1717,6 +1723,9 @@ classdef (Abstract) RotationTab < appui.Core
                     value = char(value);
                 end
                 c.(names.(name)).Value = value;
+            end
+            if string(c.rotationDesignKind.Value) ~= previousKind && ~isfield(options, "designValue")
+                resetRotationDesignValue(app);
             end
             refreshRotationDesignControls(app);
             if isfield(options, "designLots")
@@ -1743,6 +1752,11 @@ classdef (Abstract) RotationTab < appui.Core
                     heights{3} = app.ROTATION_DESIGN_LOT_LIST_HEIGHT;
             end
             c.rotationDesignGrid.RowHeight = heights;
+            byLotCount = mode == "order" && string(c.rotationDesignKind.Value) == "lotCount";
+            if byLotCount
+                c.rotationDesignOrder.Value = 'dateTime';
+            end
+            c.rotationDesignOrder.Enable = onOff(~byLotCount);
             units = rotationUnits(app);
             lots = strings(1, 0);
             if ~isempty(units) && isfield(units, "lotId")
@@ -1760,14 +1774,21 @@ classdef (Abstract) RotationTab < appui.Core
         end
 
         function onRotationDesignKindChanged(app)
-            % 割合なら 0.5、枚数なら入力の Wafer の半分を初期値にする
+            resetRotationDesignValue(app);
+            onRotationDesignChanged(app);
+        end
+
+        function resetRotationDesignValue(app)
+            % 分け方を変更したとき、異なる単位の前の値を引き継がない
             c = app.Controls;
-            if string(c.rotationDesignKind.Value) == "ratio"
-                c.rotationDesignValue.Value = app.ROTATION_DESIGN_DEFAULT_RATIO;
-            else
-                c.rotationDesignValue.Value = max(1, floor(numel(rotationUnits(app)) / 2));
+            switch string(c.rotationDesignKind.Value)
+                case "ratio"
+                    c.rotationDesignValue.Value = app.ROTATION_DESIGN_DEFAULT_RATIO;
+                case "count"
+                    c.rotationDesignValue.Value = max(1, floor(numel(rotationUnits(app)) / 2));
+                case "lotCount"
+                    c.rotationDesignValue.Value = app.ROTATION_DESIGN_DEFAULT_LOT_COUNT;
             end
-            onRotationInputChanged(app);
         end
 
         function onRotationSourceChanged(app)
@@ -1786,6 +1807,7 @@ classdef (Abstract) RotationTab < appui.Core
             drawRotationAssignmentComparison(app);
             showRotationRun(app);
             app.Controls.rotationInfo.Text = '';
+            app.Controls.rotationDesignInfo.Text = app.ROTATION_DESIGN_RESULT_PLACEHOLDER;
             app.Controls.rotationDesignTable.Data = table();
             updateRotationEnabled(app);
         end
