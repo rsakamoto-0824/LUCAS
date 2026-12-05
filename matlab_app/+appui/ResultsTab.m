@@ -360,6 +360,14 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             imported = alignest.importEstimates(filePath);
             results = app.Results;
+            % 評価ID で同じ評価から書き出した組か確かめる（違えば読み込まない。どちらかに無ければ確かめられないと出す）
+            resultsId = alignest.evaluationIdOf(results);
+            if resultsId ~= "" && imported.evaluationId ~= "" && resultsId ~= imported.evaluationId
+                error('alignest:evaluationIdMismatch', ['推定値の Excel は、読み込んだ評価結果と別の評価から書き出した' ...
+                    'ものです（評価結果の評価ID %s、推定値の評価ID %s）。同じ評価から書き出した2つのファイルを選んでください。'], ...
+                    resultsId, imported.evaluationId);
+            end
+            imported.idMatched = resultsId ~= "" && imported.evaluationId ~= "";
             known = @(points) ismember(points.methodId, string({results.methods.id})) & ...
                 ismember(points.group, results.groups) & ismember(points.Wafer, results.unitLabels);
             matched = known(imported.estimates);
@@ -825,7 +833,7 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             part = estimatesExportPart(app, scope);
             alignest.exportEstimates(part.estimates, part.analysis, filePath, part.notes, ...
-                overlayPoints=part.overlayPoints, unit=part.spec.unit);
+                overlayPoints=part.overlayPoints, unit=part.spec.unit, evaluationId=alignest.evaluationIdOf(app.Results));
         end
 
         function exportVariableEstimates(app, filePath, scope)
@@ -857,7 +865,8 @@ classdef (Abstract) ResultsTab < appui.Core
             end
             notes = [["読み込んだファイル", app.FilePath]; notes];
             analysis = struct("normality", vertcatTables(normality), "anova", vertcatTables(anova));
-            alignest.exportEstimates(vertcat(estimates{:}), analysis, filePath, notes, unit="");
+            alignest.exportEstimates(vertcat(estimates{:}), analysis, filePath, notes, unit="", ...
+                evaluationId=alignest.evaluationIdOf(app.Results));
         end
 
         function part = estimatesExportPart(app, scope)
@@ -2367,7 +2376,8 @@ classdef (Abstract) ResultsTab < appui.Core
                 % Excel から読み込んだ結果：表・グラフ・比較。推定値の Excel も読み込めば、推定値を使う画面も（その範囲で）
                 c.export.Enable = 'off';
                 c.resultControls.RowHeight{3} = 'fit';
-                sourceText = string(sprintf('Excel から読み込んだ結果：%s（%s に作成）。', results.imported, results.createdAt));
+                sourceText = string(sprintf('Excel から読み込んだ結果：%s（%s に作成）。', results.imported, results.createdAt)) + ...
+                    ternary(alignest.evaluationIdOf(results) == "", "", "評価ID " + alignest.evaluationIdOf(results) + "。");
                 if isempty(app.ImportedEstimates)
                     c.resultSource.Text = sourceText + "表・グラフ・基準の手法との比較を見られます。" + ...
                         "Wafer マップ・推定値と誤差の分布・散布図・分布の比較は、「推定値の Excel を読み込む…」で" + ...
@@ -2381,10 +2391,13 @@ classdef (Abstract) ResultsTab < appui.Core
                 c.resultSource.Text = sourceText + sprintf(['推定値：%s（手法 %d・学習パターンの列 %d・Wafer %d 枚）。' ...
                     'Wafer マップ・推定値と誤差の分布・散布図・分布の比較は、この推定値の範囲で描けます（Shot の枠・' ...
                     '推定値の書き出しは使えません）。'], app.ImportedEstimates.file, numel(unique(estimates.methodId)), ...
-                    numel(unique(estimates.group)), numel(unique(estimates.Wafer)));
+                    numel(unique(estimates.group)), numel(unique(estimates.Wafer))) + ...
+                    ternary(isfield(app.ImportedEstimates, "idMatched") && app.ImportedEstimates.idMatched, ...
+                    "評価ID が一致しています（同じ評価）。", app.ID_UNCONFIRMED_TEXT);
             else
-                c.resultSource.Text = '';
-                c.resultControls.RowHeight{3} = 0;
+                % 評価した結果・評価プロジェクトから開いた結果：評価ID（書き出したファイルにも同じ ID が入る）
+                c.resultSource.Text = char(evaluatedSourceText(app, results));
+                c.resultControls.RowHeight{3} = ternary(strlength(string(c.resultSource.Text)) > 0, 'fit', 0);
             end
             % マップの選択肢
             % 評価した Wafer だけを選択肢にする（選択肢の Wafer の番号は data.units の番号に直す）

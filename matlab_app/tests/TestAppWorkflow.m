@@ -599,8 +599,10 @@ classdef TestAppWorkflow < matlab.unittest.TestCase
             app.importResultsFrom(file);
             testCase.verifyEqual(string(app.Controls.analyze.Enable), "off");
             % 評価し直すと、読み込んだ結果の表示は消える
-            app.runEvaluationNow(false);
-            testCase.verifyEqual(string(app.Controls.resultSource.Text), "");
+            evaluated = app.runEvaluationNow(false);
+            testCase.verifyFalse(contains(string(app.Controls.resultSource.Text), "Excel から読み込んだ結果"));
+            testCase.verifyTrue(startsWith(string(app.Controls.resultSource.Text), "評価ID " + evaluated.evaluationId), ...
+                "評価した結果は評価ID を出す（Issue #15）");
             testCase.verifyEqual(string(app.Controls.mapWafer.Enable), "on");
         end
 

@@ -6,6 +6,8 @@ function imported = importEstimates(filePath)
 %   imported.overlayPoints：「Overlay残差」シート（無ければ空の表）
 %   imported.hasTraining  ：学習データの行（区分が「学習」）があるか（分布の比較で Wafer 全面・学習の分布に使う）
 %   imported.file         ：読んだファイル
+%   imported.evaluationId ：「説明」の評価ID（以前の版のファイルには無いので ""。Issue #15）
+%   複数の列を一括で評価したファイル（「変数」の列がある）は読めない（評価プロジェクトを開く）。
 %   評価結果の Excel（alignest.importResults）と組にして、Wafer マップ・推定値と誤差の分布・散布図・分布の比較を、
 %   計測ファイルを読まずに描くために使う（書き出した手法・学習パターン・Wafer の範囲だけ）。
 arguments
@@ -29,6 +31,10 @@ end
 % 見出しの変わらない列（Operation・Wafer・shotNo など）は、列名と見出しが同じ
 textHeaders = [headers(ismember(names, POINT_TEXT)), POINT_TEXT];
 [sheet, fileHeaders] = alignest.readSheetTable(filePath, "推定値", textHeaders, "質的変数:");
+if any(fileHeaders == "変数")
+    error('alignest:importBatchEstimates', ['複数の列を一括で評価した推定値のファイルは読み込めません。一括の評価を' ...
+        '見直すときは「評価プロジェクトを開く」を使ってください: %s'], filePath);
+end
 renamed = fileHeaders;
 [found, position] = ismember(fileHeaders, headers);
 renamed(found) = names(position(found));
@@ -70,4 +76,14 @@ if any(sheets == "Overlay残差")
     end
 end
 imported.file = filePath;
+imported.evaluationId = "";
+if any(sheets == "説明")
+    notes = alignest.readSheetTable(filePath, "説明", strings(1, 0), "");
+    if width(notes) >= 2
+        row = find(string(notes{:, 1}) == "評価ID", 1);
+        if ~isempty(row)
+            imported.evaluationId = string(notes{row, 2});
+        end
+    end
+end
 end

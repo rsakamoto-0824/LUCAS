@@ -5,6 +5,8 @@ function results = importResults(filePath)
 %   「設定」から評価の設定を作り直す。表・グラフ・基準の手法との比較（alignest.summarizeResults など）に使える。
 %   推定値そのものは Excel に無いので、Wafer マップ・推定値の分析は、計測ファイルを読み込んで評価し直すと使える。
 %   results.imported に読んだファイルを入れる（画面で読み込んだ結果と見分けるため）。
+%   results.evaluationId は「説明」の評価ID（以前の版のファイルには無いので ""。Issue #15）。
+%   複数の列を一括で評価したファイル（「変数」の列がある）は読めない（評価プロジェクトを開く）。
 arguments
     filePath (1, 1) string
 end
@@ -12,6 +14,7 @@ TEXT_COLUMNS = ["Operation", "EqpId", "LotID", "Wafer", "DateTime", "plan", "gro
     "hyperparameters", "note"];
 REQUIRED_COLUMNS = ["Wafer", "plan", "group", "methodLabel", "methodId"];
 PLAN_FAILED_PREFIX = "学習パターンを作れませんでした";
+BATCH_COLUMN = "変数";   % 一括で評価した結果（alignest.exportVariableResults）の、変数を見分ける列
 if ~isfile(filePath)
     error('alignest:importResults', 'ファイルが見つかりません: %s', filePath);
 end
@@ -36,6 +39,10 @@ for k = 1:size(LEGACY_HEADERS, 1)
         raw = renamevars(raw, LEGACY_HEADERS(k, 1), LEGACY_HEADERS(k, 2));
         fileHeaders(fileHeaders == LEGACY_HEADERS(k, 1)) = LEGACY_HEADERS(k, 2);
     end
+end
+if any(fileHeaders == BATCH_COLUMN)
+    error('alignest:importBatchResults', ['複数の列を一括で評価した結果のファイルは読み込めません（変数ごとの推定値や' ...
+        '設定を戻せないため）。一括の評価を見直すときは「評価プロジェクトを開く」を使ってください: %s'], filePath);
 end
 overlayNames = alignest.overlayMetricNames();
 overlayEvaluated = any(ismember(allHeaders(ismember(allNames, overlayNames)), fileHeaders));
@@ -152,6 +159,7 @@ if overlayEvaluated && contains(overlayText, "補正モデル：") && contains(o
     results.overlayDescription = extractBetween(overlayText, "補正モデル：", "（X・Y 別に");
 end
 results.createdAt = describedValue(descriptions, "作成日時");
+results.evaluationId = describedValue(descriptions, "評価ID");
 results.sourceFile = describedValue(descriptions, "読み込んだファイル");
 results.imported = filePath;
 end
