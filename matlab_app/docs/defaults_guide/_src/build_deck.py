@@ -306,7 +306,7 @@ def build(output: Path, reference: Path):
         ["data.directionRule・invertDirection", "\"serpentine\"・false", "Direction が無い行に付ける Scan 方向（一筆書き）・1 と 2 の入れ替え",
          "1. Scan 方向"],
         ["data.coordinateMode", "\"shotMark\"", "座標の定義（shotMark：Shot 中心＋Shot 内、absolute：絶対座標だけ）", "1. 座標の定義"],
-        ["data.valueColumn・valueUnit", "\"\"・\"nm\"", "推定する値（空 = X・Y 成分、列の名前 = 膜厚などの1変数）と単位", "1. 推定する値"],
+        ["data.valueColumn・valueUnit", "\"\"・\"\"", "推定する値（空 = X・Y 成分、列の名前 = 膜厚などの1変数）と単位（空 = 単位を付けない）", "1. 推定する値"],
         ["factors.scan・mark・shotRowParity", "true・true・false", "質的変数（Scan 方向・Mark 番号・Shot 行の奇偶）", "2. 質的変数"],
         ["factors.evaluateSingles", "false", "チェックした質的変数を1つだけ使う手法も足して比べる", "2. 1つだけ使う"],
         ["factors.columns", "[]（なし）", "質的変数に使うファイルのその他の列の名前", "2. その他の列"],

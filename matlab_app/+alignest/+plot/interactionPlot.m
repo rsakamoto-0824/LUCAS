@@ -62,7 +62,7 @@ xticks(ax, 1:nA);
 xticklabels(ax, cellstr(namesA));
 xlim(ax, [0.5, nA + 0.5]);
 xlabel(ax, factorA + " の水準", 'Interpreter', 'none');
-ylabel(ax, "値 [" + unit + "]（面内の傾向を除いた値）");
+ylabel(ax, "値" + alignest.unitSuffix(unit) + "（面内の傾向を除いた値）");
 title(ax, titleText, 'Interpreter', 'none');
 grid(ax, 'on');
 box(ax, 'on');

@@ -21,7 +21,7 @@ arguments
     options.compactLegend (1, 1) logical = false
 end
 if options.xLabelText == ""
-    options.xLabelText = "残差 [" + unit + "]（計測値 − 推定値）";
+    options.xLabelText = "残差" + alignest.unitSuffix(unit) + "（計測値 − 推定値）";
 end
 if iscell(residuals) && numel(residuals) >= 2
     drawSeries(ax, residuals, names, titleText, options);

@@ -1074,13 +1074,13 @@ classdef (Abstract) TargetTab < appui.Core
                     'NewVariableNames', ["分散 X [nm²]", "分散 Y [nm²]"]);
                 if spec.scalar
                     shown = removevars(shown, "分散 Y [nm²]");
-                    shown.Properties.VariableNames{'分散 X [nm²]'} = char("分散 [" + spec.unit + "²]");
+                    shown.Properties.VariableNames{'分散 X [nm²]'} = char("分散" + alignest.unitSuffix(spec.unit, "squared"));
                 end
             end
             if spec.scalar
                 % 1変数：推定値は1列（値の名前と単位）
                 shown = removevars(shown, "推定値 Y [nm]");
-                shown.Properties.VariableNames{'推定値 X [nm]'} = char("推定値 " + spec.name + " [" + spec.unit + "]");
+                shown.Properties.VariableNames{'推定値 X [nm]'} = char("推定値 " + spec.name + alignest.unitSuffix(spec.unit));
             end
             c.targetResultTable.Data = shown;
             removeStyle(c.targetResultTable);

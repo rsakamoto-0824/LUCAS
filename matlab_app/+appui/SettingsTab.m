@@ -714,7 +714,7 @@ classdef (Abstract) SettingsTab < appui.Core
             c.invertDirection.Value = s.data.invertDirection;
             c.invertDirection.Enable = onOff(s.data.directionRule ~= "none");
             c.coordinateMode.Value = char(fieldOr(s.data, "coordinateMode", "shotMark"));
-            c.valueUnit.Value = char(fieldOr(s.data, "valueUnit", "nm"));
+            c.valueUnit.Value = char(fieldOr(s.data, "valueUnit", ""));
             refreshValueColumns(app);
             fillUnitTable(app);
             choice = alignest.factorChoice(s, "X");

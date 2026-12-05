@@ -20,7 +20,7 @@ settings.data.coordinateMode = "shotMark";  % 座標の定義：shotMark（Shot 
                                             % absolute（Xmm・Ymm が点の Wafer 上の絶対座標。Shot 内の座標は無くてもよい）
 settings.data.valueColumn = "";             % 推定する値：""（X・Y 成分 measX・measY）、または1変数にするファイルの列の名前
                                             % （膜厚・線幅など。中では X 成分として扱い、Y 成分は使わない。alignest.valueSpec）
-settings.data.valueUnit = "nm";             % 1変数の単位（画面・Excel の表示だけに使う）
+settings.data.valueUnit = "";               % 1変数の単位（画面・Excel の表示だけに使う。空なら単位を出さない）
 % 質的変数（GPR・GAM・TPS／RBF／Kriging の Backfitting で使う）
 settings.factors.scan = false;          % Scan 方向（Direction）。X 成分は初期設定では使わない（Y 成分は factors.y.scan）
 settings.factors.mark = true;           % Mark 番号（markNo）

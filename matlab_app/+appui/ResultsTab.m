@@ -436,10 +436,11 @@ classdef (Abstract) ResultsTab < appui.Core
             methodLabels = string(estimates.methodLabel);
             methodNames = unique(methodLabels, 'stable');
             compareMethods = numel(methodNames) >= 2;   % 組を比べるときは色分けし、検定の結果は下の文に組ごとに書く
-            notes = strings(1, 2);
-            axisNames = ["X", "Y"];
-            for k = 1:2
-                titleText = axisNames(k) + " の残差：" + factor.name;
+            spec = resultSpec(app);
+            axisNames = spec.components;   % 1変数は X 成分だけ（名前は列の名前）
+            notes = strings(1, numel(axisNames));
+            for k = 1:numel(axisNames)
+                titleText = spec.labels(k) + " の残差：" + factor.name;
                 rows = table();
                 if height(anova) > 0
                     rows = anova(anova.axis == axisNames(k) & anova.factor == factor.name, :);
@@ -455,23 +456,32 @@ classdef (Abstract) ResultsTab < appui.Core
                                 pValueText(rows.p(r)), judgementWithNote(rows.judgement(r), rows.note(r))); %#ok<AGROW>
                         end
                     end
-                    notes(k) = axisNames(k) + "：" + ternary(isempty(parts), "検定できません（水準が1つ、または点が少ない）", ...
+                    notes(k) = spec.labels(k) + "：" + ternary(isempty(parts), "検定できません（水準が1つ、または点が少ない）", ...
                         strjoin(parts, "／"));
                 elseif tested
                     titleText = titleText + sprintf("（一元配置 F = %.2f、p = %s、η² = %.3f）", rows.F(1), ...
                         pValueText(rows.p(1)), rows.etaSquared(1));
-                    notes(k) = axisNames(k) + "：" + judgementWithNote(rows.judgement(1), rows.note(1));
+                    notes(k) = spec.labels(k) + "：" + judgementWithNote(rows.judgement(1), rows.note(1));
                 else
-                    notes(k) = axisNames(k) + "：検定できません（水準が1つ、または点が少ない）";
+                    notes(k) = spec.labels(k) + "：検定できません（水準が1つ、または点が少ない）";
                 end
                 part = alignest.plot.residualBoxplot(c.boxAxes(k), factor.levels, ...
-                    estimates.("residual" + axisNames(k)), titleText, methodLabels);
+                    estimates.("residual" + axisNames(k)), titleText, methodLabels, spec.unit);
                 summary(k) = struct("axis", axisNames(k), "levels", part); %#ok<AGROW>
             end
-            set(c.boxAxes, 'Visible', 'on');
+            if spec.scalar
+                c.boxAxes(1).Parent.ColumnWidth = {'1x', 0};   % 1変数は Y 成分が無い
+                cla(c.boxAxes(2), 'reset');
+                c.boxAxes(2).Visible = 'off';
+                c.boxAxes(1).Visible = 'on';
+            else
+                c.boxAxes(1).Parent.ColumnWidth = {'1x', '1x'};
+                set(c.boxAxes, 'Visible', 'on');
+            end
             styleAxes(app, c.boxAxes, app.AXES_FONT_SIZE);
             % 水準ごとの RMSE・MAE・R²
             metrics = alignest.categoryMetrics(estimates, factor.levels);
+            applyUnitHeaders(app);
             c.boxMetricTable.Data = [cellstr(metrics.method), cellstr(metrics.axis), cellstr(metrics.level), ...
                 num2cell(metrics.n), arrayfun(@(v) numberText(v, '%.3f'), metrics.rmse, 'UniformOutput', false), ...
                 arrayfun(@(v) numberText(v, '%.3f'), metrics.mae, 'UniformOutput', false), ...
@@ -784,6 +794,7 @@ classdef (Abstract) ResultsTab < appui.Core
                     jsRows(end + 1, :) = {char(axisName), char(js.pair(k)), round4(js.js(k)), char(js.meaning(k))}; %#ok<AGROW>
                 end
             end
+            applyUnitHeaders(app);
             c.distributionTable.Data = statsRows;
             c.jsTable.Data = jsRows;
             drawDistributionHistograms(app);
@@ -823,8 +834,8 @@ classdef (Abstract) ResultsTab < appui.Core
                 "Wafer", strjoin(results.unitLabels(selection.unitIndex), "、")];
             spec = resultSpec(app);
             if spec.scalar
-                notes = [notes; "推定した値", "1変数：列「" + spec.name + "」（単位 " + spec.unit + "）。計測値・推定値・" + ...
-                    "残差は X の列（Y の列は空欄）"];
+                notes = [notes; "推定した値", "1変数：列「" + spec.name + "」（単位 " + alignest.unitSuffix(spec.unit, "note") + "）。計測値・推定値・" + ...
+                    "残差は X の列（Y の列は空欄。列の名前の [nm] は読み戻しに使う固定の名前で、値の単位はこの単位）"];
             end
             if ~isempty(messages)
                 notes = [notes; [repmat("推定できなかった組み合わせ", numel(messages), 1), messages(:)]];
@@ -837,7 +848,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 notes = [notes; "評価点の絞り込み", filterText + "（「推定値」シートの評価の行と検定。Overlay 残差のシートは" + ...
                     "絞り込まない）"];
             end
-            alignest.exportEstimates(estimates, analysis, filePath, notes, overlayPoints=overlayPoints);
+            alignest.exportEstimates(estimates, analysis, filePath, notes, overlayPoints=overlayPoints, unit=spec.unit);
         end
 
         function comparison = drawLayoutComparison(app, methodIndex, xAxis, errorBar)
@@ -1906,6 +1917,24 @@ classdef (Abstract) ResultsTab < appui.Core
             c.candidateThreshold.Enable = onOff(available && byThreshold);
         end
 
+        function applyUnitHeaders(app)
+            % 単位のある表の見出しを、結果の推定する値の単位にそろえる（1変数は「1. データ読込」の単位。空欄なら単位を出さない）
+            c = app.Controls;
+            unit = resultSpec(app).unit;
+            withUnit = @(name) char(name + alignest.unitSuffix(unit));
+            c.normalityTable.ColumnName(4:5) = {withUnit("平均"), withUnit("標準偏差")};
+            c.anovaTable.ColumnName{4} = char("水準ごとの平均残差" + alignest.unitSuffix(unit) + "（点数）");
+            c.boxMetricTable.ColumnName(5:6) = {withUnit("RMSE"), withUnit("MAE")};
+            c.distributionTable.ColumnName(4:9) = {withUnit("平均"), withUnit("標準偏差"), withUnit("中央値"), ...
+                withUnit("最小"), withUnit("最大"), withUnit("|平均|+3σ")};
+        end
+
+        function text = candidateUnitText(app, found)
+            % 「計測を足す場所」の値の単位（GPR の推定の分散は単位の2乗）
+            unit = resultSpec(app).unit;
+            text = alignest.unitSuffix(unit, ternary(found.criterion == "variance", "squared", "bracket"));
+        end
+
         function showMeasurementCandidates(app)
             % 「計測を足す場所」の表（候補を値の大きい順。「足す」のチェックつき）と、図・説明
             c = app.Controls;
@@ -1920,7 +1949,7 @@ classdef (Abstract) ResultsTab < appui.Core
                     arrayfun(@(value) sprintf('%.3f', value), t.value, 'UniformOutput', false), num2cell(t.nPoints), ...
                     num2cell(t.nWafers)];
                 c.candidateTable.ColumnName = {'足す', '順位', 'ShotNo', 'MarkNo', ...
-                    char("値 " + ternary(found.criterion == "variance", "[nm²]", "[nm]")), '点の数', 'Wafer 数'};
+                    char("値" + candidateUnitText(app, found)), '点の数', 'Wafer 数'};
             end
             drawMeasurementCandidates(app);
         end
@@ -1946,7 +1975,7 @@ classdef (Abstract) ResultsTab < appui.Core
                 return
             end
             t = found.table;
-            unitText = ternary(found.criterion == "variance", "[nm²]", "[nm]");
+            unitText = candidateUnitText(app, found);
             criterionNames = struct("error", "推定誤差", "overlay", "Overlay 補正残差", "variance", "GPR の推定の分散");
             criterionText = criterionNames.(found.criterion);
             axisText = struct("xy", "X・Y の大きさ", "X", "X", "Y", "Y");
@@ -3018,6 +3047,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.normalityTable.ColumnName{1} = firstColumn;
             c.anovaTable.ColumnName{1} = firstColumn;
             c.boxMetricTable.ColumnName{1} = firstColumn;
+            applyUnitHeaders(app);
             results = app.Results;
             selection = app.Analysis.selection;
             scopeText = sprintf("%s｜%s｜Wafer %d 枚", methodScopeText(results, selection), planScopeText(selection), ...

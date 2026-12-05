@@ -71,15 +71,15 @@ percents(~isfinite(percents)) = 0;
 totalSigma(~isfinite(totalSigma)) = 0;
 if options.quantity == "sigma3"
     values = sigmas;
-    valueLabel = "3σ [" + options.unitLabel + "]";
+    valueLabel = "3σ" + alignest.unitSuffix(options.unitLabel);
     valueTitle = "3σ の配分の積み上げ（" + axisName + "。全体の 3σ を分散の割合で分ける）";
 elseif options.quantity == "sigma3Each"
     values = eachSigmas;
-    valueLabel = "3σ [" + options.unitLabel + "]";
+    valueLabel = "3σ" + alignest.unitSuffix(options.unitLabel);
     valueTitle = "段ごとの 3σ（" + axisName + "。3√段の分散。◆ は全体の 3σ）";
 else
     values = variances;
-    valueLabel = "分散 [" + options.unitLabel + "²]";
+    valueLabel = "分散" + alignest.unitSuffix(options.unitLabel, "squared");
     valueTitle = "ばらつき（分散）の内訳（" + axisName + "）";
 end
 axesList = [valueAx, percentAx];
