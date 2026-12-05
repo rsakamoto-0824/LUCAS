@@ -75,23 +75,37 @@ function writeTests(filePath, analysis, unitText)
 SHEET = '残差の検定';
 row = 1;
 if height(analysis.normality) > 0
-    normality = analysis.normality;
+    [prefix, normality] = variablePrefix(analysis.normality);
     notes = strtrim(join([string(normality{:, end - 1}), string(normality{:, end})], " "));
     normality = [normality(:, [1, 3:width(normality) - 2]), table(notes, 'VariableNames', "note")];
     normality.Properties.VariableNames = cellstr(["手法", "列", "軸", "点数", "平均" + unitText, "標準偏差" + unitText, "歪度", ...
         "尖度(過剰)", "Shapiro-Wilk W", "Shapiro-Wilk p値", "Anderson-Darling A2", "Anderson-Darling p値", ...
         "Jarque-Bera", "Jarque-Bera p値", "判定に使った検定", "判定", "メモ"]);
+    normality = [prefix, normality];
     writecell({'正規性検定（p 値が 0.05 より小さいと正規分布から外れている）'}, filePath, 'Sheet', SHEET, 'Range', 'A1');
     writetable(normality, filePath, 'Sheet', SHEET, 'Range', 'A2');
     row = height(normality) + 4;
 end
 if height(analysis.anova) > 0
-    anova = analysis.anova(:, [1, 3:width(analysis.anova)]);
+    [prefix, anova] = variablePrefix(analysis.anova);
+    anova = anova(:, [1, 3:width(anova)]);
     anova.Properties.VariableNames = cellstr(["手法", "列", "軸", "質的変数", "水準の数", ...
         "水準ごとの平均残差" + unitText + "(点数)", "F(一元配置)", "自由度1", "自由度2", "p値(一元配置)", "η²", ...
         "F(ほかの変数で調整)", "自由度(調整)", "p値(調整)", "メモ", "判定(一元配置)"]);
+    anova = [prefix, anova];
     writecell({'質的変数の ANOVA（残差の平均が水準で違うか）'}, filePath, 'Sheet', SHEET, 'Range', sprintf('A%d', row));
     writetable(anova, filePath, 'Sheet', SHEET, 'Range', sprintf('A%d', row + 1));
+end
+end
+
+function [prefix, rest] = variablePrefix(tests)
+% 一括で評価した変数の検定の表（先頭に variable・unit の列）を、「変数」「単位」の列とそれ以外に分ける
+prefix = table();
+rest = tests;
+if all(ismember(["variable", "unit"], string(tests.Properties.VariableNames)))
+    prefix = tests(:, ["variable", "unit"]);
+    prefix.Properties.VariableNames = {'変数', '単位'};
+    rest = removevars(tests, ["variable", "unit"]);
 end
 end
 

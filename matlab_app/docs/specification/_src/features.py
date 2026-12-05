@@ -51,6 +51,10 @@ SECTIONS = [
                 F("推定する値", "X・Y 成分（measX・measY）か、ファイルの1つの列（膜厚・線幅など）を1変数として推定する。"
                   "1変数では RT モデル・Overlay 補正の評価・矢印の図を使わない。",
                   "推定する値、値の単位（初期値は空欄＝単位を付けない）", "1変数の指標名（例：RMSE [µm]（CD）、単位が空欄なら RMSE（CD））", "valueSpec, unitSuffix, prepareData"),
+                F("複数の列の一括評価", "2つ以上の列を選び、列ごとに同じ設定で別々に推定して評価する（1つの列だけを評価したときと同じ結果）。"
+                  "結果一覧・マップの「変数」で表示を切り替え、「変数の比較」で精度の表と変数を並べた図を見る。Excel は1つのファイルに「変数」「単位」の列。",
+                  "「複数の列…」（使う・列・単位）、結果一覧・マップの「変数」", "変数の比較の表（有効点数・RMSE・MAE・R²・改善率）、変数を並べた図",
+                  "batchValueColumns, setValueColumns, selectVariable, variableSummary, exportVariableResults"),
                 F("有効半径", "Wafer 中心からの半径がこの値以上の点を除く（初期値 150 mm）。", "有効半径 [mm]",
                   "除いた行の数（読み込み結果）", "prepareData"),
                 F("Scan 方向の付与", "Direction の列が無い・空の行に、規則で Scan 方向 1・2 を付ける（一筆書き（初期値）・"

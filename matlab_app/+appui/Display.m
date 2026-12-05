@@ -557,7 +557,7 @@ classdef (Abstract) Display < appui.Core
             % 列の多い表（TABLE_FONT_SIZE の文字で出す表。まだ作っていないタブの表は入れない）
             names = ["unitTable", "normalityTable", "anovaTable", "targetTable", "targetResultTable", "highOrderTermTable", ...
                 "highOrderSummaryTable", "highOrderCoefficientTable", "highOrderMappingTable", "highOrderCompareTable", ...
-                "highOrderTuneTable", "markOptMappingTable", "markOptCandidateTable", "markOptTermTable", "markOptResultTable"];
+                "highOrderTuneTable", "markOptMappingTable", "markOptCandidateTable", "markOptTermTable", "markOptResultTable", "variableTable"];
             tables = gobjects(1, 0);
             for name = names(isfield(app.Controls, names))
                 tables(end + 1) = app.Controls.(name); %#ok<AGROW>

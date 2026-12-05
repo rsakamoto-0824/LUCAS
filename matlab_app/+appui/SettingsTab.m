@@ -41,7 +41,13 @@ classdef (Abstract) SettingsTab < appui.Core
             settings.data.coordinateUnits = alignest.coordinateUnits(settings.data.coordinateUnits);
             settings.data.directionRule = string(settings.data.directionRule);
             settings.sampling = alignest.syncShotCounts(settings.sampling);
-            if ~isempty(app.Data) && ~isequal(dataOptions(settings.data), dataOptions(app.Data))
+            batchChanged = false;
+            if ~isempty(app.Data)
+                [newColumns, newUnits] = alignest.batchValueColumns(settings.data);
+                [oldColumns, oldUnits] = alignest.batchValueColumns(app.Settings.data);
+                batchChanged = ~isequal(newColumns, oldColumns) || ~isequal(newUnits, oldUnits);   % 一括で推定する列
+            end
+            if ~isempty(app.Data) && (~isequal(dataOptions(settings.data), dataOptions(app.Data)) || batchChanged)
                 invalidatePreparedData(app);
             end
             % 保存した項の組み合わせは、読んだ設定に無い名前のものも残す（画面で保存したものは設定ファイルを読んでも消さない）

@@ -173,6 +173,12 @@ classdef (Abstract) Core < handle
         HighOrderTermSelection = []  % 「6. Shot高次補正」の「k の選定」の結果（alignest.highOrderTermSelection）
         EstimatedCorrection = []     % 「3. 結果一覧」の「実測値と推定値の補正」の結果（alignest.estimatedCorrectionComparison）
         DataVariance = []            % 「1. データ読込」の「ばらつき分解」の結果（alignest.dataVarianceDecomposition）
+        VariableData = []            % 一括で推定する列ごとの読み込んだデータ（name・unit・data。alignest.batchValueColumns の列が
+                                     % 2つ以上のとき。Data はそのうち選んでいる変数のデータ）
+        VariableRuns = []            % 一括で評価した変数ごとの結果（name・unit・data・baseResults・mapCache。BaseResults・Results・
+                                     % MapCache は選んでいる変数のもの。selectVariable で切り替える）
+        VariableCaches = []          % 一括の評価の学習パターンの記憶（列の名前 → containers.Map）。学習パターンは最初に作った
+                                     % Wafer の値の欠け方で決まるので、列ごとに分けて、1つの列だけを評価したときと同じにする
         CorrectionVariance = []      % 「3. 結果一覧」の「補正残差のばらつき分解」の結果（alignest.correctionVarianceDecomposition）
         RotationWafers = []          % 「8. 計測Mapローテ」の入力の Wafer（label・points・lot・dateTime・operation・eqpId）
         RotationVariability = []     % 「8.」の Shot・Mark ごとのばらつき（alignest.markVariability）
@@ -584,6 +590,7 @@ classdef (Abstract) Core < handle
 
         function clearResults(app)
             app.Results = [];
+            app.VariableRuns = [];
             app.BaseResults = [];
             app.ImportedEstimates = [];
             app.Analysis = [];
