@@ -29,6 +29,8 @@ items = { ...
     'data.coordinateMode', '座標の定義（shotMark：Shot 中心＋Shot 内／absolute：絶対座標）'
     'data.valueColumn', '推定する値の列（空なら X・Y 成分）'
     'data.valueUnit', '1変数の単位（表示だけ）'
+    'data.valueColumns', '一括で推定する列（2つ以上で一括評価。「,」で区切る）'
+    'data.valueUnits', '一括で推定する列の単位（列と同じ順。「,」で区切る）'
     % 質的変数
     'factors.scan', 'X 成分：Scan 方向を使う'
     'factors.mark', 'X 成分：Mark 番号を使う'

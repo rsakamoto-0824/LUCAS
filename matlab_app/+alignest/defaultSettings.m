@@ -21,6 +21,9 @@ settings.data.coordinateMode = "shotMark";  % 座標の定義：shotMark（Shot 
 settings.data.valueColumn = "";             % 推定する値：""（X・Y 成分 measX・measY）、または1変数にするファイルの列の名前
                                             % （膜厚・線幅など。中では X 成分として扱い、Y 成分は使わない。alignest.valueSpec）
 settings.data.valueUnit = "";               % 1変数の単位（画面・Excel の表示だけに使う。空なら単位を出さない）
+settings.data.valueColumns = strings(1, 0); % 一括で推定する列（2つ以上で一括評価。列ごとに同じ設定で別々に推定する。
+                                            % 1つ目が valueColumn。alignest.batchValueColumns）
+settings.data.valueUnits = strings(1, 0);   % 一括で推定する列の単位（valueColumns と同じ順。空なら単位を出さない）
 % 質的変数（GPR・GAM・TPS／RBF／Kriging の Backfitting で使う）
 settings.factors.scan = false;          % Scan 方向（Direction）。X 成分は初期設定では使わない（Y 成分は factors.y.scan）
 settings.factors.mark = true;           % Mark 番号（markNo）

@@ -36,8 +36,9 @@ classdef (Abstract) MapTab < appui.Core
     methods (Access = {?appui.Core})
         % ================= 4. Waferごとのマップ =================
         function buildMapTab(app)
-            grid = uigridlayout(app.Tabs.map, [5, 1], 'RowHeight', {'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 12, ...
+            grid = uigridlayout(app.Tabs.map, [6, 1], 'RowHeight', {0, 'fit', 'fit', 'fit', '1x', 'fit'}, 'Padding', 12, ...
                 'RowSpacing', 8);
+            buildVariableBar(app, grid, "map");   % 一括で評価した変数を選ぶ欄（一括のときだけ出す。Issue #14）
             % 「Shot の枠」は下の行、「図を画像で保存…」は下の行の右に置く（この行に置くと、狭い窓で手法・図の内容の欄が詰まるため）
             % 学習パターン・手法は決まった幅（学習パターンの名前が切れず、手法の欄が広がりすぎないように）
             controls = uigridlayout(grid, [2, 11], 'ColumnWidth', {170, app.PLAN_SELECT_WIDTH, app.METHOD_SELECT_WIDTH, ...
@@ -127,6 +128,7 @@ classdef (Abstract) MapTab < appui.Core
                 c.mapRings], 'Enable', 'off');
             c.mapInfo = uilabel(grid, 'WordWrap', 'on', 'Text', '「2. 面内推定の設定」で評価すると、ここに Wafer ごとの図が出ます。');
             app.Controls = mergeStruct(app.Controls, c);
+            refreshVariableControls(app);   % 結果があとから作ったこのタブにも変数の欄を出す
         end
 
         function drawMap(app, shotNo)

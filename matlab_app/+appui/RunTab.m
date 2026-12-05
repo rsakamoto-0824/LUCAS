@@ -35,6 +35,7 @@ classdef (Abstract) RunTab < appui.Core
                 showProgress = true;
             end
             previous = app.BaseResults;
+            requireSingleVariable(app, "続きから再開");
             if isempty(previous) || ~previous.cancelled || ~isfield(previous, "resume") || isempty(previous.resume)
                 error('alignest:resume', '続きから再開できる評価がありません。「評価を始める」で計算してください。');
             end
@@ -59,6 +60,7 @@ classdef (Abstract) RunTab < appui.Core
                 showProgress = true;
             end
             prepareEvaluation(app);
+            requireSingleVariable(app, "条件を追加して評価");
             previous = app.BaseResults;
             if isempty(previous) || isImportedResults(previous)
                 error('alignest:extend', ['条件を追加できる評価の結果がありません。先に「評価を始める」で評価してください' ...
@@ -532,7 +534,12 @@ classdef (Abstract) RunTab < appui.Core
                 if ~isa(app.MeasurementCache, 'containers.Map')
                     app.MeasurementCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
                 end
-                results = alignest.runEvaluation(app.Data, app.Settings, progressFcn, previous, mode, app.MeasurementCache);
+                batch = numel(app.VariableData) >= 2;
+                if batch
+                    results = evaluateVariables(app, progressFcn);   % 列ごとに評価（VariableRuns。1つ目の変数を選ぶ）
+                else
+                    results = alignest.runEvaluation(app.Data, app.Settings, progressFcn, previous, mode, app.MeasurementCache);
+                end
             catch err
                 closeDialog(dialog);
                 c.runStatus.Text = "⚠ 評価を実行できませんでした。";
@@ -547,7 +554,11 @@ classdef (Abstract) RunTab < appui.Core
             ensureTab(app, "results");   % 結果を出すタブ（初めての評価なら、ここで作る）
             app.BaseResults = results;
             app.Results = alignest.filterResults(results, app.Data, app.ResultFilter);
-            app.MapCache = estimateCache(results);
+            if batch
+                app.MapCache = app.VariableRuns(1).mapCache;   % 変数ごとの記憶（切り替えても使い回す）
+            else
+                app.MapCache = estimateCache(results);
+            end
             nFailed = nnz(results.table.note ~= "");
             if results.cancelled
                 status = sprintf(['一時中断しました：%d / %d 件を計算済み（%.0f 秒）。結果一覧には途中までの結果が' ...
@@ -561,6 +572,18 @@ classdef (Abstract) RunTab < appui.Core
                 status = sprintf("完了：%d 件を %.0f 秒で計算しました%s。", height(results.table), results.elapsedSeconds, ...
                     ternary(isempty(previous), "", "（一時中断の前と後の合計）"));
             end
+            if batch
+                nFailed = sum(arrayfun(@(run) nnz(run.baseResults.table.note ~= ""), app.VariableRuns));
+                nRows = sum(arrayfun(@(run) height(run.baseResults.table), app.VariableRuns));
+                status = sprintf("完了：%d 個の変数（%s）を、合わせて %d 件計算しました。", numel(app.VariableRuns), ...
+                    strjoin(string({app.VariableRuns.name}), "・"), nRows);
+                if numel(app.VariableRuns) < numel(app.VariableData) || results.cancelled || ...
+                        app.VariableRuns(end).baseResults.cancelled
+                    status = sprintf("一時中断しました：%d / %d 個の変数を計算しました（途中の変数は途中までの結果）。" + ...
+                        "一括の評価は続きから再開できないので、「評価を始める」で計算し直してください。", ...
+                        numel(app.VariableRuns), numel(app.VariableData));
+                end
+            end
             if nFailed > 0
                 status = status + sprintf(" うち %d 件は推定できませんでした（理由は「記録を見る…」）。", nFailed);
             end
@@ -569,8 +592,8 @@ classdef (Abstract) RunTab < appui.Core
             c.runStatus.Text = status;
             c.runStatus.FontColor = ternary(nFailed > 0, app.Palette.error, app.Palette.text);
             refreshResultControls(app);
-            c.resumeRun.Enable = onOff(results.cancelled);
-            c.extendRun.Enable = 'on';
+            c.resumeRun.Enable = onOff(results.cancelled && ~batch);
+            c.extendRun.Enable = onOff(~batch);   % 一括の評価には条件を足せない（評価を始めるで計算し直す）
             showRunButtons(app);
             app.TabGroup.SelectedTab = app.Tabs.results;
 
@@ -592,6 +615,14 @@ classdef (Abstract) RunTab < appui.Core
                 dialog.Message = sprintf('%d / %d 件（残り 約 %s）\n%s', done, total, durationText(remaining), message);
                 drawnow;
                 continueRun = ~dialog.CancelRequested;
+            end
+        end
+
+        function requireSingleVariable(app, actionName)
+            % 一括で推定する列の評価（Issue #14）は最初から計算する（続きから再開・条件の追加はできない）
+            if numel(app.VariableData) >= 2 || numel(app.VariableRuns) >= 2
+                error('alignest:batchVariables', ['複数の列を一括で評価するときは「%s」を使えません。' ...
+                    '「評価を始める」で最初から計算してください。'], actionName);
             end
         end
 
@@ -1254,21 +1285,5 @@ for r = 1:n
     rows(r, :) = {char(panelLabel), char(summary.component(r)), numberText(summary.sizeX(r), '%.3g'), ...
         numberText(summary.sizeY(r), '%.3g'), numberText(summary.differenceX(r), '%.3g'), ...
         numberText(summary.differenceY(r), '%.3g')};
-end
-end
-
-function cache = estimateCache(results)
-% 評価で求めた評価点の推定値（results.pointEstimates）を、マップ・散布図・推定値の表で使い回す記憶に入れる
-% （キーは 'Wafer|学習パターン|手法' の番号。推定をやり直さずに描ける）
-cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
-if ~isfield(results, "pointEstimates")
-    return
-end
-table_ = results.table;
-for k = 1:height(table_)
-    if ~isempty(results.pointEstimates{k})
-        cache(sprintf('%d|%d|%d', table_.unitIndex(k), table_.planIndex(k), table_.methodIndex(k))) = ...
-            results.pointEstimates{k};
-    end
 end
 end

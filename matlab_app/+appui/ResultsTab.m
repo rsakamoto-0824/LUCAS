@@ -328,6 +328,11 @@ classdef (Abstract) ResultsTab < appui.Core
             if isscalar(overallMetrics) && ismissing(overallMetrics) && ~isempty(defaultOverall)
                 overallMetrics = defaultOverall;
             end
+            if numel(app.VariableRuns) >= 2
+                % 一括で評価した変数は、すべての変数を1つのファイルに「変数」「単位」の列を付けて書き出す
+                alignest.exportVariableResults(variableRunsForExport(app), filePath, app.FilePath, overallMetrics, metrics);
+                return
+            end
             alignest.exportResults(app.Results, filePath, app.FilePath, overallMetrics, metrics);
         end
 
@@ -814,6 +819,49 @@ classdef (Abstract) ResultsTab < appui.Core
             if nargin < 3
                 scope = string(app.Controls.estimateScope.Value);
             end
+            if numel(app.VariableRuns) >= 2
+                exportVariableEstimates(app, filePath, scope);   % すべての変数を1つのファイルに（「変数」「単位」の列）
+                return
+            end
+            part = estimatesExportPart(app, scope);
+            alignest.exportEstimates(part.estimates, part.analysis, filePath, part.notes, ...
+                overlayPoints=part.overlayPoints, unit=part.spec.unit);
+        end
+
+        function exportVariableEstimates(app, filePath, scope)
+            % 一括で評価した変数の推定値と残差の検定を、1つのファイルに書き出す（どの変数も同じ手法・学習パターン・
+            % Wafer の範囲。表の先頭に「変数」「単位」の列を付け、見出しには単位を付けない）
+            nVariables = numel(app.VariableRuns);
+            parts = cell(nVariables, 1);
+            for k = 1:nVariables
+                parts{k} = withVariable(app, k, @() estimatesExportPart(app, scope));
+            end
+            estimates = cell(nVariables, 1);
+            [normality, anova] = deal(cell(nVariables, 1));
+            notes = ["一括で評価した変数", strjoin(string({app.VariableRuns.name}), "、"); ...
+                "見分け方", "「推定値」「残差の検定」の先頭の「変数」「単位」の列。計測値・推定値・残差は X の列（Y の列は空欄。" + ...
+                "列の名前の [nm] は読み戻しに使う固定の名前で、値の単位は「単位」の列）"];
+            for k = 1:nVariables
+                part = parts{k};
+                name = part.spec.name;
+                unit = part.spec.unit;
+                estimates{k} = [variableColumns(name, unit, height(part.estimates)), part.estimates];
+                normality{k} = [table(repmat(name, height(part.analysis.normality), 1), ...
+                    repmat(unit, height(part.analysis.normality), 1), 'VariableNames', ["variable", "unit"]), ...
+                    part.analysis.normality];
+                anova{k} = [table(repmat(name, height(part.analysis.anova), 1), repmat(unit, height(part.analysis.anova), 1), ...
+                    'VariableNames', ["variable", "unit"]), part.analysis.anova];
+                variableNotes = part.notes(~ismember(part.notes(:, 1), ["推定した値", "読み込んだファイル"]), :);
+                notes = [notes; "変数：" + name, "単位 " + alignest.unitSuffix(unit, "note"); ...
+                    [name + "：" + variableNotes(:, 1), variableNotes(:, 2)]]; %#ok<AGROW>
+            end
+            notes = [["読み込んだファイル", app.FilePath]; notes];
+            analysis = struct("normality", vertcatTables(normality), "anova", vertcatTables(anova));
+            alignest.exportEstimates(vertcat(estimates{:}), analysis, filePath, notes, unit="");
+        end
+
+        function part = estimatesExportPart(app, scope)
+            % 選んでいる変数の、書き出す推定値・残差の検定・説明（exportEstimatesTo）
             results = app.Results;
             if scope == "all"
                 selection = struct("methodIndex", 1:numel(results.methods), "groups", results.groups, ...
@@ -848,7 +896,8 @@ classdef (Abstract) ResultsTab < appui.Core
                 notes = [notes; "評価点の絞り込み", filterText + "（「推定値」シートの評価の行と検定。Overlay 残差のシートは" + ...
                     "絞り込まない）"];
             end
-            alignest.exportEstimates(estimates, analysis, filePath, notes, overlayPoints=overlayPoints, unit=spec.unit);
+            part = struct("estimates", estimates, "analysis", analysis, "notes", notes, "overlayPoints", overlayPoints, ...
+                "spec", spec);
         end
 
         function comparison = drawLayoutComparison(app, methodIndex, xAxis, errorBar)
@@ -1018,7 +1067,8 @@ classdef (Abstract) ResultsTab < appui.Core
     methods (Access = {?appui.Core})
         % ================= 3. 結果一覧 =================
         function buildResultsTab(app)
-            grid = uigridlayout(app.Tabs.results, [3, 1], 'RowHeight', {'fit', 'fit', '1x'}, 'Padding', 12, 'RowSpacing', 8);
+            grid = uigridlayout(app.Tabs.results, [4, 1], 'RowHeight', {0, 'fit', 'fit', '1x'}, 'Padding', 12, 'RowSpacing', 8);
+            buildVariableBar(app, grid, "results");   % 一括で評価した変数を選ぶ欄（一括のときだけ出す。Issue #14）
             % ボタンは右に 2 × 2 でまとめる（横に並べると、狭い窓で基準の手法の欄が無くなり、見出しが縦に長く折り返すため）
             controls = uigridlayout(grid, [3, 4], 'ColumnWidth', {260, 160, '1x', 'fit'}, 'Padding', 0, ...
                 'RowHeight', {'fit', 'fit', 0});
@@ -1716,6 +1766,7 @@ classdef (Abstract) ResultsTab < appui.Core
             c.correctionValueComparisonTable = uitable(comparisonGrid, 'RowName', {}, 'Data', table());
             c.correctionVarianceInfo = uilabel(varianceGrid, 'WordWrap', 'on', 'Text', app.CORRECTION_VARIANCE_NOTE);
             app.Controls = mergeStruct(app.Controls, c);
+            buildVariableCompareTab(app, groups(1));   % 「推定手法比較」の最後のタブ：変数の比較（Issue #14）
         end
 
         function showEstimatedCorrection(app)
@@ -2265,6 +2316,7 @@ classdef (Abstract) ResultsTab < appui.Core
         end
 
         function refreshResultControls(app)
+            refreshVariableControls(app);   % 一括で評価した変数の欄（一括でなければしまう）
             c = app.Controls;
             results = app.Results;
             labels = string({results.methods.label});
@@ -2477,6 +2529,9 @@ classdef (Abstract) ResultsTab < appui.Core
                 return
             end
             c = app.Controls;
+            if numel(app.VariableRuns) >= 2
+                showVariableSummary(app);   % 「集計」を変えたら変数の比較の表も
+            end
             metric = string(c.metric.Value);
             summary = alignest.summarizeResults(app.Results, metric, string(c.statistic.Value));
             data = cell(numel(summary.methodLabels), numel(summary.groups) + 1);
@@ -3521,5 +3576,20 @@ for b = 1:numel(value)
         low(b) = max(value(b) - min(column), 0);
         high(b) = max(max(column) - value(b), 0);
     end
+end
+end
+
+function columns = variableColumns(name, unit, rows)
+% 一括で評価した変数の表の先頭に付ける「変数」「単位」の列
+columns = table(repmat(string(name), rows, 1), repmat(string(unit), rows, 1), 'VariableNames', ["変数", "単位"]);
+end
+
+function stacked = vertcatTables(parts)
+% 空の表（行も列も無い）を除いて縦に積む（変数によって ANOVA の行が無いことがあるため）
+parts = parts(cellfun(@(part) width(part) > 2 && height(part) > 0, parts));
+if isempty(parts)
+    stacked = table();
+else
+    stacked = vertcat(parts{:});
 end
 end

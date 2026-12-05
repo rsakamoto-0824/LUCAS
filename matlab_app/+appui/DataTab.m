@@ -152,13 +152,24 @@ classdef (Abstract) DataTab < appui.Core
             mapping = currentMapping(app);
             options = currentDataOptions(app);
             invalidatePreparedData(app);
-            app.Data = alignest.prepareData(app.RawTable, mapping, validRadiusMm=options.validRadiusMm, ...
+            prepare = @(valueColumn) alignest.prepareData(app.RawTable, mapping, validRadiusMm=options.validRadiusMm, ...
                 coordinateUnits=options.coordinateUnits, excludeZeroMeasurements=options.excludeZeroMeasurements, ...
                 excludeUnmeasuredRecords=options.excludeUnmeasuredRecords, directionRule=options.directionRule, ...
                 invertDirection=options.invertDirection, directionOverrideShots=options.directionOverrideShots, ...
                 directionOverrideValues=options.directionOverrideValues, coordinateMode=options.coordinateMode, ...
-                valueColumn=options.valueColumn, excludeOutliers=options.excludeOutliers, outlierSigma=options.outlierSigma, ...
+                valueColumn=valueColumn, excludeOutliers=options.excludeOutliers, outlierSigma=options.outlierSigma, ...
                 outlierMethod=options.outlierMethod);
+            [batchColumns, batchUnits] = alignest.batchValueColumns(app.Settings.data);
+            if isempty(batchColumns)
+                app.Data = prepare(options.valueColumn);
+            else
+                % 一括で推定する列：列ごとに読み込む（列ごとに値の無い点が違うので、有効な点も列ごとに決まる）。
+                % 「推定する値」で選んでいる列（無ければ1つ目）を画面で使うデータにする
+                variableData = prepareVariableData(app, prepare, batchColumns, batchUnits);
+                active = max([find(batchColumns == options.valueColumn, 1), 1]);
+                app.VariableData = variableData;
+                app.Data = variableData(active).data;
+            end
             app.AppliedMapping = mapping;
             app.Settings.data = mergeStruct(app.Settings.data, options);
             summary = app.Data.summary;
@@ -171,7 +182,7 @@ classdef (Abstract) DataTab < appui.Core
                 sprintf("Mark 番号の水準：%s", strjoin(string(summary.markLevels), "、")); ...
                 "Scan 方向（Direction）：" + directionText(summary); ...
                 "その他の列（質的変数に選べる。型は値の中身から決めた）：" + attributeTypeText(summary); ...
-                summary.messages(:)];
+                summary.messages(:); variableDataLines(app)];
             app.Controls.summary.Value = cellstr(lines);
             labels = string({app.Data.units.label});
             app.Controls.layoutWafer.Items = cellstr(labels);
@@ -591,6 +602,11 @@ classdef (Abstract) DataTab < appui.Core
             c.valueUnit = uieditfield(valueGrid, 'text', 'Value', char(app.Settings.data.valueUnit), ...
                 'ValueChangedFcn', @(~, ~) app.onValueUnitChanged(), 'Tooltip', '1変数の単位（画面と Excel の表示だけ。換算はしません）');
             place(c.valueUnit, 1, 4);
+            % 一括で推定する列（Issue #14。文字と説明は refreshValueColumnsButton）。「推定する値」の欄を狭めないように、
+            % 単位の欄の下（Scan 方向の段の空いている所）に置く
+            c.valueColumnsButton = uibutton(fileGrid, 'Text', '複数の列…', 'ButtonPushedFcn', ...
+                @(~, ~) app.openValueColumnsDialog());
+            place(c.valueColumnsButton, 3, 4);
             radiusGrid = uigridlayout(fileGrid, [1, 2], 'ColumnWidth', {'fit', 90}, 'Padding', 0);
             place(radiusGrid, 2, 5);
             label(radiusGrid, '有効半径 [mm]', 1, 1);
@@ -1188,6 +1204,7 @@ classdef (Abstract) DataTab < appui.Core
 
         function invalidatePreparedData(app)
             app.Data = [];
+            app.VariableData = [];
             clearResults(app);
             clearTargetRun(app);
             highOrderInputChanged(app, "data");
@@ -1214,6 +1231,12 @@ classdef (Abstract) DataTab < appui.Core
             app.Settings.data.invertDirection = c.invertDirection.Value;
             c.invertDirection.Enable = onOff(app.Settings.data.directionRule ~= "none");
             app.Settings.data.coordinateMode = string(c.coordinateMode.Value);
+            if string(c.valueColumn.Value) ~= app.Settings.data.valueColumn
+                % 「推定する値」で列を選び直したら、一括で推定する列の選択は外す（1つの列か X・Y 成分の評価に戻す）
+                app.Settings.data.valueColumns = strings(1, 0);
+                app.Settings.data.valueUnits = strings(1, 0);
+                refreshValueColumnsButton(app);
+            end
             app.Settings.data.valueColumn = string(c.valueColumn.Value);
             c.valueUnit.Enable = onOff(app.Settings.data.valueColumn ~= "");
             if ~isempty(app.RawTable) && width(app.RawTable) > 0
@@ -1226,6 +1249,17 @@ classdef (Abstract) DataTab < appui.Core
         function onValueUnitChanged(app)
             % 1変数の単位（表示だけ）。読み込み直す必要はないので、計測値の図だけ描き直す
             app.Settings.data.valueUnit = string(strtrim(app.Controls.valueUnit.Value));
+            % 一括で推定する列なら、その列の単位も変える（読み込んだ列ごとのデータの単位も。評価の結果の単位は変えない）
+            [columns, ~] = alignest.batchValueColumns(app.Settings.data);
+            index = find(columns == app.Settings.data.valueColumn, 1);
+            if ~isempty(index)
+                position = find(string(app.Settings.data.valueColumns) == columns(index), 1);
+                app.Settings.data.valueUnits(position) = app.Settings.data.valueUnit;
+                if numel(app.VariableData) >= index
+                    app.VariableData(index).unit = app.Settings.data.valueUnit;
+                end
+                refreshValueColumnsButton(app);
+            end
             if ~isempty(app.Data)
                 drawPreview(app);
             end
@@ -1246,6 +1280,7 @@ classdef (Abstract) DataTab < appui.Core
             c.valueColumn.ItemsData = cellstr(["", columns]);
             c.valueColumn.Value = char(selected);
             c.valueUnit.Enable = onOff(selected ~= "");
+            refreshValueColumnsButton(app);
         end
 
         function mapping = currentMapping(app)
