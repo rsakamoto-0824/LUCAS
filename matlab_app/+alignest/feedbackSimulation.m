@@ -51,7 +51,7 @@ if ~options.fullMeasurement && (isempty(maps) || ~isstruct(maps))
     error('alignest:feedbackSimulation', '先に計測マップを作ってください。');
 end
 % 1・2. 並べて分ける
-order = waferOrder(wafers, options.order);
+order = alignest.waferOrder(wafers, options.order);
 nFb = splitCount(nWafers, options.splitKind, options.splitValue);
 fbIndex = order(1:nFb);
 verifyIndex = order(nFb + 1:end);
@@ -123,45 +123,6 @@ end
 result = struct("summary", summary, "assignment", assignment, "measurementRate", rate, "points", pointsAll, ...
     "description", splitText + "、" + mapText + "、" + modelText, "messages", messages, "options", options, ...
     "byLot", byLot);
-end
-
-function order = waferOrder(wafers, kind)
-% Wafer の並び（FB 側を前から取る）
-n = numel(wafers);
-inputOrder = (1:n).';
-switch kind
-    case "dateTime"
-        text = string({wafers.dateTime}).';
-        times = parseTimes(text);
-        seconds_ = posixtime(times);
-        seconds_(isnat(times)) = Inf;   % 読めない日時は後ろに
-        [~, order] = sortrows([seconds_, inputOrder]);
-    case "lot"
-        lots = string({wafers.lot}).';
-        [~, ~, lotRank] = unique(lots);
-        [~, order] = sortrows([lotRank, inputOrder]);
-    otherwise
-        order = inputOrder;
-end
-end
-
-function times = parseTimes(text)
-% 日時の文字を読む（よく使う形を順に試す。読めなければ NaT）
-FORMATS = ["yyyy/MM/dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy/MM/dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy/MM/dd", ...
-    "yyyy-MM-dd"];
-times = NaT(numel(text), 1);
-for format = FORMATS
-    missing_ = isnat(times) & strlength(text) > 0;
-    if ~any(missing_)
-        break
-    end
-    try
-        parsed = datetime(text(missing_), 'InputFormat', format);
-        times(missing_) = parsed;
-    catch
-        % この形では読めない（次の形を試す）
-    end
-end
 end
 
 function n = splitCount(total, kind, value)

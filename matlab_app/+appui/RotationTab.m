@@ -24,6 +24,8 @@ classdef (Abstract) RotationTab < appui.Core
         ROTATION_POINT_COLOR = [0.00, 0.45, 0.74]       % 分布・半径と指標の図の点・棒の色
         ROTATION_THRESHOLD_COLOR = [0.85, 0.20, 0.15]   % しきい値の線の色
         ROTATION_CUMULATIVE_COLOR = [0.93, 0.49, 0.13]  % 累積の線と累積率の半径の色
+        ROTATION_DESIGN_LOT_LIST_HEIGHT = 60   % 設計用の Lot を選ぶ一覧の高さ [px]（3行ほど見える）
+        ROTATION_DESIGN_DEFAULT_RATIO = 0.5    % 並び順で分けるときの設計用の割合の初期値
         ROTATION_PRIORITY_SHOTS_ERROR = '優先度 1 の Shot は shotNo（整数）を空白で区切って入れてください（例：12 40）。'
     end
 
@@ -125,23 +127,41 @@ classdef (Abstract) RotationTab < appui.Core
             onRotationSourceChanged(app);
         end
 
-        function variability = computeRotationVariability(app, level, shotStatistic)
-            %COMPUTEROTATIONVARIABILITY 「ばらつきを求める」：選んだ入力・対象の Wafer で、Shot・Mark ごとの Wafer 間の 3σ
-            %   （X・Y・長さ |v|）を求め、図と表に出す（alignest.markVariability）。
-            %   level："mark"・"shot"、shotStatistic："max"・"mean"（Shot ごとの代表値）。省略すると画面の選択。
+        function variability = computeRotationVariability(app, level, shotStatistic, options)
+            %COMPUTEROTATIONVARIABILITY 「ばらつきを求める」：選んだ入力・対象の Wafer を設計用と検証用に分け（Issue #13。
+            %   alignest.designValidationSplit）、設計用の Wafer だけで Shot・Mark ごとの Wafer 間の 3σ（X・Y・長さ |v|）を
+            %   求め、図と表に出す（alignest.markVariability）。検証用の Wafer は「検証する」で使う（計測マップの選定には使わない）。
+            %   level："mark"・"shot"、shotStatistic："max"・"mean"（Shot ごとの代表値）。省略・空なら画面の選択。
+            %   名前と値の組で設計用の分け方の欄を変えられる：designMode（"order"・"dateTime"・"lot"・"none"）・designOrder
+            %   （"dateTime"・"lot"・"input"）・designKind（"ratio"・"count"）・designValue・designBoundary（境の日時）・designLots。
+            arguments
+                app
+                level (1, 1) string = ""
+                shotStatistic (1, 1) string = ""
+                options.designMode (1, 1) string
+                options.designOrder (1, 1) string
+                options.designKind (1, 1) string
+                options.designValue (1, 1) double
+                options.designBoundary (1, 1) string
+                options.designLots string
+            end
             ensureTab(app, "rotation");   % まだ作っていないタブなら作る（画面の操作と同じに使えるように）
             c = app.Controls;
-            if nargin >= 2
+            if level ~= ""
                 c.rotationLevel.Value = char(level);
             end
-            if nargin >= 3
+            if shotStatistic ~= ""
                 c.rotationShotStatistic.Value = char(shotStatistic);
             end
+            setRotationDesignControls(app, options);
             updateRotationEnabled(app);
             [wafers, description] = rotationWafers(app);
-            variability = alignest.markVariability(wafers, level=string(c.rotationLevel.Value), ...
+            designOptions = rotationDesignOptions(app);
+            split = alignest.designValidationSplit(wafers, designOptions{:});
+            variability = alignest.markVariability(wafers(split.designIndex), level=string(c.rotationLevel.Value), ...
                 shotStatistic=string(c.rotationShotStatistic.Value));
-            variability.description = description;
+            variability.description = description + "。" + split.description;
+            variability.split = split;
             layoutUnit = rotationUnits(app);   % 図に描く Shot の枠（入力の1枚目の Wafer の Shot の配置）
             variability.shotCenters = unique([layoutUnit(1).shots.Xmm, layoutUnit(1).shots.Ymm], 'rows');
             variability.shotSizeMm = layoutUnit(1).shotSizeMm;
@@ -160,8 +180,13 @@ classdef (Abstract) RotationTab < appui.Core
             drawRotationMaps(app);
             showRotationRun(app);
             c.rotationOutputs.SelectedTab = c.rotationVariabilityTab;
-            c.rotationInfo.Text = char(sprintf("%s：%d Wafer、%s %d か所。", description, variability.nWafers, ...
-                ternary(variability.level == "shot", "Shot", "Mark"), height(variability.table)));
+            c.rotationInfo.Text = char(sprintf("%s：設計用 %d Wafer で %s %d か所のばらつきを求めました。", description, ...
+                variability.nWafers, ternary(variability.level == "shot", "Shot", "Mark"), height(variability.table)) + ...
+                " " + split.description + "。");
+            c.rotationDesignTable.Data = split.table;
+            c.rotationDesignInfo.Text = char(split.description + "。ばらつき・計測マップは設計用の Wafer だけで決め、" + ...
+                ternary(split.mode == "none", "同じ Wafer を「検証する」で FB 側・検証側に分けます。", ...
+                "検証用の Wafer を「検証する」で FB 側・検証側に分けます（全計測とも同じ検証用の Wafer で比べます）。"));
             updateRotationEnabled(app);
         end
 
@@ -354,12 +379,17 @@ classdef (Abstract) RotationTab < appui.Core
                 'splitValue', c.rotationSplitValue.Value, 'rotationLots', c.rotationLots.Value, ...
                 'model', string(c.rotationModel.Value), 'transferMethod', string(c.rotationTransferMethod.Value)};
             restore = busyPointer(app);   % 画面を出していないときは描き直さない
+            % 検証用の Wafer だけを FB 側と検証側に分ける（設計用の Wafer は計測マップの選定に使ったので使わない。Issue #13）
+            split = app.RotationVariability.split;
+            validation = app.RotationWafers(split.validationIndex);
             if c.rotationCompareFull.Value
-                full = alignest.feedbackSimulation(app.RotationWafers, [], app.Settings, simulationOptions{:}, ...
-                    'fullMeasurement', true);
+                full = alignest.feedbackSimulation(validation, [], app.Settings, simulationOptions{:}, ...
+                    'fullMeasurement', true);   % 同じ検証用の Wafer で、全点を計測した FB と比べる
+                full = withDesignSplit(full, split, app.RotationWafers);
                 addRotationHistory(app, full, "全計測");
             end
-            result = alignest.feedbackSimulation(app.RotationWafers, app.RotationMaps, app.Settings, simulationOptions{:});
+            result = alignest.feedbackSimulation(validation, app.RotationMaps, app.Settings, simulationOptions{:});
+            result = withDesignSplit(result, split, app.RotationWafers);
             addRotationHistory(app, result, "計測マップ");
             app.RotationRun = result;
             showRotationRun(app);
@@ -556,7 +586,7 @@ classdef (Abstract) RotationTab < appui.Core
             % 手順のボタンの行：決まった幅のボタンを左に寄せる（左の欄いっぱいに広げない）
             buttonRow = @(row) buttonRowGrid(left, row, app.ROTATION_BUTTON_WIDTH);
             sectionTitle('① 入力', 1);
-            inputGrid = uigridlayout(left, [5, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 5), 'Padding', 0);
+            inputGrid = uigridlayout(left, [7, 2], 'ColumnWidth', {'fit', '1x'}, 'RowHeight', repmat({'fit'}, 1, 7), 'Padding', 0);
             place(inputGrid, 2, 1);
             label(inputGrid, '入力', 1, 1);
             c.rotationSource = uidropdown(inputGrid, 'Items', {'1. データ読込の計測データ', '3. 結果一覧の評価の推定値', ...
@@ -572,7 +602,7 @@ classdef (Abstract) RotationTab < appui.Core
                 'ButtonPushedFcn', @(~, ~) app.onLoadRotationFile(), 'Tooltip', ['1行目が見出しの表（列の名前は自由）。' ...
                 '読んだ後で、右の「Excel・CSV の列」で Shot 中心の座標 [mm]・Shot 内の座標 [mm]・X・Y の値 [nm]（必須）と、' ...
                 'Wafer・LotID・DateTime・Operation・EqpId などの列を選びます。「1. データ読込」のデータは変えません。']);
-            place(c.rotationLoadFile, 5, [1, 2]);
+            place(c.rotationLoadFile, 7, [1, 2]);
             label(inputGrid, '手法', 2, 1);
             c.rotationMethod = uidropdown(inputGrid, 'Items', {'—'}, 'ItemsData', {0}, 'Enable', 'off', ...
                 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged());
@@ -586,6 +616,40 @@ classdef (Abstract) RotationTab < appui.Core
                 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged(), 'Tooltip', ['ばらつき・FB の検証に使う Wafer。' ...
                 'Operation・EqpId の列があれば、Operation ごと・装置ごと・その組ごとに分けて求められます。']);
             place(c.rotationGroup, 4, 2);
+            % 設計用・検証用の分け方（Issue #13）：ばらつき・計測マップは設計用の Wafer だけで決め、検証用の Wafer で検証する
+            label(inputGrid, '設計用の Wafer', 5, 1);
+            c.rotationDesignMode = uidropdown(inputGrid, 'Items', {'並び順で前から（割合・枚数）', '境の日時より前', ...
+                'Lot を選ぶ', '分けない（全 Wafer で設計・検証）'}, 'ItemsData', {'order', 'dateTime', 'lot', 'none'}, ...
+                'Value', 'order', 'ValueChangedFcn', @(~, ~) app.onRotationDesignChanged(), 'Tooltip', ['計測マップを設計する' ...
+                'Wafer（ばらつき・計測マップに使う）と、決めたマップを検証する Wafer（「検証する」で FB 側・検証側に分ける）を' ...
+                '先に分けます。検証用の値はマップの選定に入らないので、これからの Wafer での性能を見積もれます。分けない：' ...
+                '以前の版と同じく、すべての Wafer で設計し、同じ Wafer で検証します（性能を良く見積もることがあります）。']);
+            place(c.rotationDesignMode, 5, 2);
+            designGrid = uigridlayout(inputGrid, [3, 4], 'ColumnWidth', {'fit', '1x', 'fit', 70}, ...
+                'RowHeight', {'fit', 0, 0}, 'Padding', 0, 'RowSpacing', 4);
+            place(designGrid, 6, [1, 2]);
+            c.rotationDesignGrid = designGrid;
+            label(designGrid, '並び順', 1, 1);
+            c.rotationDesignOrder = uidropdown(designGrid, 'Items', {'日時（DateTime）の古い順', 'LotID の順', '読み込みの順'}, ...
+                'ItemsData', {'dateTime', 'lot', 'input'}, 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged(), ...
+                'Tooltip', 'Wafer を並べ、前から設計用にします（古い Wafer で設計し、新しい Wafer で検証する）。');
+            place(c.rotationDesignOrder, 1, 2);
+            c.rotationDesignKind = uidropdown(designGrid, 'Items', {'割合', '枚数'}, 'ItemsData', {'ratio', 'count'}, ...
+                'ValueChangedFcn', @(~, ~) app.onRotationDesignKindChanged(), 'Tooltip', '前から何割（何枚）を設計用にするか。');
+            place(c.rotationDesignKind, 1, 3);
+            c.rotationDesignValue = uieditfield(designGrid, 'numeric', 'Value', app.ROTATION_DESIGN_DEFAULT_RATIO, ...
+                'Limits', [0, Inf], 'ValueChangedFcn', @(~, ~) app.onRotationInputChanged());
+            place(c.rotationDesignValue, 1, 4);
+            label(designGrid, '境の日時', 2, 1);
+            c.rotationDesignBoundary = uieditfield(designGrid, 'text', 'Value', '', 'Placeholder', '例：2026/11/15 00:00', ...
+                'ValueChangedFcn', @(~, ~) app.onRotationInputChanged(), 'Tooltip', ['この日時より前の Wafer を設計用、' ...
+                'この日時から後の Wafer を検証用にします（年/月/日 時:分）。日時が読めない Wafer があると分けられません。']);
+            place(c.rotationDesignBoundary, 2, [2, 4]);
+            label(designGrid, '設計用の Lot', 3, 1);
+            c.rotationDesignLots = uilistbox(designGrid, 'Items', {}, 'Multiselect', 'on', 'Value', {}, ...
+                'ValueChangedFcn', @(~, ~) app.onRotationInputChanged(), 'Tooltip', ['選んだ LotID の Wafer を設計用、' ...
+                'ほかを検証用にします（Ctrl・Shift で複数）。']);
+            place(c.rotationDesignLots, 3, [2, 4]);
             c.rotationInputInfo = uilabel(left, 'WordWrap', 'on', 'FontColor', app.Palette.muted, 'UserData', "muted", ...
                 'Text', '');
             place(c.rotationInputInfo, 3, 1);
@@ -752,6 +816,13 @@ classdef (Abstract) RotationTab < appui.Core
             c.rotationSpreadAxes = [uiaxes(spreadAxes), uiaxes(spreadAxes)];
             axesPlaceholder(app, c.rotationSpreadAxes, '② の「ばらつきを求める」を押すと、ここに Shot・Mark ごとの 3σ が出ます。');
             c.rotationSpreadTable = uitable(spread, 'RowName', {}, 'Data', table());
+
+            % 設計用・検証用の Wafer（Issue #13）：ばらつきを求めたときの分け方と、Wafer ごとの役割
+            c.rotationDesignTab = uitab(outputs, 'Title', '設計用・検証用');
+            designOutput = uigridlayout(c.rotationDesignTab, [2, 1], 'RowHeight', {'fit', '1x'}, 'Padding', 6, 'RowSpacing', 6);
+            c.rotationDesignInfo = uilabel(designOutput, 'WordWrap', 'on', 'Text', ['② の「ばらつきを求める」を押すと、' ...
+                '計測マップを設計する Wafer と検証する Wafer の分け方がここに出ます。']);
+            c.rotationDesignTable = uitable(designOutput, 'RowName', {}, 'Data', table());
 
             c.rotationMapTab = uitab(outputs, 'Title', '計測マップ');
             mapsGrid = uigridlayout(c.rotationMapTab, [3, 1], 'RowHeight', {'fit', '1x', 120}, 'Padding', 6, 'RowSpacing', 6);
@@ -940,6 +1011,7 @@ classdef (Abstract) RotationTab < appui.Core
                 setChoices(c.rotationPlan, "—", {''});
             end
             refreshRotationGroups(app);
+            refreshRotationDesignControls(app);
             updateRotationEnabled(app);
         end
 
@@ -1477,6 +1549,8 @@ classdef (Abstract) RotationTab < appui.Core
             entry = struct("number", number, "kind", string(kind), "model", modelNames.(result.options.model), ...
                 "input", string(app.RotationVariability.description), ...
                 "description", result.description, "rate", result.measurementRate, ...
+                "nMeasured", sum(result.assignment.measured(result.assignment.role == "FB")), ...
+                "nValidation", nnz(ismember(result.assignment.role, ["FB", "検証"])), ...
                 "beforeX", pick("X", "before"), "beforeY", pick("Y", "before"), ...
                 "residualX", pick("X", "residual"), "residualY", pick("Y", "residual"), "result", result);
             if kind ~= "全計測"
@@ -1512,11 +1586,13 @@ classdef (Abstract) RotationTab < appui.Core
                 return
             end
             c.rotationHistoryTable.Data = table([history.number].', [history.kind].', [history.model].', ...
+                [history.nValidation].', [history.nMeasured].', ...
                 round(100 * [history.rate].', 1), round([history.beforeX].', 3), round([history.residualX].', 3), ...
                 round([history.beforeY].', 3), round([history.residualY].', 3), [history.input].', ...
-                [history.description].', 'VariableNames', ["番号", "種類", "補正のモデル", "FB 側の計測率 [%]", ...
-                "補正前 X", "補正残差 X", "補正前 Y", "補正残差 Y", "入力", "条件"]);
-            c.rotationHistoryTable.ColumnWidth = {50, 100, 130, 120, 80, 90, 80, 90, 200, 'auto'};
+                [history.description].', 'VariableNames', ["番号", "種類", "補正のモデル", "検証用 Wafer", ...
+                "FB 側で計測した点", "FB 側の計測率 [%]", ...
+                "補正前 X", "補正残差 X", "補正前 Y", "補正残差 Y", "入力（設計用・検証用）", "条件"]);
+            c.rotationHistoryTable.ColumnWidth = {50, 100, 130, 90, 120, 120, 80, 90, 80, 90, 260, 'auto'};
             drawRotationComparison(app);
         end
 
@@ -1618,6 +1694,82 @@ classdef (Abstract) RotationTab < appui.Core
             end
         end
 
+        function options = rotationDesignOptions(app)
+            % 画面の「設計用の Wafer」の欄を alignest.designValidationSplit の名前と値の組にする
+            c = app.Controls;
+            options = {'mode', string(c.rotationDesignMode.Value), 'order', string(c.rotationDesignOrder.Value), ...
+                'kind', string(c.rotationDesignKind.Value), 'value', c.rotationDesignValue.Value, ...
+                'boundary', string(c.rotationDesignBoundary.Value), 'lots', string(c.rotationDesignLots.Value)};
+        end
+
+        function setRotationDesignControls(app, options)
+            % computeRotationVariability の名前と値の組（designMode など）を画面の欄に入れる
+            c = app.Controls;
+            names = struct("designMode", "rotationDesignMode", "designOrder", "rotationDesignOrder", ...
+                "designKind", "rotationDesignKind", "designValue", "rotationDesignValue", ...
+                "designBoundary", "rotationDesignBoundary");
+            for name = string(fieldnames(options)).'
+                if name == "designLots"
+                    continue
+                end
+                value = options.(name);
+                if isstring(value)
+                    value = char(value);
+                end
+                c.(names.(name)).Value = value;
+            end
+            refreshRotationDesignControls(app);
+            if isfield(options, "designLots")
+                lots = reshape(string(options.designLots), 1, []);
+                unknown = lots(~ismember(lots, string(c.rotationDesignLots.Items)));
+                if ~isempty(unknown)
+                    error('alignest:designSplit', 'Lot「%s」は入力の Wafer にありません。', unknown(1));
+                end
+                c.rotationDesignLots.Value = cellstr(lots);
+            end
+        end
+
+        function refreshRotationDesignControls(app)
+            % 分け方に合わせて欄を出し分け、設計用の Lot の選択肢を入力の Wafer の LotID にする（選んでいた Lot は残す）
+            c = app.Controls;
+            mode = string(c.rotationDesignMode.Value);
+            heights = {0, 0, 0};
+            switch mode
+                case "order"
+                    heights{1} = 'fit';
+                case "dateTime"
+                    heights{2} = 'fit';
+                case "lot"
+                    heights{3} = app.ROTATION_DESIGN_LOT_LIST_HEIGHT;
+            end
+            c.rotationDesignGrid.RowHeight = heights;
+            units = rotationUnits(app);
+            lots = strings(1, 0);
+            if ~isempty(units) && isfield(units, "lotId")
+                lots = unique(string({units.lotId}));
+                lots = reshape(lots(lots ~= "" & ~ismissing(lots)), 1, []);
+            end
+            previous = string(c.rotationDesignLots.Value);
+            c.rotationDesignLots.Items = cellstr(lots);
+            c.rotationDesignLots.Value = cellstr(intersect(previous, lots, 'stable'));
+        end
+
+        function onRotationDesignChanged(app)
+            refreshRotationDesignControls(app);
+            onRotationInputChanged(app);
+        end
+
+        function onRotationDesignKindChanged(app)
+            % 割合なら 0.5、枚数なら入力の Wafer の半分を初期値にする
+            c = app.Controls;
+            if string(c.rotationDesignKind.Value) == "ratio"
+                c.rotationDesignValue.Value = app.ROTATION_DESIGN_DEFAULT_RATIO;
+            else
+                c.rotationDesignValue.Value = max(1, floor(numel(rotationUnits(app)) / 2));
+            end
+            onRotationInputChanged(app);
+        end
+
         function onRotationSourceChanged(app)
             refreshRotationChoices(app);
             onRotationInputChanged(app);
@@ -1634,6 +1786,7 @@ classdef (Abstract) RotationTab < appui.Core
             drawRotationAssignmentComparison(app);
             showRotationRun(app);
             app.Controls.rotationInfo.Text = '';
+            app.Controls.rotationDesignTable.Data = table();
             updateRotationEnabled(app);
         end
 
@@ -1648,8 +1801,8 @@ classdef (Abstract) RotationTab < appui.Core
                 c.rotationSplitValue.Value = 0.5;
             else
                 count = 1;
-                if ~isempty(app.RotationWafers)
-                    count = max(1, floor(numel(app.RotationWafers) / 2));
+                if ~isempty(app.RotationVariability) && isfield(app.RotationVariability, "split")
+                    count = max(1, floor(numel(app.RotationVariability.split.validationIndex) / 2));   % 検証用の半分
                 end
                 c.rotationSplitValue.Value = count;
             end
@@ -2046,6 +2199,23 @@ elseif ~isempty(shotNos)
     [~, nearest] = min(hypot(centers(:, 1) - point(1), centers(:, 2) - point(2)));
     shotNo = shotNos(nearest);
 end
+end
+
+function result = withDesignSplit(result, split, wafers)
+% 検証の結果に設計用・検証用の分け方を足す（説明の先頭と、FB 側・検証側の並びの表に設計用の Wafer の行。Issue #13）
+result.description = split.description + "。" + result.description;
+result.split = split;
+if split.mode == "none"
+    return
+end
+designIndex = split.designIndex;
+n = numel(designIndex);
+lots = string({wafers(designIndex).lot}).';
+lots(ismissing(lots)) = "";
+designRows = table(nan(n, 1), string({wafers(designIndex).label}).', lots, string({wafers(designIndex).dateTime}).', ...
+    repmat("設計（検証に使わない）", n, 1), nan(n, 1), zeros(n, 1), nan(n, 1), 'VariableNames', ...
+    result.assignment.Properties.VariableNames);
+result.assignment = [designRows; result.assignment];
 end
 
 function entry = waferEntry(unit, label, points)

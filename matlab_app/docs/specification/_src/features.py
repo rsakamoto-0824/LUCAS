@@ -487,6 +487,10 @@ SECTIONS = [
                 F("入力と対象", "計測データ・評価の推定値・未知の座標の推定値・6. で読み込んだ Excel・CSV・このタブで読む Excel・CSV から選び、"
                   "Operation・装置で絞る。",
                   "入力、「Excel・CSV を読み込む…」、対象", "—", "setRotationInput, rotationColumns"),
+                F("設計用・検証用の Wafer", "計測マップを設計する Wafer と検証する Wafer を先に分ける（並び順で前から割合・枚数、境の日時、Lot を選ぶ、"
+                  "分けない）。ばらつき・マップは設計用だけ、検証は検証用だけで FB 側・検証側に分ける。",
+                  "設計用の Wafer（分け方・並び順・割合・枚数・境の日時・Lot）", "設計用・検証用のタブ（Wafer ごとの役割）、枚数・期間・Lot の説明",
+                  "designValidationSplit, waferOrder"),
             ]),
             ("② 計算の粒度", [
                 F("ばらつきを求める", "同じ Shot・Mark の Wafer 間の 3σ（X・Y・長さ |v|）。Shot ごとは Mark の最大か平均（ボタンは ② の欄の下。青）。",

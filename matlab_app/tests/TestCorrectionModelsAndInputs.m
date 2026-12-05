@@ -180,7 +180,8 @@ classdef TestCorrectionModelsAndInputs < matlab.unittest.TestCase
             c = app.Controls;
             testCase.verifyEqual(string(c.rotationComputeVariability.Enable), "on");
             testCase.verifyTrue(contains(string(c.rotationInputInfo.Text), "6. Shot高次補正"));
-            variability = app.computeRotationVariability("mark", "max");
+            % 設計用・検証用に分けない（全 Wafer で設計・検証。以前と同じ。分け方は TestRotationDesignSplit で確かめる）
+            variability = app.computeRotationVariability("mark", "max", designMode="none");
             testCase.verifyEqual(variability.nWafers, numel(data.units));
             testCase.verifyTrue(contains(variability.description, "6. Shot高次補正"));
             % 「ばらつきを求める」と「計測マップを作る」は同じ色（2026-12 にそろえた）
