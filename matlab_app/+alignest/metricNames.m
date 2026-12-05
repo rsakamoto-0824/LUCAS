@@ -37,7 +37,8 @@ labels = [labels, "RMSE [nm]（平均値を推定値にした場合）", "改善
 if spec.scalar
     keep = ~endsWith(names, ["_X", "_Y"]);
     names = names(keep);
-    labels = replace(labels(keep), ["（X・Y 合計）", "[nm]"], ["（" + spec.name + "）", "[" + spec.unit + "]"]);
+    labels = replace(labels(keep), "（X・Y 合計）", "（" + spec.name + "）");
+    labels = replace(replace(labels, " [nm]", alignest.unitSuffix(spec.unit)), "[nm]", strtrim(alignest.unitSuffix(spec.unit)));
     includeOverlay = false;   % 1変数では Overlay 補正を評価しない
 end
 if includeOverlay

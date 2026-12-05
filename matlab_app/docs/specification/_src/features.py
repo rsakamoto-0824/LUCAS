@@ -50,7 +50,7 @@ SECTIONS = [
                   "座標の定義（shotMark・absolute）", "解析座標 x = Xmm + markXmm", "prepareData"),
                 F("推定する値", "X・Y 成分（measX・measY）か、ファイルの1つの列（膜厚・線幅など）を1変数として推定する。"
                   "1変数では RT モデル・Overlay 補正の評価・矢印の図を使わない。",
-                  "推定する値、値の単位", "1変数の指標名（例：RMSE [nm]（Thickness_nm））", "valueSpec, prepareData"),
+                  "推定する値、値の単位（初期値は空欄＝単位を付けない）", "1変数の指標名（例：RMSE [µm]（CD）、単位が空欄なら RMSE（CD））", "valueSpec, unitSuffix, prepareData"),
                 F("有効半径", "Wafer 中心からの半径がこの値以上の点を除く（初期値 150 mm）。", "有効半径 [mm]",
                   "除いた行の数（読み込み結果）", "prepareData"),
                 F("Scan 方向の付与", "Direction の列が無い・空の行に、規則で Scan 方向 1・2 を付ける（一筆書き（初期値）・"

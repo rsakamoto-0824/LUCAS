@@ -242,7 +242,7 @@ classdef (Abstract) MapTab < appui.Core
             end
             colorTitle = "";
             if spec.scalar
-                colorTitle = spec.name + " [" + spec.unit + "]";
+                colorTitle = spec.name + alignest.unitSuffix(spec.unit);
             end
             ellipseSigma = ternary(mode == "vector", c.mapEllipse.Value, 0);
             suffix = ternary(view == "shot", sprintf("（Shot %d）", c.mapShot.Value), "（Shot を重ねる）");
@@ -383,11 +383,11 @@ classdef (Abstract) MapTab < appui.Core
             column = 1 + (mode == "Y");
             finite = values(isfinite(values(:, column)), column);
             colorRange = [0, max([finite; eps])];
-            unitText = spec.unit + "²";
+            unitText = alignest.unitSuffix(spec.unit, "squared");   % " [nm²]"（単位が無ければ ""）
             frame = mapFrameOptions(app, f);
             titleText = ternary(f.isGroup, "推定の分散の平均", "推定の分散") + axisText + "（GPR）";
             alignest.plot.waferMap(ax, f.points, values, mode=mode, colorRange=colorRange, ...
-                colorTitle="分散 [" + unitText + "]", trainPoints=f.trainPoints, titleText=titleText, ...
+                colorTitle="分散" + unitText, trainPoints=f.trainPoints, titleText=titleText, ...
                 waferRadiusMm=app.Results.settings.data.waferRadiusMm, markerSize=c.mapMarkerSize.Value, ...
                 markerShape=c.mapMarkerShape.Value, shotCenters=frame.centers, shotSizeMm=frame.sizeMm, ...
                 shotDirections=frame.directions, ringRadiiMm=frame.rings, scanStyle=scanStyle(app), ...
@@ -396,10 +396,10 @@ classdef (Abstract) MapTab < appui.Core
             ax.Visible = 'on';   % 作り直した図を確実に見せる（画面を出していないときも）
             means = mean(f.variance, 1, 'omitnan');
             if spec.scalar
-                note = sprintf("｜推定の分散（GPR）：平均 %.3g %s", means(1), unitText);
+                note = sprintf("｜推定の分散（GPR）：平均 %.3g%s", means(1), unitText);
             else
-                note = sprintf("｜推定の分散（GPR）：平均 X %.3g・Y %.3g %s（標準偏差 X %.3g・Y %.3g %s）", means(1), ...
-                    means(2), unitText, sqrt(means(1)), sqrt(means(2)), spec.unit);
+                note = sprintf("｜推定の分散（GPR）：平均 X %.3g・Y %.3g%s（標準偏差 X %.3g・Y %.3g%s）", means(1), ...
+                    means(2), unitText, sqrt(means(1)), sqrt(means(2)), alignest.unitSuffix(spec.unit, "value"));
             end
         end
 
@@ -434,7 +434,7 @@ classdef (Abstract) MapTab < appui.Core
             spec = resultSpec(app);
             colorTitle = "";
             if spec.scalar
-                colorTitle = spec.name + " [" + spec.unit + "]";
+                colorTitle = spec.name + alignest.unitSuffix(spec.unit);
             end
             frame = mapFrameOptions(app, f);
             ellipseSigma = c.mapEllipse.Value * f.isGroup;
@@ -638,10 +638,11 @@ classdef (Abstract) MapTab < appui.Core
                 rows = table_(ismember(table_.unitIndex, option.unitIndex) & table_.plan == planLabel & ...
                     table_.methodIndex == m, :);
                 f.rmse = mean(rows.RMSE_XY, 'omitnan');
-                f.info = sprintf(['%s｜%s｜%s｜平均した Wafer %d 枚%s｜座標ごとに Wafer 間で平均（楕円は Wafer 間の' ...
-                    'ばらつき、色は X・Y の相関係数の絶対値 |r|）｜Wafer ごとの RMSE（X・Y）の平均 %.3f nm'], option.label, ...
+                averageNote = ternary(resultSpec(app).scalar, "座標ごとに Wafer 間で平均", ...
+                    "座標ごとに Wafer 間で平均（楕円は Wafer 間のばらつき、色は X・Y の相関係数の絶対値 |r|）");
+                f.info = sprintf('%s｜%s｜%s｜平均した Wafer %d 枚%s｜%s｜%s', option.label, ...
                     planLabel, method.label, numel(pointsList), ternary(skipped > 0, sprintf("（使えなかった Wafer %d 枚）", ...
-                    skipped), ""), f.rmse);
+                    skipped), ""), averageNote, meanRmseText(app, f.rmse));
                 f = addWorstValues(app, f, rows);
                 f.ok = true;
                 return
@@ -674,8 +675,9 @@ classdef (Abstract) MapTab < appui.Core
                     row.RMSE_XY, row.RMSE_X, row.RMSE_Y, row.R2_XY, maeText, row.improveMeanPct_XY);
                 spec = alignest.valueSpec(settings.data);
                 if spec.scalar
-                    metricsText = sprintf("RMSE（%s）%.3f %s｜R² %.3f｜MAE %.3f %s｜平均値に対する改善率 %.1f%%", spec.name, ...
-                        row.RMSE_XY, spec.unit, row.R2_XY, row.MAE_XY, spec.unit, row.improveMeanPct_XY);
+                    unitValue = alignest.unitSuffix(spec.unit, "value");
+                    metricsText = sprintf("RMSE（%s）%.3f%s｜R² %.3f｜MAE %.3f%s｜平均値に対する改善率 %.1f%%", spec.name, ...
+                        row.RMSE_XY, unitValue, row.R2_XY, row.MAE_XY, unitValue, row.improveMeanPct_XY);
                 end
             end
             outlierText = "";
@@ -769,10 +771,16 @@ classdef (Abstract) MapTab < appui.Core
             end
             rows = rowsOf(results.table, option, planLabel, m);
             f.rmse = mean(rows.RMSE_XY, 'omitnan');
-            f.info = sprintf("%s｜%s｜%s｜Excel から読み込んだ推定値（Wafer %d 枚）｜Wafer ごとの RMSE（X・Y）の平均 %.3f nm", ...
-                option.label, planLabel, method.label, numel(pointsList), f.rmse);
+            f.info = sprintf("%s｜%s｜%s｜Excel から読み込んだ推定値（Wafer %d 枚）｜%s", ...
+                option.label, planLabel, method.label, numel(pointsList), meanRmseText(app, f.rmse));
             f = addWorstValues(app, f, rows);
             f.ok = true;
+        end
+
+        function text = meanRmseText(app, rmse)
+            % 平均の図の説明に書く「Wafer ごとの RMSE の平均」（1変数は列の名前と単位。単位が空欄なら数だけ）
+            spec = resultSpec(app);
+            text = sprintf("Wafer ごとの RMSE（%s）の平均 %.3f%s", spec.name, rmse, alignest.unitSuffix(spec.unit, "value"));
         end
 
         function f = addWorstValues(app, f, rows)
@@ -787,14 +795,15 @@ classdef (Abstract) MapTab < appui.Core
                 if isempty(worst) || ~isfinite(worst)
                     return
                 end
-                f.titles(3) = f.titles(3) + newline + sprintf("|残差| のワースト %.3f %s・95%%値 %.3f %s", worst, ...
-                    spec.unit, alignest.stats.percentile(magnitude, app.WORST_PERCENT), spec.unit);
-                f.info = f.info + sprintf("｜残差：ワースト値 %.3f %s、95%%値 %.3f %s", worst, spec.unit, ...
-                    alignest.stats.percentile(magnitude, app.WORST_PERCENT), spec.unit);
+                unitValue = alignest.unitSuffix(spec.unit, "value");
+                f.titles(3) = f.titles(3) + newline + sprintf("|残差| のワースト %.3f%s・95%%値 %.3f%s", worst, ...
+                    unitValue, alignest.stats.percentile(magnitude, app.WORST_PERCENT), unitValue);
+                f.info = f.info + sprintf("｜残差：ワースト値 %.3f%s、95%%値 %.3f%s", worst, unitValue, ...
+                    alignest.stats.percentile(magnitude, app.WORST_PERCENT), unitValue);
                 if f.isGroup && height(rows) > 0
-                    f.info = f.info + sprintf("｜Wafer ごとの RMSE：ワースト値 %.3f %s、95%%値 %.3f %s", ...
-                        max(rows.RMSE_XY, [], 'omitnan'), spec.unit, ...
-                        alignest.stats.percentile(rows.RMSE_XY, app.WORST_PERCENT), spec.unit);
+                    f.info = f.info + sprintf("｜Wafer ごとの RMSE（%s）：ワースト値 %.3f%s、95%%値 %.3f%s", spec.name, ...
+                        max(rows.RMSE_XY, [], 'omitnan'), unitValue, ...
+                        alignest.stats.percentile(rows.RMSE_XY, app.WORST_PERCENT), unitValue);
                 end
                 return
             end

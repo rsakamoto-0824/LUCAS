@@ -449,6 +449,7 @@ classdef (Abstract) DataTab < appui.Core
                     pValueText(r.p), numberText(r.etaSquared, '%.3f'), char(r.verdict), char(r.levelSummary)};
             end
             c.interactionMainTable.Data = rows;
+            c.interactionMainTable.ColumnName{8} = char("水準ごとの平均" + alignest.unitSuffix(spec.unit) + "（点数）");
             tests = analysis.tests;
             rows = cell(height(tests), 9);
             for k = 1:height(tests)
@@ -510,7 +511,7 @@ classdef (Abstract) DataTab < appui.Core
                 end
                 text = parts + "。Wafer ごとの回帰係数：全体 Shift・Wafer 倍率・Wafer 回転（Shot ごとの n 点の平均を Shot 中心の" + ...
                     "座標に当てはめる）と、Shot 倍率・Shot 回転（それを除いた値を Shot 内の座標に当てはめる）。上の段は Wafer、" + ...
-                    "下の段は Shot の成分で、残留はそれぞれの回帰残差の 3σ。倍率・回転の単位は " + result.unitLabel + "/mm。" + helpReference(isPro(app), "式はヘルプ。");
+                    "下の段は Shot の成分で、残留はそれぞれの回帰残差の 3σ。倍率・回転の単位は " + ternary(result.unitLabel == "", "1", result.unitLabel) + "/mm。" + helpReference(isPro(app), "式はヘルプ。");
             else
                 if result.hasOperation
                     parts = parts + "、Operation ごとの棒";
@@ -1320,14 +1321,14 @@ classdef (Abstract) DataTab < appui.Core
                 c.previewAxesGrid.ColumnWidth = {'1x', 0, 0};
                 common{find(strcmp(common, 'ellipseSigma')) + 1} = 0;
                 alignest.plot.waferMap(c.previewAxes(1), points, values, common{:}, mode="X", ...
-                    colorRange=valueRange(values(:, 1)), colorTitle=spec.name + " [" + spec.unit + "]", ...
+                    colorRange=valueRange(values(:, 1)), colorTitle=spec.name + alignest.unitSuffix(spec.unit), ...
                     markerSize=c.previewMarkerSize.Value, markerShape=c.previewMarkerShape.Value, ...
                     titleText=ternary(option.isGroup, spec.name + " の平均", spec.name));
                 set(c.previewAxes(1), 'Visible', 'on');
                 styleAxes(app, c.previewAxes(1), app.AXES_FONT_SIZE);
                 arrayfun(@(ax) cla(ax, 'reset'), c.previewAxes(2:3));
                 set(c.previewAxes(2:3), 'Visible', 'off');
-                c.previewInfo.Text = sprintf('%s（1変数）を色で描いています（単位 %s）。', spec.name, spec.unit);
+                c.previewInfo.Text = sprintf('%s（1変数）を色で描いています（単位 %s）。', spec.name, alignest.unitSuffix(spec.unit, "note"));
                 return
             end
             c.previewAxesGrid.ColumnWidth = {'1x', '1x', '1x'};

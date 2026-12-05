@@ -57,7 +57,7 @@ if showVariance
     if options.spec.scalar
         axisText = "";
     end
-    colorTitle = "分散" + axisText + " [" + options.spec.unit + "²]";
+    colorTitle = "分散" + axisText + alignest.unitSuffix(options.spec.unit, "squared");
     if isempty(finite)
         options.titleText = options.titleText + newline + "（推定の分散は GPR の手法だけ）";
     else
@@ -69,7 +69,7 @@ elseif options.spec.scalar
     if ~isempty(finite)
         colorRange = [min(finite), max(finite)];
     end
-    colorTitle = options.spec.name + " [" + options.spec.unit + "]";
+    colorTitle = options.spec.name + alignest.unitSuffix(options.spec.unit);
 end
 alignest.plot.waferMap(ax, points, values, mode=options.mode, scaleMmPerNm=alignest.plot.vectorScale(values), ...
     colorLimit=colorLimit, colorRange=colorRange, colorTitle=colorTitle, trainPoints=result.trainXY, ...

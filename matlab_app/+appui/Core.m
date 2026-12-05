@@ -1026,12 +1026,12 @@ classdef (Abstract) Core < handle
                 share = rows.sigma3;   % 全体の行は全体の 3σ
                 share(rows.component ~= "全体") = rows.sigma3Share(rows.component ~= "全体");
                 values = table(round(share, 4), round(rows.sigma3, 4), 'VariableNames', ...
-                    ["3σ の配分 [" + unitText + "]", "単独の 3σ [" + unitText + "]"]);
+                    ["3σ の配分" + alignest.unitSuffix(unitText), "単独の 3σ" + alignest.unitSuffix(unitText)]);
             elseif quantity == "sigma3Each"
                 % 段・成分ごとに分散を分けてから 3√（分散）にした値（足しても全体の 3σ にならない）
-                values = table(round(rows.sigma3, 4), 'VariableNames', "3σ（3√分散） [" + unitText + "]");
+                values = table(round(rows.sigma3, 4), 'VariableNames', "3σ（3√分散）" + alignest.unitSuffix(unitText));
             else
-                values = table(round(rows.variance, 4), 'VariableNames', "分散 [" + unitText + "²]");
+                values = table(round(rows.variance, 4), 'VariableNames', "分散" + alignest.unitSuffix(unitText, "squared"));
             end
             table_.Data = [front, values, table(round(rows.percent, 1), rows.n, 'VariableNames', ["分散の割合 [%]", "点の数"])];
             removeStyle(table_);
@@ -1054,10 +1054,12 @@ classdef (Abstract) Core < handle
             nWafers = numel(result.wafers);
             nAxes = numel(result.axes);
             nComponents = numel(result.components);
-            % 単位：全体 Shift と残留（回帰残差の 3σ）は値の単位、倍率・回転は 値の単位/mm（座標は mm）
-            units = repmat(result.unitLabel + "/mm", 1, nComponents);
-            units(result.components == "全体 Shift" | contains(result.components, "残留") | ...
-                contains(result.components, "3σ")) = result.unitLabel;
+            % 単位：全体 Shift と残留（回帰残差の 3σ）は値の単位、倍率・回転は 値の単位/mm（座標は mm）。
+            % 1変数で単位が空欄なら、値の単位の成分は単位を付けず、倍率・回転は 1/mm にする
+            perMm = ternary(result.unitLabel == "", "1", result.unitLabel) + "/mm";
+            unitSuffixes = repmat(" [" + perMm + "]", 1, nComponents);
+            unitSuffixes(result.components == "全体 Shift" | contains(result.components, "残留") | ...
+                contains(result.components, "3σ")) = alignest.unitSuffix(result.unitLabel);
             values = nan(nWafers, nComponents, nAxes);
             counts = zeros(nWafers, nAxes);
             for a = 1:nAxes
@@ -1085,7 +1087,7 @@ classdef (Abstract) Core < handle
             for j = 1:numel(shown)
                 k = shown(j);
                 alignest.plot.coefficientSeries(drawAxes(j), reshape(values(:, k, :), nWafers, nAxes), result.axes, ...
-                    result.components(k) + " [" + units(k) + "]", categories=result.waferCategories, showLegend=false);
+                    result.components(k) + unitSuffixes(k), categories=result.waferCategories, showLegend=false);
             end
             set(drawAxes, 'Visible', 'on');
             styleAxes(app, drawAxes, app.AXES_FONT_SIZE);
@@ -1111,7 +1113,7 @@ classdef (Abstract) Core < handle
                 picked = values(sub2ind(size(values), waferIndex(:), repmat(k, numel(waferIndex), 1), axisIndex(:)));
                 columns{k} = round(reshape(picked, [], 1), COEFFICIENT_DIGITS, 'significant');   % Wafer が1枚でも列にする
             end
-            coefficients = table(columns{:}, 'VariableNames', result.components + " [" + units + "]");
+            coefficients = table(columns{:}, 'VariableNames', result.components + unitSuffixes);
             table_.Data = [front, coefficients, ...
                 table(reshape(counts(sub2ind(size(counts), waferIndex(:), axisIndex(:))), [], 1), 'VariableNames', "点の数")];
             removeStyle(table_);

@@ -43,7 +43,7 @@ hold(ax, 'off');
 grid(ax, 'on');
 box(ax, 'on');
 xlabel(ax, variableLabel, 'Interpreter', 'none');
-ylabel(ax, "残差 [" + unit + "]");
+ylabel(ax, "残差" + alignest.unitSuffix(unit));
 title(ax, sprintf("%s（r = %.3f、p = %s、%d 点）", titleText, summary.r, pText(summary.p), summary.n), ...
     'Interpreter', 'none');
 legend(ax, 'Location', 'best', 'Box', 'off', 'FontSize', 9);

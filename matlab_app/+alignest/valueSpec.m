@@ -5,15 +5,15 @@ function spec = valueSpec(dataSettings)
 %   （計測値は marks.measX）、Y 成分は使わない（marks.validY がすべて false）。X・Y を合わせた指標（RMSE_XY など）は、
 %   Y が無いのでその1変数の指標と同じになる。
 %   spec.scalar：1変数なら true、spec.name：値の名前（2成分は "X・Y"、1変数は列の名前）、spec.unit：単位
-%   （2成分は "nm"、1変数は settings.data.valueUnit）、spec.components：使う成分（["X", "Y"] または "X"）、
+%   （2成分は "nm"、1変数は settings.data.valueUnit。空なら ""＝単位を出さない。alignest.unitSuffix で付ける）、spec.components：使う成分（["X", "Y"] または "X"）、
 %   spec.labels：成分の表示名（["X", "Y"] または列の名前）、spec.combinedLabel：合わせた指標の表示名
 %   （"X・Y 合計" または列の名前）。
 column = "";
-unit = "nm";
+unit = "";   % 1変数で単位を書いていなければ単位なし（以前は nm と出していた）
 if isfield(dataSettings, "valueColumn")
     column = strtrim(string(dataSettings.valueColumn));
 end
-if isfield(dataSettings, "valueUnit") && strtrim(string(dataSettings.valueUnit)) ~= ""
+if isfield(dataSettings, "valueUnit")
     unit = strtrim(string(dataSettings.valueUnit));
 end
 if column == ""

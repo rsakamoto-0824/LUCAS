@@ -21,7 +21,7 @@ for k = 1:numel(samples)
     end
 end
 hold(ax, 'off');
-xlabel(ax, "値 [" + unit + "]");
+xlabel(ax, "値" + alignest.unitSuffix(unit));
 ylabel(ax, '割合（区間ごと、合計 1）');
 title(ax, titleText, 'Interpreter', 'none');
 grid(ax, 'on');

@@ -37,7 +37,7 @@ if isfile(filePath)
 end
 items = ["作成日時"; "点の数"; "推定値"; "外挿"; "Wafer の外"; notes(:, 1)];
 values = [string(datetime('now', 'Format', 'yyyy/MM/dd HH:mm:ss')); string(height(estimates)); ...
-    "学習データ（計測値）から推定した値 [nm]。Wafer 上の座標は x = FieldPosX + TargetPosX、y = FieldPosY + TargetPosY [mm]。"; ...
+    "学習データ（計測値）から推定した値" + alignest.unitSuffix(spec.unit) + "。Wafer 上の座標は x = FieldPosX + TargetPosX、y = FieldPosY + TargetPosY [mm]。"; ...
     "学習点を囲む凸包の外にある点を「外挿」とする（凸包の外への距離が「学習範囲の外」）。学習点から離れるほど" + ...
     "推定値は信頼できない。学習に無い Mark 番号の点は、Mark 番号の効果を全 Mark の平均として推定する。"; ...
     "300 mm Wafer の外（半径 150 mm 以上）の点は推定の対象外とし、推定値を X・Y とも 0 にした。"; notes(:, 2)];
@@ -64,12 +64,12 @@ if any(string(estimates.Properties.VariableNames) == "varianceX") && any(isfinit
         ["推定の分散X[nm2]", "推定の分散Y[nm2]"]);
     if spec.scalar
         sheet = removevars(sheet, "推定の分散Y[nm2]");
-        sheet.Properties.VariableNames{'推定の分散X[nm2]'} = char("推定の分散[" + spec.unit + "2]");
+        sheet.Properties.VariableNames{'推定の分散X[nm2]'} = char("推定の分散" + strtrim(alignest.unitSuffix(spec.unit, "squared")));
     end
 end
 if spec.scalar
     sheet = removevars(sheet, "推定値Y[nm]");
-    sheet.Properties.VariableNames{'推定値X[nm]'} = char("推定値 " + spec.name + "[" + spec.unit + "]");
+    sheet.Properties.VariableNames{'推定値X[nm]'} = char("推定値 " + spec.name + strtrim(alignest.unitSuffix(spec.unit)));
 end
 sheet = addCorrectionColumns(sheet, estimates, overlay);
 writetable(sheet, filePath, 'Sheet', '推定値');

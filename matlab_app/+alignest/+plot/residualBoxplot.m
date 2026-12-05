@@ -1,8 +1,9 @@
-function summary = residualBoxplot(ax, levels, residual, titleText, methods)
+function summary = residualBoxplot(ax, levels, residual, titleText, methods, unit)
 %RESIDUALBOXPLOT 質的変数の水準ごとの残差の箱ひげ図（ANOVA で比べる水準の違いを見る）。
 %   summary = alignest.plot.residualBoxplot(ax, levels, residual, titleText)
 %   summary = alignest.plot.residualBoxplot(ax, levels, residual, titleText, methods)   % 手法を比べる
-%   levels は点ごとの水準（文字列。"" の点は除く）、residual は残差 [nm]（NaN の点は除く）。
+%   summary = alignest.plot.residualBoxplot(ax, levels, residual, titleText, methods, unit)   % 縦軸の単位（省略時は nm、空なら出さない）
+%   levels は点ごとの水準（文字列。"" の点は除く）、residual は残差（NaN の点は除く）。
 %   箱は四分位範囲、中の線は中央値、ひげは箱から 1.5 × 四分位範囲までの点、外の点は外れ値（MATLAB の boxchart）。
 %   ANOVA は平均を比べるので、水準ごとの平均を ◆ で重ねる。水準は数字なら数の順、それ以外は名前の順。
 %   methods（点ごとの手法の名前）に2つ以上の手法があると、水準ごとに手法を色分けして並べる（◆ は描かない）。
@@ -13,9 +14,13 @@ MAX_LABEL_ROTATION_LEVELS = 6;   % 水準がこれより多いときは横軸の
 levels = string(levels(:));
 residual = double(residual(:));
 use = levels ~= "" & isfinite(residual);
-if nargin < 5
+if nargin < 5 || isempty(methods)
     methods = strings(size(levels));
 end
+if nargin < 6
+    unit = "nm";
+end
+yLabelText = char("残差" + alignest.unitSuffix(unit));
 methods = string(methods(:));
 levels = levels(use);
 residual = residual(use);
@@ -28,7 +33,7 @@ if all(isfinite(numbers))
 end
 methodNames = unique(methods, 'stable');
 if numel(methodNames) >= 2
-    summary = drawByMethod(ax, levels, residual, methods, names, methodNames, titleText, MAX_LABEL_ROTATION_LEVELS);
+    summary = drawByMethod(ax, levels, residual, methods, names, methodNames, titleText, MAX_LABEL_ROTATION_LEVELS, yLabelText);
     return
 end
 n = arrayfun(@(name) nnz(levels == name), names);
@@ -50,7 +55,7 @@ yline(ax, 0, ':', 'Color', [0.5, 0.5, 0.5], 'HandleVisibility', 'off');   % ラ�
 hold(ax, 'off');
 grid(ax, 'on');
 box(ax, 'on');
-ylabel(ax, '残差 [nm]');
+ylabel(ax, yLabelText);
 xlabel(ax, '水準（点数）');
 if numel(names) > MAX_LABEL_ROTATION_LEVELS
     ax.XTickLabelRotation = 45;
@@ -59,7 +64,7 @@ title(ax, titleText, 'Interpreter', 'none');
 legend(ax, 'Location', 'northeast', 'Box', 'off', 'FontSize', 9);
 end
 
-function summary = drawByMethod(ax, levels, residual, methods, names, methodNames, titleText, maxLevels)
+function summary = drawByMethod(ax, levels, residual, methods, names, methodNames, titleText, maxLevels, yLabelText)
 % 水準ごとに手法を色分けして並べる（boxchart の GroupByColor）
 rows = cell(0, 1);
 for m = 1:numel(methodNames)
@@ -83,7 +88,7 @@ yline(ax, 0, ':', 'Color', [0.5, 0.5, 0.5], 'HandleVisibility', 'off');
 hold(ax, 'off');
 grid(ax, 'on');
 box(ax, 'on');
-ylabel(ax, '残差 [nm]');
+ylabel(ax, yLabelText);
 xlabel(ax, '水準');
 if numel(names) > maxLevels
     ax.XTickLabelRotation = 45;

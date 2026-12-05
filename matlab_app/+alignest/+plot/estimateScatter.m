@@ -79,14 +79,14 @@ hold(ax, 'off');
 axis(ax, 'square');
 grid(ax, 'on');
 box(ax, 'on');
-xlabel(ax, names(1) + " [" + unit + "]");
-ylabel(ax, names(2) + " [" + unit + "]");
+xlabel(ax, names(1) + alignest.unitSuffix(unit));
+ylabel(ax, names(2) + alignest.unitSuffix(unit));
 if options.compactTitle
     title(ax, [titleText; sprintf("r² = %.3f、傾き %.3f、RMSE %.3f（%d 点）", summary.r2, summary.slope, summary.rmse, ...
         summary.n)], 'Interpreter', 'none');
 else
-    title(ax, sprintf("%s：r = %.3f、r² = %.3f、傾き %.3f、RMSE %.3f %s（%d 点）", titleText, summary.r, summary.r2, ...
-        summary.slope, summary.rmse, unit, summary.n), 'Interpreter', 'none');
+    title(ax, sprintf("%s：r = %.3f、r² = %.3f、傾き %.3f、RMSE %.3f%s（%d 点）", titleText, summary.r, summary.r2, ...
+        summary.slope, summary.rmse, alignest.unitSuffix(unit, "value"), summary.n), 'Interpreter', 'none');
 end
 if numel(levels) <= MAX_LEGEND_ITEMS && ~options.compactTitle
     legend(ax, 'Location', 'southeast', 'Box', 'off', 'FontSize', 9, 'Interpreter', 'none');
