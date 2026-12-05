@@ -1,7 +1,8 @@
 classdef AlignmentEstimationApp < appui.HomeTab & appui.DataTab & appui.DataSourceTab & appui.SettingsTab & ...
         appui.RunTab & appui.ResultsTab & ...
         appui.MapTab & appui.TargetTab & appui.HighOrderTab & appui.HighOrderCompareTab & appui.HighOrderAnalysisTab & ...
-        appui.HighOrderSweepTab & appui.HighOrderHistoryTab & appui.MarkLayoutTab & appui.RotationTab & appui.Display
+        appui.HighOrderSweepTab & appui.HighOrderHistoryTab & appui.MarkLayoutTab & appui.RotationTab & appui.Display & ...
+        appui.DefaultsDialog
     %ALIGNMENTESTIMATIONAPP アライメント計測値の面内推定を、実データ（Excel）で比べる画面。
     %   app = AlignmentEstimationApp();       画面を開く
     %   app = AlignmentEstimationApp(false);  画面を出さずに作る（自動テスト用）
@@ -45,6 +46,7 @@ classdef AlignmentEstimationApp < appui.HomeTab & appui.DataTab & appui.DataSour
     %     RotationTab.m  9. 計測マップのローテーション（ばらつき・優先度と計測マップ・FB の検証・条件の比較・書き出し）
     %     ProgressWindow.m 計算中の進み具合の窓（文の行数に合わせて高さを変える）
     %     Display.m      メニュー「ヘルプ」（Pro 版だけ）と表示の設定（画面の色・文字の大きさ・凡例の位置）
+    %     DefaultsDialog.m メニュー「設定」→「既定値」（今の設定を既定値にする・既定値を編集・既定値を消す）
     %     private/       いくつかのタブで使う小さな関数（画面の部品を作る・値を文字にするなど）
 
     methods

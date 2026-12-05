@@ -127,6 +127,9 @@ classdef (Abstract) Core < handle
         Distribution = []       % 「分布の比較」で最後に比べた結果（alignest.distributionComparison）
         ImportedEstimates = []  % Excel から読み込んだ推定値（alignest.importEstimates。読み込んだ評価結果と組で使う）
         DefaultsSource = ""     % 初期設定に重ねた既定の設定ファイル（alignest.siteDefaults。無ければ ""）
+        UserDefaultsSource = "" % 初期設定に重ねた「自分の既定値」のファイル（alignest.userDefaults。無ければ ""）
+        UseUserDefaults = false % 「自分の既定値」を使うか（画面を出すとき、または環境変数でファイルを指定したとき。自動テストで
+                                % 開発者の既定値を読まないように）
         BaseResults = []        % 絞り込む前の評価の結果（Results は絞り込みの条件で指標を計算し直したもの）
         ResultFilter            % 評価点の絞り込みの条件（alignest.defaultPointFilter と同じ形）
         Timing = []             % 「処理時間の内訳」で最後に測った結果（alignest.timingBreakdown）
@@ -284,12 +287,22 @@ classdef (Abstract) Core < handle
             % 初期設定：管理者が今のフォルダに既定の設定ファイルを置いていれば、それを重ねる（alignest.siteDefaults）。
             % 読めないときは初期設定で開き、画面を作った後に理由を出す（起動できなくならないように）
             app.Edition = edition;
+            app.UseUserDefaults = visible || strtrim(string(getenv("ALIGNMENT_ESTIMATION_USER_DEFAULTS"))) ~= "";
             defaultsError = "";
             try
                 [app.Settings, app.DefaultsSource] = alignest.siteDefaults();
             catch err
                 app.Settings = alignest.defaultSettings();
                 defaultsError = string(err.message);
+            end
+            % 自分の既定値（メニュー「設定」→「既定値」で保存したもの）を重ねる。読めないときは重ねずに開き、理由を出す
+            if app.UseUserDefaults
+                try
+                    [app.Settings, app.UserDefaultsSource] = alignest.userDefaults(app.Settings);
+                catch err
+                    defaultsError = strjoin([defaultsError, string(err.message)], " ");
+                    defaultsError = strtrim(defaultsError);
+                end
             end
             app.Settings = alignest.editionSettings(app.Settings, app.Edition);   % 通常版で使えない既定の設定は直す
             app.ResultFilter = alignest.defaultPointFilter();
@@ -366,6 +379,14 @@ classdef (Abstract) Core < handle
             % 乱数の種（計測点の選び方と Mark 配置の最適化で共通。設定 sampling.seed。結果が変わる設定）
             app.Controls.randomSeedItem = uimenu(viewMenu, 'Text', '乱数の種…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.onPickRandomSeed());
+            % 既定値（開いたときと「初期設定に戻す」の値。利用者ごとのファイルに保存する。appui.DefaultsDialog）
+            defaultsMenu = uimenu(viewMenu, 'Text', '既定値', 'Separator', 'on');
+            app.Controls.defaultsMenu = defaultsMenu;
+            uimenu(defaultsMenu, 'Text', '今の設定を既定値にする…', 'MenuSelectedFcn', @(~, ~) app.onSaveCurrentAsDefaults());
+            uimenu(defaultsMenu, 'Text', '既定値を編集…', 'MenuSelectedFcn', @(~, ~) app.openDefaultsEditor());
+            uimenu(defaultsMenu, 'Text', '既定値を消す（管理者の初期設定に戻す）…', 'Separator', 'on', ...
+                'MenuSelectedFcn', @(~, ~) app.onClearUserDefaults());
+            uimenu(defaultsMenu, 'Text', '（開いたときと「初期設定に戻す」で使います）', 'Enable', 'off');
             % DB の接続（どちらの版も。「1. データ読込」の入力「DB（SQL）」で使う。パスワードは保存しない）
             app.Controls.databaseItem = uimenu(viewMenu, 'Text', 'DB の接続…', 'Separator', 'on', ...
                 'MenuSelectedFcn', @(~, ~) app.openDatabaseDialog());
@@ -381,9 +402,16 @@ classdef (Abstract) Core < handle
             app.Figure.WindowButtonDownFcn = @(~, ~) app.onListResizeStart();
             settingsToControls(app);
             refreshRunSummary(app);
-            if app.DefaultsSource ~= ""
-                app.RunLog = "既定の設定ファイルを読み込みました（初期設定に使います）：" + app.DefaultsSource;
-                app.Controls.runStatus.Text = char(app.RunLog);
+            if defaultsError == "" && (app.DefaultsSource ~= "" || app.UserDefaultsSource ~= "")
+                app.RunLog = strings(0, 1);
+                if app.DefaultsSource ~= ""
+                    app.RunLog(end + 1, 1) = "既定の設定ファイルを読み込みました（初期設定に使います）：" + app.DefaultsSource;
+                end
+                if app.UserDefaultsSource ~= ""
+                    app.RunLog(end + 1, 1) = "自分の既定値を読み込みました（メニュー「設定」→「既定値」）：" + ...
+                        app.UserDefaultsSource;
+                end
+                app.Controls.runStatus.Text = char(strjoin(app.RunLog, newline));
             elseif defaultsError ~= ""
                 app.RunLog = "⚠ " + defaultsError + " アプリの初期設定で開きました。";
                 app.Controls.runStatus.Text = char(app.RunLog);

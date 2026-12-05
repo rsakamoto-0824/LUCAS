@@ -28,6 +28,7 @@ DECK_NAME = "デフォルト設定の編集ガイド"
 DECK_TITLE = "デフォルト設定の編集ガイド（管理者向け）"
 CODE_FONT = "Courier New"
 DEFAULTS_FILE = "alignment_estimation_defaults.json"
+USER_DEFAULTS_FILE = "alignment_estimation_user_defaults.json"
 TEST_COUNT = 227   # runAllTests の件数（2026-11-05 時点。テストを足したら直す）
 
 
@@ -88,17 +89,18 @@ def build(output: Path, reference: Path):
     text(s, 0.8, 3.05, 6.8, 1.3, "評価の条件・比べる手法・画面の初期値を\nどこで、どう変えるか", size=20, color=LIGHT2)
     text(s, 0.8, 6.35, 6.8, 0.35, "2026年10月 ｜ MATLAB R2022b・matlab_app フォルダ", size=12, color=LIGHT)
     box(s, 8.2, 0.95, 4.53, 5.6, fill=NAVY_PANEL)
-    text(s, 8.5, 1.15, 4.0, 0.4, "変え方は3つ", size=16, color=WHITE, bold=True)
+    text(s, 8.5, 1.15, 4.0, 0.4, "変え方は4つ", size=16, color=WHITE, bold=True)
     ways = [(TEAL, "A", "設定ファイルを配る", "利用者が「設定を読み込む…」で読む"),
             (CORAL, "B", "既定の設定ファイルを置く", "起動したときの初期設定になる（exe の作り直し不要）"),
-            (PURPLE, "C", "コードの初期値を変える", "defaultSettings.m を直して exe を作り直す")]
+            (PURPLE, "C", "コードの初期値を変える", "defaultSettings.m を直して exe を作り直す"),
+            (GOLD, "D", "画面で既定値を変える", "利用者がメニュー「設定」→「既定値」で自分の既定値を決める")]
     for index, (color, label, heading, body) in enumerate(ways):
-        y = 1.8 + index * 1.55
+        y = 1.75 + index * 1.2
         circle(s, 8.5, y, 0.62, color, label, size=18)
         text(s, 9.3, y - 0.05, 3.3, 0.4, heading, size=15, color=WHITE, bold=True)
         text(s, 9.3, y + 0.38, 3.3, 0.9, body, size=12.5, color=LIGHT2)
     notes(s, "管理者が、面内推定評価ツールの初期設定（評価の条件・比べる手法・画面の初期値）を変えるときの手順書。"
-             "3つの変え方（設定ファイルを配る・既定の設定ファイルを置く・コードの初期値を変える）と、項目ごとの初期値、注意点、確かめ方をまとめる。")
+             "4つの変え方（設定ファイルを配る・既定の設定ファイルを置く・コードの初期値を変える・画面で利用者ごとの既定値を変える）と、項目ごとの初期値、注意点、確かめ方をまとめる。")
 
     # 2. この資料で分かること
     s = deck.body("", "この資料で分かること")
@@ -106,7 +108,7 @@ def build(output: Path, reference: Path):
     text(s, 0.85, 1.65, 5.2, 0.4, "対象者と前提", size=16, color=INK, bold=True)
     text(s, 0.85, 2.1, 5.2, 1.7, ["アプリを部署で保守・配布する管理者",
                                   "MATLAB R2022b と matlab_app フォルダ（exe を作るときは MATLAB Compiler）",
-                                  "手順 A・B は MATLAB のコードを書かずにできる",
+                                  "手順 A・B・D は MATLAB のコードを書かずにできる",
                                   "手順 C は MATLAB のファイルを開いて値を書き換える"], size=13, color=BODY, bullets=True,
          space_after=4)
     box(s, 0.6, 4.05, 5.6, 2.75, fill=TEAL_TINT)
@@ -115,7 +117,7 @@ def build(output: Path, reference: Path):
                                    "入力の列の名前が変わったときの対応（管理者向け資料 HTML）",
                                    "exe を配る手順の詳細（Windows 手順書）"], size=13, color=BODY, bullets=True, space_after=4)
     chapters = [("01", "設定の仕組み", "初期値に、ファイルと画面の変更を重ねる流れ", TEAL),
-                ("02", "3つの変え方と手順", "設定ファイル・既定の設定ファイル・コード", CORAL),
+                ("02", "4つの変え方と手順", "設定ファイル・既定の設定ファイル・コード・画面の既定値", CORAL),
                 ("03", "設定の項目と初期値", "data・factors・sampling・evaluation・overlay・methods・highOrder・markLayout", PURPLE),
                 ("04", "編集の例・注意・確かめ方", "JSON とコードの例、型・単位、テスト", GOLD)]
     for index, (number, heading, body, color) in enumerate(chapters):
@@ -124,27 +126,28 @@ def build(output: Path, reference: Path):
         circle(s, 6.85, y + 0.27, 0.62, color, number, size=15, font="Times New Roman")
         text(s, 7.7, y + 0.15, 4.9, 0.42, heading, size=17, color=INK, bold=True)
         text(s, 7.7, y + 0.6, 4.9, 0.45, body, size=13, color=BODY)
-    notes(s, "前半で仕組みと3つの変え方を説明し、後半で項目ごとの初期値の一覧と、編集の例・注意点・確かめ方をまとめる。")
+    notes(s, "前半で仕組みと4つの変え方を説明し、後半で項目ごとの初期値の一覧と、編集の例・注意点・確かめ方をまとめる。")
 
     # 3. 設定の流れ
     s = deck.body("01　設定の仕組み", "設定の流れ ― 初期値に、ファイルと画面の変更を重ねる")
     flow = [(PURPLE, "コードの初期値", "defaultSettings.m\nrecommendedMethods.m", "C"),
             (CORAL, "既定の設定ファイル", DEFAULTS_FILE.replace("estimation_", "estimation_\n") + "\n（あれば起動時に重ねる）",
              "B"),
+            (GOLD, "自分の既定値", "メニュー「設定」→\n「既定値」\n（利用者ごと）", "D"),
             (TEAL, "画面で変える", "「2. 評価の設定」\nの欄", ""),
             (TEAL, "設定ファイル", "「設定を保存…」\n「設定を読み込む…」", "A"),
             (NAVY, "評価結果の Excel", "「設定」シートに\n使った設定を残す", "")]
-    width = 2.15
+    width = 1.85
     for index, (color, heading, body, label) in enumerate(flow):
-        x = 0.6 + index * 2.5
+        x = 0.6 + index * 2.05
         box(s, x, 1.75, width, 2.2, fill=WHITE, line=color, line_width=1.5)
         box(s, x, 1.75, width, 0.5, fill=color)
         text(s, x, 1.75, width, 0.5, heading, size=14, color=WHITE, bold=True, align="c", anchor="m")
-        text(s, x + 0.1, 2.35, width - 0.2, 1.5, body, size=12, color=BODY, align="c", anchor="m")
+        text(s, x + 0.05, 2.35, width - 0.1, 1.5, body, size=10.5, color=BODY, align="c", anchor="m")
         if label:
             circle(s, x + width / 2 - 0.25, 4.1, 0.5, color, label, size=14)
         if index < len(flow) - 1:
-            line(s, x + width + 0.05, 2.85, x + 2.45, 2.85, color=MUTED, width=1.75)
+            line(s, x + width + 0.03, 2.85, x + 2.02, 2.85, color=MUTED, width=1.75)
     text(s, 0.6, 4.75, 12.13, 0.9, ["読み込むときは、ファイルに書いてある項目だけを初期値に重ねる（alignest.loadSettings）。"
                                     "書いていない項目・以前の版に無かった項目は初期値になる。",
                                     "以前の版の「Wafer 半径に対する比」の項目（radialZoneEdges・outerRadiusRatio）は、"
@@ -152,33 +155,35 @@ def build(output: Path, reference: Path):
          space_after=4)
     point_bar(s, 5.85, "だから、設定ファイル・既定の設定ファイルには「変えたい項目だけ」を書けばよい（ほかは初期値のまま）",
               icon="i", icon_color=BODY)
-    notes(s, "設定は、コードの初期値 → 既定の設定ファイル（あれば）→ 画面の操作 の順に重なる。"
+    notes(s, "設定は、コードの初期値 → 既定の設定ファイル（あれば）→ 自分の既定値（あれば）→ 画面の操作 の順に重なる。"
              "設定を保存すると全項目が JSON に書かれ、評価結果の Excel にも同じ JSON が残る。")
 
-    # 4. 3つの変え方の比較
-    s = deck.body("01　設定の仕組み", "3つの変え方 ― exe を作り直すかどうかで選ぶ")
+    # 4. 4つの変え方の比較
+    s = deck.body("01　設定の仕組み", "4つの変え方 ― 誰の初期値を変えるか、exe を作り直すかで選ぶ")
     rows = [["変え方", "向いている場面", "exe の作り直し", "変わる範囲", "元に戻すには"],
             ["A 設定ファイルを配る", "評価の目的ごとに条件を変える\n人によって条件を変える", "不要",
              "読み込んだ人の、そのときの設定", "「初期設定に戻す」"],
             ["B 既定の設定ファイルを置く", "部署の標準の初期設定をそろえる\n（全員が同じ初期値から始める）", "不要",
              "そのフォルダから起動した人の初期設定", "ファイルを消す・名前を変える"],
             ["C コードの初期値を変える", "アプリの標準そのものを変える\n（新しい項目の初期値を決める）",
-             "必要（MATLAB Compiler）", "アプリを使う全員", "Git で前の版に戻す"]]
-    table(s, 0.6, 1.55, [2.9, 3.6, 1.65, 2.3, 1.68], rows, size=12, row_h=0.95, bold_first=True,
-          fills=[None, TEAL_TINT, CORAL_TINT, PURPLE_TINT])
-    point_bar(s, 5.85, "まず A・B（exe の作り直し不要）を使う。全員の標準を恒久的に変えるときだけ C にする",
+             "必要（MATLAB Compiler）", "アプリを使う全員", "Git で前の版に戻す"],
+            ["D 画面で既定値を変える", "利用者が自分のいつもの条件で\n始めたい（B の値に重ねる）", "不要",
+             "その PC の利用者の初期設定", "「既定値を消す…」"]]
+    table(s, 0.6, 1.55, [2.9, 3.6, 1.65, 2.3, 1.68], rows, size=12, row_h=0.8, bold_first=True,
+          fills=[None, TEAL_TINT, CORAL_TINT, PURPLE_TINT, GOLD_TINT])
+    point_bar(s, 5.85, "まず A・B・D（exe の作り直し不要）を使う。全員の標準を恒久的に変えるときだけ C にする",
               icon="✓", icon_color=TEAL)
-    notes(s, "A と B はファイルを置くだけなので、会社の PC でも MATLAB Compiler なしでできる。"
+    notes(s, "A と B はファイルを置くだけ、D は画面のメニューだけなので、会社の PC でも MATLAB Compiler なしでできる。"
              "C はコードの初期値を変えるので、テストと exe の作り直しが必要。")
 
     # 5. 手順A
-    s = deck.body("02　3つの変え方と手順", "手順 A：設定ファイルを作って配る")
+    s = deck.body("02　4つの変え方と手順", "手順 A：設定ファイルを作って配る")
     steps(s, 0.6, 1.55, 6.4, [
         ("「2. 評価の設定」で条件を決める", "学習 Shot の選び方と数・制約・比べる手法・評価の条件・Overlay 補正を選ぶ"),
         ("「設定を保存…」で JSON に保存する", "名前の例：standard_settings.json（UTF-8 の文字ファイル）"),
         ("共有フォルダに置き、使い方を伝える", "どの評価に使う設定か、ファイル名とあわせて伝える"),
         ("利用者は「設定を読み込む…」で読む", "データを読み込んだ後でもよい。読み込むと画面の欄がその値になる"),
-        ("戻すときは「初期設定に戻す」", "アプリの初期設定（B があればその値）に戻る")], color=TEAL, gap=0.88)
+        ("戻すときは「初期設定に戻す」", "既定値（B・D があればその値）に戻る")], color=TEAL, gap=0.88)
     box(s, 7.35, 1.55, 5.38, 2.55, fill=TEAL_TINT)
     text(s, 7.6, 1.7, 4.9, 0.4, "設定ファイルに入るもの", size=15, color=TEAL, bold=True)
     text(s, 7.6, 2.15, 4.9, 1.9, ["データの条件（有効半径・座標の単位・行の除外・Scan 方向の付け方）",
@@ -195,7 +200,7 @@ def build(output: Path, reference: Path):
     notes(s, "設定ファイルは画面の「設定を保存…」で作る。手で書いた JSON でもよい（変えたい項目だけでよい）。")
 
     # 6. 手順B
-    s = deck.body("02　3つの変え方と手順", "手順 B：既定の設定ファイルを置く ― 全員の初期値を変える")
+    s = deck.body("02　4つの変え方と手順", "手順 B：既定の設定ファイルを置く ― 全員の初期値を変える")
     steps(s, 0.6, 1.55, 6.3, [
         ("JSON を作る", "手順 A の「設定を保存…」で作るか、変えたい項目だけを書く（右の例）"),
         ("名前を " + DEFAULTS_FILE + " にする", "この名前のファイルだけを読む"),
@@ -222,7 +227,7 @@ def build(output: Path, reference: Path):
           " だけが対象。読めないときはアプリの初期設定で開き、警告を出す。")
 
     # 7. 手順C
-    s = deck.body("02　3つの変え方と手順", "手順 C：コードの初期値を変える")
+    s = deck.body("02　4つの変え方と手順", "手順 C：コードの初期値を変える")
     steps(s, 0.6, 1.5, 7.0, [
         ("元の状態を残す", "Git のブランチを作るか、matlab_app フォルダを複製する"),
         ("初期値を書き換える", "defaultSettings.m・recommendedMethods.m。型・単位・項目の名前を保つ"),
@@ -246,6 +251,33 @@ def build(output: Path, reference: Path):
               icon="!", icon_color=PURPLE, h=0.5, size=13)
     notes(s, "コードを変えると、アプリを使う全員の初期値が変わる。変える前の状態を Git で残し、テストを全件流してから配る。")
 
+    # 7-2. 手順D
+    s = deck.body("02　4つの変え方と手順", "手順 D：画面で既定値を変える ― 利用者ごとの初期値")
+    steps(s, 0.6, 1.5, 6.6, [
+        ("メニュー「設定」→「既定値」を開く", "どの版（Pro 版・通常版）でも使える。MATLAB のコードもファイルの編集も要らない"),
+        ("今の設定を既定値にする…", "画面で決めた条件（計測点・手法・評価・Overlay 補正・6.・7. の設定など）をそのまま保存する"),
+        ("既定値を編集…", "項目ごとの表で「既定値」の欄をダブルクリックして直し、［保存］。B と違う項目に ●"),
+        ("「初期設定に戻す」で今の画面に使う", "次に開いたときからは自動でこの値。記録に「自分の既定値を読み込みました」"),
+        ("やめるときは「既定値を消す…」", "自分の既定値のファイルを消し、B（無ければアプリの初期設定）に戻る")],
+        color=GOLD, gap=0.9, size=13.5)
+    box(s, 7.55, 1.5, 5.18, 2.75, fill=GOLD_TINT)
+    text(s, 7.8, 1.65, 4.7, 0.4, "表で値を入れるときの決まり", size=15, color=GOLD, bold=True)
+    text(s, 7.8, 2.1, 4.7, 2.1, ["オン・オフは「オン」「オフ」",
+                                 "複数の値は「,」で区切る（例：ioptimal, doptimal）",
+                                 "SQL・補正の式・名前は区切らずそのまま",
+                                 "選べる値・範囲の外の値は、項目の名前と値を出して保存しない"], size=12, color=BODY,
+         bullets=True, space_after=3)
+    box(s, 7.55, 4.4, 5.18, 1.5, fill=PANEL)
+    text(s, 7.8, 4.55, 4.7, 0.4, "保存先と入らないもの", size=15, color=INK, bold=True)
+    text(s, 7.8, 5.0, 4.7, 0.85, ["保存先：prefdir の " + USER_DEFAULTS_FILE + "（exe を入れ直しても残る）",
+                                  "Shot・Mark の番号や座標・学習パターン、DB のパスワードは入れない"], size=11.5, color=BODY,
+         bullets=True, space_after=2)
+    point_bar(s, 6.2, "D は B の値に重なる。部署の標準は B で配り、利用者は D で自分の条件だけを変える",
+              icon="i", icon_color=GOLD, h=0.6, size=13.5)
+    notes(s, "自分の既定値は alignest.userDefaults が起動時と「初期設定に戻す」で B（siteDefaults）の値に重ねる。"
+             "保存の前に、見えない画面に設定を入れてみて、使えない値を見つける（appui.DefaultsDialog の validateDefaults）。"
+             "環境変数 ALIGNMENT_ESTIMATION_USER_DEFAULTS にファイルの場所を書くと、そのファイルを使う。")
+
     # 8. どこに何があるか
     s = deck.body("03　設定の項目と初期値", "どこに何があるか ― 初期値と定数のファイル")
     rows = [["ファイル（matlab_app の中）", "中身", "例"],
@@ -257,8 +289,9 @@ def build(output: Path, reference: Path):
             ["+alignest/runTimeModel.m", "時間の目安のもと（手法ごとに測った時間。benchmark_run_times.m で作り直す）",
              "手で直さない"],
             ["+alignest/siteDefaults.m", "既定の設定ファイル（手順 B）を読む", DEFAULTS_FILE],
+            ["+alignest/userDefaults.m", "自分の既定値（手順 D）を読む。画面は +appui/DefaultsDialog.m", "表の説明は settingsItemLabels.m"],
             ["help/help.html", "メニュー「ヘルプ」の説明（機能編・技術編）", "手法を足したら説明も足す"]]
-    table(s, 0.6, 1.5, [3.6, 5.2, 3.33], rows, size=12, row_h=0.56, bold_first=True)
+    table(s, 0.6, 1.5, [3.6, 5.2, 3.33], rows, size=12, row_h=0.52, bold_first=True)
     point_bar(s, 6.2, "設定ファイルの項目の名前は、defaultSettings.m の settings.〈グループ〉.〈項目〉 と同じ",
               icon="i", icon_color=BODY, h=0.6, size=13.5)
     notes(s, "初期値はこの2つの関数にまとまっている。設定ファイル（JSON）の項目名は、関数の中の名前と同じ。")
@@ -516,8 +549,9 @@ def build(output: Path, reference: Path):
             ["比べる手法・options", "TestModelOptions・TestPythonReference"],
             ["Overlay 補正", "TestOverlay"],
             ["画面の定数・部品", "TestAppWorkflow"],
-            ["既定の設定ファイル", "TestLayoutDesignZernike"]]
-    table(s, 7.5, 1.5, [2.35, 2.88], rows, size=11.5, header_size=12, row_h=0.62)
+            ["既定の設定ファイル", "TestLayoutDesignZernike"],
+            ["自分の既定値（手順 D）", "TestUserDefaults"]]
+    table(s, 7.5, 1.5, [2.35, 2.88], rows, size=11.5, header_size=12, row_h=0.56)
     point_bar(s, 6.45, "すべて確かめてから配る。配った後に問題が出たら、前の設定ファイル・前の版に戻す",
               icon="✓", icon_color=TEAL, h=0.5, size=13)
     notes(s, "テストは matlab_app/tests にある。1つのファイルだけ確かめるときは runtests('TestOverlay') のように指定する。")
@@ -528,11 +562,12 @@ def build(output: Path, reference: Path):
     points = [(TEAL, "A 設定ファイルを配る：評価ごとに条件を変える。「設定を保存…」→「設定を読み込む…」"),
               (CORAL, "B 既定の設定ファイル（" + DEFAULTS_FILE + "）：exe を作り直さずに全員の初期値をそろえる"),
               (PURPLE, "C コードの初期値（defaultSettings.m・recommendedMethods.m）：テストと exe の作り直しが必要"),
+              (GOLD, "D 画面の「既定値」：利用者ごとの初期値を、メニューと表だけで変える"),
               (YELLOW, "書いた項目だけが初期値に重なる。型・単位・項目の名前を保ち、変えたら画面と Excel で確かめる")]
     for index, (color, body) in enumerate(points):
-        y = 1.7 + index * 1.22
+        y = 1.6 + index * 1.02
         circle(s, 0.8, y + 0.12, 0.55, color, str(index + 1), label_color=INK if color == YELLOW else WHITE, size=16)
-        text(s, 1.6, y, 6.2, 0.85, body, size=16, color=WHITE, anchor="m")
+        text(s, 1.6, y, 6.2, 0.85, body, size=15, color=WHITE, anchor="m")
     box(s, 8.05, 1.6, 4.68, 5.0, fill=NAVY_PANEL)
     text(s, 8.35, 1.8, 4.1, 0.5, "関連する資料", size=17, color=WHITE, bold=True)
     related = [("README.md", "設定の項目・使い方の全体"),
@@ -546,7 +581,7 @@ def build(output: Path, reference: Path):
         text(s, 8.95, y + 0.35, 3.6, 0.45, body, size=12, color=LIGHT2)
     text(s, 0.6, 7.08, 4.0, 0.25, DECK_NAME, size=9, color=LIGHT)
     text(s, 11.73, 7.08, 1.0, 0.25, str(deck.page), size=10, color=LIGHT, align="r")
-    notes(s, "まず A・B を使い、全員の標準を恒久的に変えるときだけ C にする。どの方法でも、変えたら画面と Excel で確かめる。")
+    notes(s, "まず A・B・D を使い、全員の標準を恒久的に変えるときだけ C にする。どの方法でも、変えたら画面と Excel で確かめる。")
 
     properties = deck.prs.core_properties
     properties.title = DECK_TITLE

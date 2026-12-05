@@ -1,6 +1,8 @@
-function settings = loadSettings(filePath, source)
+function settings = loadSettings(filePath, source, base)
 %LOADSETTINGS JSON ファイルの設定を読み、初期設定に重ねる（ファイルに無い項目は初期値のまま）。
 %   settings = alignest.loadSettings(text, "text") は JSON の文字列から読む（評価結果の Excel の「設定」シートなど）。
+%   settings = alignest.loadSettings(filePath, "file", base)・loadSettings(text, "text", base) は、alignest.defaultSettings
+%   の代わりに base（管理者の既定の設定ファイルを重ねた初期設定など）に重ねる（alignest.userDefaults）。
 %   型は初期設定に合わせる（文字列の並び・数値の行ベクトルなど）。知らない項目は無視する。
 %   学習 Shot 数の開始・終了・刻みが無い以前の設定ファイルは、Shot 数の並びから決める（alignest.syncShotCounts）。
 %   同心円の区切り・外周の半径を Wafer 半径に対する比で書いた以前の設定は、mm の値に直す（alignest.upgradeRadiusSettings）。
@@ -9,13 +11,16 @@ function settings = loadSettings(filePath, source)
 %   （separateY = false）として読む（初期設定は別に選ぶ）。
 %   変えたい項目だけを書いたファイル（既定の設定ファイルなど）で、学習 Shot 数の開始・終了・刻みだけがあり並び nShots が
 %   無いときは、開始・終了・刻みから並びを作る（書いた値が使われるように）。
+if nargin < 3
+    base = alignest.defaultSettings();
+end
 if nargin >= 2 && source == "text"
     try
         decoded = jsondecode(char(filePath));
     catch err
         error('alignest:loadSettings', '設定を JSON として読めません（%s）', err.message);
     end
-    settings = merge(alignest.defaultSettings(), upgradeFactors(upgradeHighOrder(upgradeLayout( ...
+    settings = merge(base, upgradeFactors(upgradeHighOrder(upgradeLayout( ...
         alignest.upgradeRadiusSettings(decoded)))));
     if isstruct(decoded) && isfield(decoded, "sampling") && isstruct(decoded.sampling) && ...
             ~isfield(decoded.sampling, "nShots") && any(isfield(decoded.sampling, ["nShotsStart", "nShotsEnd", "nShotsStep"]))
@@ -38,7 +43,7 @@ try
 catch err
     error('alignest:loadSettings', '設定ファイルを読めません: %s（%s）', filePath, err.message);
 end
-settings = alignest.loadSettings(string(text), "text");
+settings = alignest.loadSettings(string(text), "text", base);
 end
 
 function decoded = upgradeLayout(decoded)

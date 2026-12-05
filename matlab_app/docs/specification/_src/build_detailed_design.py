@@ -29,6 +29,7 @@ TAB_FILES = [("Core.m", "共通：プロパティ・定数、起動（startApp�
              ("HighOrderHistoryTab.m", "6. k の選定・結果の履歴・他の Wafer の補正"),
              ("MarkLayoutTab.m", "7. Mark配置最適化"), ("RotationTab.m", "8. 計測Mapローテ"),
              ("Display.m", "メニュー「ヘルプ」（Pro 版だけ）と表示の設定（色・文字・凡例）"),
+             ("DefaultsDialog.m", "メニュー「設定」→「既定値」（今の設定を既定値に・編集・消す）"),
              ("ProgressWindow.m", "計算中の進み具合の窓")]
 
 
@@ -129,10 +130,10 @@ def build(output: Path, reference: Path):
     # 6 起動の手順
     slide = deck.body("02　画面の制御", "起動の手順（startApp）")
     steps = [("版の確認", "edition が \"pro\"・\"standard\" か確かめる（違えば alignest:edition）"),
-             ("初期設定", "siteDefaults（既定の設定ファイルを重ねる）→ editionSettings（通常版で使えない設定を直す）"),
+             ("初期設定", "siteDefaults（既定の設定ファイル）→ userDefaults（自分の既定値）→ editionSettings（通常版で直す）"),
              ("窓とタブ", "uifigure・RootGrid（スクロール）・TabGroup と Home・8 つのタブ（中身はまだ作らない）"),
              ("Home・1・2", "buildHomeTab・buildDataTab・buildSettingsTab・buildRunTab で中身を作る"),
-             ("メニュー", "「設定」（色・文字・凡例・Scan・乱数の種・DB の接続・バージョン情報）と「ヘルプ」（Pro 版だけ）"),
+             ("メニュー", "「設定」（色・文字・凡例・Scan・乱数の種・既定値・DB の接続・バージョン情報）と「ヘルプ」（Pro 版だけ）"),
              ("文字と設定", "prepareFonts → settingsToControls（設定を欄に）→ 計算する組み合わせの表示"),
              ("表示の設定", "画面を出すとき：前回の色・文字の大きさ・凡例・保存した項の組み合わせ（getpref）"),
              ("残りのタブ", "lazyTabs = false なら LAZY_TABS を ensureTab ですべて作る"),
@@ -381,7 +382,7 @@ def build(output: Path, reference: Path):
             ["display", "Scan 方向の向きと色（推定の結果は変わらない）", "scan1Up・色"],
             ["database", "DB の接続（Pro 版。パスワードは入れない）", "driverPath・driverClass・url・user・query・maxRows"]]
     table(slide, CONTENT_LEFT, 1.45, [1.9, 5.75, 4.48], rows, size=10.5, header_size=11.5, row_h=0.37, bold_first=True)
-    flow = ["defaultSettings", "siteDefaults", "loadSettings・upgrade〇〇", "editionSettings", "settingsToControls"]
+    flow = ["defaultSettings", "siteDefaults・userDefaults", "loadSettings・upgrade〇〇", "editionSettings", "settingsToControls"]
     for index, label in enumerate(flow):
         x = CONTENT_LEFT + index * 2.47
         node(slide, x, 5.95, 2.2, 0.55, label, fill=PANEL, size=10.5, line_color=None)
@@ -395,7 +396,7 @@ def build(output: Path, reference: Path):
     rows = [["ファイル", "読む", "書く"],
             ["計測データ（Excel・CSV）", "readMeasurementFile・readSheetTable（6〜8 の表は useTabTable）", "—（入力は書き換えない）"],
             ["DB（SQL・Pro 版）", "databaseQuery・databaseDriver（JDBC、読み取り専用）", "—（DB は書き換えない）"],
-            ["設定（JSON）", "loadSettings・siteDefaults", "saveSettings"],
+            ["設定（JSON）", "loadSettings・siteDefaults・userDefaults", "saveSettings・saveUserDefaults（自分の既定値）"],
             ["評価結果・推定値（Excel）", "importResults・importEstimates", "exportResults・exportEstimates"],
             ["計測マップ（Excel）", "readLayoutPlans（Excel 取込）", "exportMeasurementMap（RunTab）"],
             ["未知の座標（Excel・CSV）", "readTargetPoints", "exportTargetEstimates"],

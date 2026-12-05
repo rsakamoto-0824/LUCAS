@@ -124,9 +124,10 @@ SECTIONS = [
                   "進み具合の窓の「一時中断」、「続きから再開」", "途中までの結果", "runEvaluation（resume）, sameRunSettings"),
                 F("条件を追加して評価", "評価の後に増やした手法・学習パターン・Wafer だけを計算して、今の結果に足す。推定の結果を変える設定は変えられない。",
                   "「条件を追加して評価」", "足した結果", "runEvaluation（extend）, extensionConflicts"),
-                F("設定の保存・読み込み・初期化", "設定を JSON に保存・読み込み、初期設定に戻す。起動フォルダの既定の設定ファイル"
-                  "（alignment_estimation_defaults.json）があれば初期設定に重ねる。", "「設定を保存…」「設定を読み込む…」「初期設定に戻す」",
-                  "設定 JSON", "saveSettings, loadSettings, siteDefaults, defaultSettings"),
+                F("設定の保存・読み込み・初期化", "設定を JSON に保存・読み込み、既定値に戻す。起動フォルダの既定の設定ファイル"
+                  "（alignment_estimation_defaults.json）と、メニュー「設定」→「既定値」で決めた自分の既定値があれば初期設定に重ねる。",
+                  "「設定を保存…」「設定を読み込む…」「初期設定に戻す」",
+                  "設定 JSON", "saveSettings, loadSettings, siteDefaults, userDefaults, resetToDefaults, defaultSettings"),
                 F("計算時間の目安", "推定の時間（条件ごとに、この PC で測った手法の種類ごとの時間 = 係数 × 学習 Mark 数 ^ 指数、"
                   "と推定のほかの手間の和）と学習パターンを作る時間（交換法。測った初期配置 1 つ・1 点あたりの秒数）の和を出す。"
                   "測り直しは docs/run_time_benchmark/_src/benchmark_run_times.m。評価中の残り時間は実際にかかった時間から出す。",
@@ -526,6 +527,12 @@ SECTIONS = [
                   "図の印と色", "setScanStyle, resetScanStyle"),
                 F("乱数の種", "計測点の選び方・Mark 配置最適化で共通の乱数の種（初期値 42）。同じ種なら同じ結果。", "設定 → 乱数の種…", "—",
                   "setRandomSeed"),
+                F("既定値", "設定の既定値（開いたときと「初期設定に戻す」の値）を利用者ごとに変える。今の設定を既定値にする・"
+                  "項目ごとの表で編集する（区分・説明で絞る、管理者の初期設定と違う項目に ●、使えない値は保存しない）・消す。"
+                  "データごとの指定と DB のパスワードは入れない。", "設定 → 既定値 → 今の設定を既定値にする…・既定値を編集…・既定値を消す…",
+                  "自分の既定値のファイル（prefdir の alignment_estimation_user_defaults.json）",
+                  "saveCurrentAsDefaults, openDefaultsEditor, saveDefaultsItems, clearUserDefaults, settingsItems, "
+                  "applySettingsItems, saveUserDefaults, userDefaults"),
                 F("DB の接続", "JDBC ドライバー・接続 URL・ユーザー名・パスワード・行の上限・待ち時間を入れ、つながるかを試す。"
                   "パスワードは ● で隠し、保存しない（アプリを閉じるまでメモリだけ）。", "設定 → DB の接続…", "接続の設定",
                   "openDatabaseDialog, setDatabaseConnection"),
