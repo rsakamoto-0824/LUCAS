@@ -181,14 +181,15 @@ classdef TestAbsoluteScalar < matlab.unittest.TestCase
             app.addTargetPoints("grid", 50, 100);
             run = app.estimateTargets(1, "all", 1);
             testCase.verifyTrue(all(isfinite(run.estimates.estimateX)));
-            testCase.verifyTrue(any(strcmp(c.targetResultTable.Data.Properties.VariableNames, '推定値 Thickness_nm [nm]')));
+            % 単位の初期値は空欄なので、見出しに単位を付けない（Issue #17）
+            testCase.verifyTrue(any(strcmp(c.targetResultTable.Data.Properties.VariableNames, '推定値 Thickness_nm')));
             % 設定の保存・読み込みで、座標の定義・推定する値も戻る
             file = [tempname, '.json'];
             removeFile = onCleanup(@() delete(file));
             alignest.saveSettings(app.Settings, file);
             loaded = alignest.loadSettings(file);
             testCase.verifyEqual([loaded.data.coordinateMode, loaded.data.valueColumn, loaded.data.valueUnit], ...
-                ["absolute", "Thickness_nm", "nm"]);
+                ["absolute", "Thickness_nm", ""]);
             app.setSettings(alignest.defaultSettings());
             testCase.verifyEqual(string(c.valueColumn.Value), "", "初期設定は X・Y 成分");
             testCase.verifyEmpty(app.Data, "推定する値が変わったので読み込み直す");
